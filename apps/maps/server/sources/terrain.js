@@ -6,6 +6,7 @@
  * - Slope/terrain classification
  */
 const http = require('../egress');
+const { overpassQuery } = require('./utils');
 
 /**
  * Get elevation data for a point.
@@ -62,10 +63,7 @@ async function analyzeLandUse(lat, lon, radiusMeters = 500) {
       );
       out tags;
     `;
-    const resp = await http.post('https://overpass-api.de/api/interpreter', `data=${encodeURIComponent(query)}`, {
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      timeout: 10000,
-    });
+    const resp = await overpassQuery(query, 10000);
 
     const elements = resp.data?.elements || [];
     const landTypes = {};

@@ -5,7 +5,8 @@
 
 const http = require('../egress');
 
-const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
+// The public server that allows websites, asked only when our own places index cannot answer.
+const OVERPASS_URL = 'https://overpass.private.coffee/api/interpreter';
 
 // ═══════════════════════════════════════════════════════════════════
 // OVERPASS QUEUE — Serialize requests to avoid 429 rate limits
@@ -54,13 +55,15 @@ async function _runOverpassJob({ query, timeout, resolve, reject, attempt = 0 })
 }
 
 /**
- * Queue an Overpass API request. Serializes calls to avoid 429 rate limits
- * and retries on 429/504 with exponential backoff.
+ * Ask what is around a point, in Overpass QL: our own places index first (a few milliseconds, no queue), then the public server
+ * through the queue, which serializes calls to avoid 429 rate limits and retries on 429/504 with exponential backoff.
  * @param {string} query  - The Overpass QL query
  * @param {number} timeout - Axios timeout in ms (default 45000)
  * @returns {Promise} Axios response
  */
-function overpassQuery(query, timeout = 45000) {
+async function overpassQuery(query, timeout = 45000) {
+  const own = await http.askPlaces(query);
+  if (own) return own;
   return new Promise((resolve, reject) => {
     if (_overpassQueue.length >= MAX_QUEUED_OVERPASS) {
       return reject(Object.assign(new Error('OpenStreetMap is busy with other searches; try again in a minute.'), { status: 503, busy: true }));
