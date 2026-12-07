@@ -28,5 +28,15 @@ for (const app of fs.readdirSync(APPS)) {
     }
 }
 
+// A satellite's hosts bypass the gateway, so their vhost sends it the three crawl files (2026-12-06: 96 tools answered robots.txt with a web page).
+for (const app of fs.readdirSync(APPS)) {
+    const dir = path.join(APPS, app, 'deploy', 'nginx');
+    if (app === 'gateway' || !fs.existsSync(dir)) continue;
+    for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.conf'))) {
+        const text = fs.readFileSync(path.join(dir, file), 'utf8');
+        assert.match(text, /location ~ \^\/\(\?:robots\\\.txt\|sitemap\\\.xml\|llms\\\.txt\)\$ \{\n\s+proxy_pass http:\/\/127\.0\.0\.1:4001;/, `${app}/${file}: robots.txt, sitemap.xml and llms.txt are the gateway's`);
+    }
+}
+
 assert.ok(locations >= 16, `every satellite proxy location checked (${locations})`);
 console.log(`nginx satellite vhosts clear client X-OV-* (${locations} proxied locations): all checks passed`);
