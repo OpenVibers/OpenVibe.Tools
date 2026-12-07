@@ -5,9 +5,11 @@
 //   unknown *.openvibe.tools  → 301 https://openvibe.tools/   (no made-up brands)
 //   unknown custom domain     → 404
 //   tool/family on a satellite → streamed to the satellite with X-OV-* headers
+//   robots.txt, sitemap.xml, llms.txt of a tool's host → answered here (crawl-files.js)
 //   everything else           → req.ovHost for the gateway's own pages
 const http = require('http');
 const registry = require('./index');
+const crawlFiles = require('./crawl-files');
 
 const HOP = new Set(['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade']);
 
@@ -73,6 +75,8 @@ function hostRoles(opts) {
             res.set('Cache-Control', 'public, max-age=300');
             return res.redirect(301, `https://${info.shortHost}${req.originalUrl || '/'}`);
         }
+        // The host's own robots.txt, sitemap.xml and llms.txt, whichever app serves its page (crawl-files.js).
+        if (crawlFiles.answer(info, req, res)) return undefined;
         // People get the address that is easiest to remember; crawlers stay on the canonical host.
         // The descriptive host (or a custom domain) is what links, sitemaps and rel=canonical name, so
         // search engines index that one. A person who follows such a link is sent on to the short host
