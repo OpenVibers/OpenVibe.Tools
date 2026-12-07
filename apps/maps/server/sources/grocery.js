@@ -14,7 +14,7 @@
 
 const http = require('../egress');
 const cheerio = require('cheerio');
-const { haversine } = require('./utils');
+const { haversine, overpassQuery } = require('./utils');
 
 // ─── Store Definitions ─────────────────────────────────────────────
 // searchUrl/storeFinderUrl (fredmeyer, safeway, dollartree, groceryoutlet) and fredmeyer's krogerApiBase are link metadata shown to users, not request hosts — the egress ALLOW inventory needs no entry for them (walmart is scraped, so its URLs are real hosts).
@@ -821,10 +821,7 @@ async function findNearbyStores(lat, lon, radiusMeters = 8000) {
   const query = `[out:json][timeout:15];(\n${filters}\n);out body;`;
 
   try {
-    const resp = await http.post('https://overpass-api.de/api/interpreter', `data=${encodeURIComponent(query)}`, {
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      timeout: 15000,
-    });
+    const resp = await overpassQuery(query, 15000);
 
     if (resp.data?.elements) {
       for (const el of resp.data.elements) {
@@ -894,10 +891,7 @@ out skel qt;
 `;
 
   try {
-    const resp = await http.post('https://overpass-api.de/api/interpreter',
-      `data=${encodeURIComponent(query)}`,
-      { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeout: 30000 }
-    );
+    const resp = await overpassQuery(query, 30000);
 
     const results = [];
     const seen = new Set();

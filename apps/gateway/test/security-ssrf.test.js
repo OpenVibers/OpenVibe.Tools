@@ -100,6 +100,7 @@ function rawGet(port, p, headers = {}) {
             'gateway/server/made/import-val.js': 'Val Town\'s public API, a fixed host (https://api.val.town/v1/alias/<user>/<name>, both checked names); redirects refused',
             'gateway/server/made/models.js': 'OpenVibe.Exchange\'s public model directory (configured OV_EXCHANGE_URL; fixed path /api/v1/models; redirects refused)',
             'food/server/index.js': 'the maps satellite (configured; fixed paths, only the query string is the visitor\'s)',
+            'maps/server/egress.js': 'our own places index on loopback (OV_PLACES_URL, environment only, redirects refused); everything else goes through the guard',
             'maps/server/index.js': 'fixed third-party map, weather and geocoding hosts',
             'maps/server/sources/bathrooms.js': 'fixed third-party host', 'maps/server/sources/bridges.js': 'fixed third-party host',
             'maps/server/sources/freecampsites.js': 'fixed third-party host', 'maps/server/sources/grocery.js': 'fixed third-party host',

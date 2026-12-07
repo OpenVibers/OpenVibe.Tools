@@ -17,7 +17,7 @@
  *
  * Allowlist (host -> max response bytes):
  *   nominatim.openstreetmap.org      256 KB  — small JSON, a handful of geocode hits
- *   overpass-api.de                   32 MB  — Overpass QL can answer a whole OSM extract
+ *   overpass.private.coffee           32 MB  — Overpass QL can answer a whole OSM extract (allows websites; overpass-api.de does not)
  *   ridb.recreation.gov                2 MB  — facility/recarea JSON lists
  *   developer.nps.gov                  8 MB  — campground, visitor-centre and parking JSON
  *   api.openchargemap.io               4 MB  — charge-point POI pages
@@ -31,6 +31,9 @@
  *   www.campendium.com                 2 MB  — campground API JSON
  *   edits.nationalmap.gov              2 MB  — gazetteer search JSON
  *   www.walmart.com                    4 MB  — scraped store-search page (HTML)
+ *
+ * One address is not outside: askPlaces() asks our own index of OpenStreetMap's places (OpenVibe.Sources, on this host's loopback). Its URL comes
+ * from the environment alone, so the guard, which refuses private addresses, does not apply to it.
  */
 const zlib = require('zlib');
 const { createEgress } = require('../../_shared/egress');
@@ -39,7 +42,7 @@ const KB = 1024;
 
 const ALLOW = Object.freeze({
     'nominatim.openstreetmap.org': 256 * KB,
-    'overpass-api.de': 32 * KB * KB,
+    'overpass.private.coffee': 32 * KB * KB,
     'ridb.recreation.gov': 2 * KB * KB,
     'developer.nps.gov': 8 * KB * KB,
     'api.openchargemap.io': 4 * KB * KB,
@@ -54,6 +57,21 @@ const ALLOW = Object.freeze({
     'edits.nationalmap.gov': 2 * KB * KB,
     'www.walmart.com': 4 * KB * KB,
 });
+
+/** Our own places index; empty: not asked. Read at each call, so that a test can set it. */
+const placesUrl = () => process.env.OV_PLACES_URL ?? (process.env.NODE_ENV === 'production' ? 'http://127.0.0.1:4720/internal/places/interpreter' : '');
+
+/** Overpass QL → { data: { elements } } from our own index, or null when there is none or it cannot answer: then a public server is asked. */
+async function askPlaces(query) {
+    const url = placesUrl();
+    if (!url) return null;
+    try {
+        const res = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: query }), redirect: 'error', signal: AbortSignal.timeout(8000) });
+        if (!res.ok) { await res.body?.cancel(); return null; }
+        const data = await res.json();
+        return Array.isArray(data.elements) ? { data, status: 200 } : null;
+    } catch { return null; }
+}
 
 let egress = createEgress();
 
@@ -148,4 +166,4 @@ async function send(method, rawUrl, { params, headers = {}, timeout = 10000, bod
 const get = (url, opts) => send('GET', url, opts);
 const post = (url, body, opts) => send('POST', url, { ...opts, body });
 
-module.exports = { get, post, ALLOW, setEgress, MapsEgressError };
+module.exports = { askPlaces, get, post, ALLOW, setEgress, MapsEgressError };

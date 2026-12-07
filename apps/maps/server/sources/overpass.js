@@ -9,7 +9,7 @@
  *   - boundary=national_park / protected_area
  *   - tourism=picnic_site
  *
- * Overpass API: https://overpass-api.de/api/interpreter
+ * Asked through utils.js: our own places index, then a public Overpass server.
  */
 const { haversine, OVERPASS_URL, overpassQuery } = require('./utils');
 

@@ -157,11 +157,34 @@ function makeMock(respond) {
         const mock = makeMock({ status: 200, body: '{"elements":[]}' });
         setEgress(mock.guard);
         await overpassQuery('node(1);');
-        const rec = mock.seen.find(r => r.hostname === 'overpass-api.de');
+        const rec = mock.seen.find(r => r.hostname === 'overpass.private.coffee');
         assert.ok(rec, 'Overpass was asked');
         assert.strictEqual(rec.method, 'POST');
         assert.strictEqual(rec.body, `data=${encodeURIComponent('node(1);')}`);
         assert.strictEqual(rec.headers['Content-Type'], 'application/x-www-form-urlencoded');
+    });
+
+    await check('our own places index is asked first; the public server only when it cannot answer', async () => {
+        const mock = makeMock({ status: 200, body: '{"elements":[{"type":"node","id":2}]}' });
+        setEgress(mock.guard);
+        const own = { asked: [], status: 200 };
+        const srv = require('http').createServer((req, res) => {
+            let body = '';
+            req.on('data', (d) => { body += d; }).on('end', () => { own.asked.push(body); res.writeHead(own.status, { 'Content-Type': 'application/json' }); res.end('{"elements":[{"type":"node","id":1}]}'); });
+        });
+        await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+        process.env.OV_PLACES_URL = `http://127.0.0.1:${srv.address().port}/internal/places/interpreter`;
+        try {
+            assert.strictEqual((await overpassQuery('node["amenity"="toilets"](around:9,1,2);out;')).data.elements[0].id, 1);
+            assert.strictEqual(new URLSearchParams(own.asked[0]).get('data'), 'node["amenity"="toilets"](around:9,1,2);out;');
+            assert.strictEqual(mock.seen.length, 0, 'nobody outside learns where the person is');
+            own.status = 422;
+            assert.strictEqual((await overpassQuery('way["landuse"](around:9,1,2);out tags;')).data.elements[0].id, 2);
+            assert.deepStrictEqual([own.asked.length, mock.seen.length], [2, 1]);
+        } finally {
+            delete process.env.OV_PLACES_URL;
+            srv.close();
+        }
     });
 
     await check('a non-2xx answer surfaces err.response.status', async () => {
