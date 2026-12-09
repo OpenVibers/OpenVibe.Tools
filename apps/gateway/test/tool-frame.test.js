@@ -120,4 +120,15 @@ function inOrder(html, parts) {
     assert.strictEqual(counted, 77, 'every network and code and data tool page is framed');
 }
 
+// 12-08, the config agent's walk: a shared link's ?mode= picks the tool's mode (To Date opened on Now); a mode the tool
+// does not have falls back to the first.
+{
+    const page = renderTool(path.join(PUB, 'dev.html'), 'timestamp', null, { q: '1700000000', mode: 'To Date' });
+    assert.match(page, /value="To Date"[^>]*checked|checked[^>]*value="To Date"/, 'the link\'s mode is the chosen one');
+    assert.match(page, /id="tool-run" data-mode="To Date"/, 'and the button says it');
+    const odd = renderTool(path.join(PUB, 'dev.html'), 'timestamp', null, { q: '1700000000', mode: '<script>' });
+    assert.match(odd, /id="tool-run" data-mode="Now"/, 'an unknown mode is the first');
+    assert.ok(!odd.includes('<script>"'), 'never echoed');
+}
+
 console.log('tool frame: whois and jsonvalidate in order, Try links, ?q= once, current family tool, real API call: all checks passed');
