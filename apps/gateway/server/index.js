@@ -641,6 +641,17 @@ app.get('*', (req, res) => {
     if (req.path.startsWith('/api/')) {
         return res.status(404).json({ error: 'Not found' });
     }
+    // A tool's old address on this host (openvibe.tools/timestamp?q=…, before each tool moved to its own subdomain; UI note
+    // #248, 12-08: every such link answered 404): a permanent redirect to the tool, with the query kept.
+    const seg = /^\/([a-z0-9][a-z0-9-]{0,40})\/?$/.exec(req.path);
+    if (seg) {
+        const names = (t) => { const h = t.hosts || {}; return [t.id, h.canonical, h.short, ...(Array.isArray(h.aliases) ? h.aliases : [])].filter(Boolean).map((x) => String(x).replace(/\.openvibe\.tools$/, '')); };
+        const tool = registry.get().tools.find((t) => names(t).includes(seg[1]));
+        if (tool && /^https:\/\//.test(tool.url || '')) {
+            const q = req.originalUrl.indexOf('?');
+            return res.redirect(301, tool.url + (q >= 0 ? req.originalUrl.slice(q) : ''));
+        }
+    }
     // Unknown page: a real 404 that still helps (search + every family), never a soft-200 copy of the index.
     res.status(404).set('Cache-Control', 'no-store').type('html').send(require('./pages/site').renderNotFound());
 });
