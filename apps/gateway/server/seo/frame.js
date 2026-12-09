@@ -185,7 +185,7 @@ function factsFor(rec) {
 }
 
 /** The box: kit.toolInput for a lookup, a kit editor for a text tool. */
-function inputFor(rec, value = '') {
+function inputFor(rec, value = '', mode = '') {
     if (rec.family === 'net') {
         if (rec.sub === 'myip') {
             return `<form class="ovk-tool-form" data-ovk-tool-form>`
@@ -208,7 +208,8 @@ function inputFor(rec, value = '') {
     const second = typeof ex[1] === 'string' ? ex[1] : '';
     const dual = rec.sub === 'codediff' || rec.sub === 'regex';
     const modes = rec.modes || [];
-    const active = modes[0] || 'Go';
+    // A link's ?mode= picks one of the tool's own modes; anything else is the first.
+    const active = (mode && modes.includes(mode) ? mode : modes[0]) || 'Go';
     const seg = modes.length > 1 ? `<div id="modes" class="ovk-tool-modes">${kit.seg({ name: 'mode', options: modes.map((m) => [m, m]), value: active })}</div>` : '';
     const tries = tryItems(rec).length
         ? kit.tries({ name: 'q', target: '#in1', items: tryItems(rec) })
@@ -321,7 +322,7 @@ function relatedRows(rec) {
  * @param {object} [opts]  { q } the ?q= already in the address, filled into the box
  * @returns {string} HTML
  */
-function frameFor(rec, { q = '' } = {}) {
+function frameFor(rec, { q = '', mode = '' } = {}) {
     const fam = FAMILY[rec.family];
     const count = [...CATALOG.values()].filter((r) => r.family === rec.family && !r.hub).length;
     const items = familyItems(rec);
@@ -331,7 +332,7 @@ function frameFor(rec, { q = '' } = {}) {
             icon: ICON[rec.sub] || fam.icon, hue: fam.hue, family: rec.family,
             crumb: { href: fam.hub, label: fam.label }, title: rec.name, task: taskOf(rec), facts: factsFor(rec),
         }),
-        input: inputFor(rec, q),
+        input: inputFor(rec, q, mode),
         answer: '',
         family: kit.family({ title: fam.more, more: { href: fam.hub, label: `All ${count}` }, items }),
         folds: [aboutFold(rec), questionsFold(rec), apiFold(rec)].filter(Boolean),

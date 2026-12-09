@@ -111,7 +111,10 @@ function renderTool(file, sub, canonicalHost, query = {}) {
     const framed = isFramed(rec);
     // The tool's own input name (q, and the older aliases) fills the box, so a Try or a shared link runs on open.
     const q = framed ? String(query.q || query.target || query.domain || query.ip || '').slice(0, 2048) : '';
-    const key = `${file}::${sub}::${canonicalHost || ''}::${framed ? q : ''}`;
+    // ?mode= in a shared link chooses one of the tool's own modes (12-08 walk: mode=To Date opened on Now). Only a real
+    // mode is part of the page (and of its cache key), so no other value is echoed or kept.
+    const mode = framed && Array.isArray(rec.modes) && rec.modes.includes(String(query.mode || '')) ? String(query.mode) : '';
+    const key = `${file}::${sub}::${canonicalHost || ''}::${framed ? q : ''}::${mode}`;
     if (_rendered.has(key)) return _rendered.get(key);
 
     // The registry decides the canonical host (a custom domain may own the tool).
@@ -155,7 +158,7 @@ function renderTool(file, sub, canonicalHost, query = {}) {
     // The tool frame (openvibe-shared 4.55.0): replace the old hero, chips and search bar in one go, and keep the
     // page's own run code (it fills .ovk-tool-out). The ?q= value is already in the box.
     if (framed) {
-        const frame = frameFor(rec, { q });
+        const frame = frameFor(rec, { q, mode });
         if (/<!-- ov-frame:start -->/.test(html)) html = html.replace(/<!-- ov-frame:start -->[\s\S]*?<!-- ov-frame:end -->/, frame);
         html = html.replace(/<body(\s[^>]*)?>/i, (m, attrs = '') => { const cls = /\sclass="([^"]*)"/.exec(attrs || ''); const next = cls ? attrs.replace(cls[0], ` class="${cls[1]} ov-tool-page"`) : `${attrs || ''} class="ov-tool-page"`; return `<body${next}>`; });
         if (frameAssets) html = html.replace(/<\/body>/i, `${frameAssets.js.map((src) => `<script src="${src}"></script>`).join('\n')}\n</body>`);
