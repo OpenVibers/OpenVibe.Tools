@@ -26,7 +26,17 @@ const FAMILY_ICON = { net: 'dns', dev: 'code', codes: 'barcode' };
 const CODE_ICONS = { qr: 'qr', wifiqr: 'qr', vcardqr: 'qr', scan: 'scan', gs1: 'check' };
 const NET_ICONS = { ip: 'ip', myip: 'ip', dns: 'dns', whois: 'whois', ssl: 'ssl', ping: 'ping', traceroute: 'ping' };
 
-const firstSentence = (s, max = 60) => { const t = String(s || '').split(/(?<=[.!?])\s/)[0].replace(/\.$/, ''); return t.length <= max ? t : t.slice(0, max).replace(/\s+\S*$/, ''); };
+// A tool's one line in lists (12-09, UI note #383: "Run dig from your browser to query any DNS record type and" was cut
+// mid-sentence with no mark, in the page and in its structured data). A cut ends on a whole word, never a dangling "and",
+// "to" or "the", and says so with an ellipsis.
+const DANGLING = /\s+(?:and|or|but|to|the|a|an|of|with|for|in|on|from|by|any|your|its|into|as|at)$/i;
+const firstSentence = (s, max = 60) => {
+    const t = String(s || '').split(/(?<=[.!?])\s/)[0].replace(/\.$/, '');
+    if (t.length <= max) return t;
+    let cut = t.slice(0, max).replace(/\s+\S*$/, '');
+    while (DANGLING.test(cut)) cut = cut.replace(DANGLING, '');
+    return `${cut.replace(/[\s,;:\u2014-]+$/, '')}\u2026`;
+};
 
 function baseTools() {
     const out = [];
