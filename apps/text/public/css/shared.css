@@ -396,6 +396,12 @@ textarea.large {
 .output-card:hover .copy-btn { opacity: 1; }
 .output-card .copy-btn:hover { color: var(--accent); border-color: var(--accent); }
 .output-card .copy-btn.copied { color: var(--success, #4ade80); border-color: var(--success, #4ade80); }
+/* A phone (12-09, UI note #371: each row's Copy measured 51 x 24 px and showed only on hover): always shown, a 44 px
+   target, with room kept for it so the result never runs under it. */
+@media (pointer: coarse) {
+    .output-card .copy-btn { opacity: 1; min-height: 44px; min-width: 64px; top: 6px; right: 6px; font-size: .8rem; }
+    .output-card:has(.copy-btn) { padding-right: 80px; }
+}
 
 /* ── Single output (non-grid) ──────────────────────────────── */
 .output-box {
