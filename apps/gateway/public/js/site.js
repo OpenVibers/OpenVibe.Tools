@@ -6,8 +6,17 @@
     'use strict';
     var cookie = function (n) { var m = document.cookie.match(new RegExp('(?:^|; )' + n + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : null; };
     var token = null; try { token = cookie('ov_token') || localStorage.getItem('ov_token'); } catch (e) { token = cookie('ov_token'); }
+    // The phone's bottom bar (12-09, UI note #382: Tools was one of four sites without it, so a phone reached All tools,
+    // Make and Developers only through the menu). A category page (/text-tools …) lights All tools.
+    var here = location.pathname;
+    var appBar = [
+        { label: 'Home', href: '/', icon: 'home', active: here === '/' },
+        { label: 'All tools', href: '/all-tools', icon: 'grid', active: here === '/all-tools' || /^\/[a-z-]+-tools$/.test(here) || here === '/maps-and-food' },
+        { label: 'Make', href: '/make', icon: 'hammer', active: here.indexOf('/make') === 0 },
+        { label: 'Developers', href: '/developers', icon: 'code', active: here.indexOf('/developers') === 0 },
+    ];
     var links = Array.from(document.querySelectorAll('#navbar-mount [data-ov-nav-link]')).map(function (a) { return { label: a.textContent, href: a.getAttribute('href') }; });
-    try { if (window.OpenVibeNavbar) OpenVibeNavbar.init({ service: 'tools', links: links, apiBase: 'https://openvibe.network', token: token, history: { type: 'tool', title: document.title, image_url: document.querySelector('meta[property="og:image"]')?.content || null }, silentLogin: 'https://openvibe.tools/auth/login?silent=1&next={url}' }); } catch (e) { /* non-critical */ }
+    try { if (window.OpenVibeNavbar) OpenVibeNavbar.init({ service: 'tools', links: links, apiBase: 'https://openvibe.network', token: token, history: { type: 'tool', title: document.title, image_url: document.querySelector('meta[property="og:image"]')?.content || null }, silentLogin: 'https://openvibe.tools/auth/login?silent=1&next={url}', appBar: appBar }); } catch (e) { /* non-critical */ }
     try { if (window.OpenVibeFooter) OpenVibeFooter.init({ service: 'tools', variant: 'full', mount: '#ov-footer', apiBase: 'https://openvibe.network', updates: '/updates' }); } catch (e) { /* */ }
 
     // Cards link to the search-friendly host; people go straight to the short one (no redirect hop).
