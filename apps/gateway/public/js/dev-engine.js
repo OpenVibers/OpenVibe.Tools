@@ -101,7 +101,15 @@ E.jwt = (s, now = Date.now()) => {
 
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 /** n random v4 UUIDs, one per line. */
-E.uuids = (n) => Array.from({ length: n }, () => crypto.randomUUID()).join('\n');
+// crypto.randomUUID is missing on older Safari and WebViews (12-11): the same v4 id from getRandomValues there.
+const uuid4 = () => {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+    const b = crypto.getRandomValues(new Uint8Array(16));
+    b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+    const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+};
+E.uuids = (n) => Array.from({ length: n }, () => uuid4()).join('\n');
 E.isUuid = (s) => UUID_V4.test(String(s).trim());
 /** mode 'Generate' (default), 'Bulk 10', 'Bulk 100' or 'Validate'. */
 E.uuid = (s, m) => {
