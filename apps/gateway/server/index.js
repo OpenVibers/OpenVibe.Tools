@@ -159,7 +159,7 @@ app.use(helmet({
             // The navbar's Messages count asks Chat (openvibe-shared 4.130.0).
             connectSrc: ["'self'", "https://openvibe.chat", "https://cloudflareinsights.com", "https://openvibe.network", "https://openvibe.quest", "https://openvibe.tools", "https://*.openvibe.tools", "https://openvibe.media", "https://openvibe.live", "https://openvibe.games", "https://openvibe.events"],
             // the hidden /sso/check sign-in probe, and the sandbox a code tool people made runs in (made/sandbox.js)
-            frameSrc: ["https://openvibe.network", "'self'"],
+            frameSrc: ["https://openvibe.network", "'self'", "https://openvibe.chat"],
             scriptSrcAttr: ["'unsafe-inline'"],
         },
     },
