@@ -566,7 +566,11 @@
 
     // Actions
     $('#btn-copy-coords')?.addEventListener('click', () => {
-      navigator.clipboard.writeText(`${loc.lat},${loc.lon}`).then(() => toast('Coords copied!','success'));
+      // 12-11: no Clipboard API in some browsers (an app's built-in browser, an older WebView): OVCompat, else say so.
+      const coords = `${loc.lat},${loc.lon}`;
+      const copied = window.OVCompat ? window.OVCompat.copy(coords)
+        : navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(coords).then(() => true, () => false) : Promise.resolve(false);
+      copied.then((ok) => toast(ok ? 'Coords copied!' : `Copy did not work in this browser: ${coords}`, ok ? 'success' : 'error'));
     });
     $('#btn-save-note')?.addEventListener('click', () => {
       state.notes[loc._id] = $('#detail-note').value;
