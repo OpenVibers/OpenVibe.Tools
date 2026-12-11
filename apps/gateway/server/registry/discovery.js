@@ -57,6 +57,24 @@ function createDiscovery({ db, registry, now = Date.now }) {
         });
         return r;
     }
-    return { snapshot, router };
+    /**
+     * Tools in the one feed (12-11; the owner: the feed "is missing stuff and missing some sites"): each new tool on the
+     * day it launched, and the week's three biggest risers as one item a day each ("47 uses this week, up from 2"),
+     * from the same counts as /api/v1/tools/trending. Served by openvibe-shared/feed-source at /api/v1/feed/public.
+     */
+    async function feedItems() {
+        const s = await snapshot();
+        const day = new Date(now()).toISOString().slice(0, 10);
+        const out = [];
+        for (const t of (s.week || []).slice(0, 3)) {
+            out.push({ id: `${t.id}-${day}`, type: 'trend', kind: 'update', title: `${t.name}: ${t.uses} ${t.uses === 1 ? 'use' : 'uses'} this week, up from ${t.previous_uses}`,
+                text: t.description || '', url: t.url, at: `${day}T00:00:00.000Z`, counts: { uses: t.uses } });
+        }
+        for (const t of s.newest || []) {
+            out.push({ id: t.id, type: 'tool', kind: 'update', title: `New tool: ${t.name}`, text: t.description || '', url: t.url, at: `${t.added_at}T00:00:00.000Z` });
+        }
+        return out;
+    }
+    return { snapshot, router, feedItems };
 }
 module.exports = { createDiscovery, LAUNCHES };

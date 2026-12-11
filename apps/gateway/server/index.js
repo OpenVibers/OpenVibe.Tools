@@ -250,6 +250,11 @@ const actorLimits = require('../../_shared/actor-limits').createToolsLimits({ ap
 app.use(actorLimits.registryReads);
 const discovery = require('./registry/discovery').createDiscovery({ db: toolsDb.db, registry });
 app.use(discovery.router());
+// The one feed (12-11): new tools and the week's risers, read by Network at /api/v1/feed/public (openvibe-shared/feed-source).
+{
+    const { createFeedSource, FEED_PATH } = require('openvibe-shared/feed-source');
+    app.get(FEED_PATH, createFeedSource({ site: 'tools', siteName: 'Tools', origin: 'https://openvibe.tools', list: () => discovery.feedItems() }));
+}
 app.use(createToolsApi({ snapshot: toolRegistry.snapshot }));
 
 // The launcher's recent tools: a signed-in person's tools.usage module (every device), otherwise this
