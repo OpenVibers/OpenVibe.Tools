@@ -103,6 +103,7 @@ app.use(helmet({
             // openvibe.events: release notifications (release-watch's EventSource, openvibe-shared 2.13.0).
             // The navbar's Messages count asks Chat (openvibe-shared 4.130.0).
             connectSrc: ["'self'", "https://openvibe.chat", "https://openvibe.network", "https://*.openvibe.tools", "https://openvibe.events", "https://cloudflareinsights.com"],
+            frameSrc: ["'self'", "https://openvibe.network", "https://openvibe.chat"], // the Dock's Chat is Chat's app in a frame (12-12)
             workerSrc: ["'self'", "blob:"],
             scriptSrcAttr: ["'unsafe-inline'"],
         },

@@ -9,7 +9,7 @@ const { startApp } = require('../../_shared/test/spawn');
     try {
         const csp = (await fetch(`${maps.base}/`)).headers.get('content-security-policy') || '';
         assert.match(csp, /img-src[^;]*https:\/\/openvibe\.media(?:[ ;]|$)/, csp);
-        assert.match(csp, /(?:^|;)frame-src https:\/\/openvibe\.network(?:;|$)/, 'only Network may supply the silent session frame');
+        assert.match(csp, /(?:^|;)frame-src https:\/\/openvibe\.network https:\/\/openvibe\.chat(?:;|$)/, 'only Network (the silent session frame) and Chat (the Dock\'s Chat) may be framed');
         console.log('  ✓ img-src allows https://openvibe.media');
     } finally {
         maps.kill('SIGTERM');

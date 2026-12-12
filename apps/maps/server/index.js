@@ -86,7 +86,7 @@ app.use(helmet({
       connectSrc: ["'self'", "https://openvibe.chat", "nominatim.openstreetmap.org", "api.weather.gov", "api.open-meteo.com", "*.tile.openstreetmap.org", "*.basemaps.cartocdn.com", "server.arcgisonline.com", "https://openvibe.network", "https://openvibe.events", "https://cloudflareinsights.com"],
       fontSrc: ["'self'", "cdn.jsdelivr.net"],
       // The navbar checks Network's session in a hidden /sso/check frame on typed arrivals.
-      frameSrc: ["https://openvibe.network"],
+      frameSrc: ["https://openvibe.network", "https://openvibe.chat"],
       scriptSrcAttr: ["'unsafe-inline'"],
     },
   },
