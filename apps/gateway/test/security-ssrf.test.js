@@ -82,6 +82,7 @@ function rawGet(port, p, headers = {}) {
             'gateway/server/auth/routes.js': 'Network JWKS, OAuth token and revoke (configured)',
             'gateway/server/index.js': 'OpenVibe.Community paste API (configured; paths held to /api/pastes) and the satellites on loopback',
             'gateway/server/net/routes.js': 'visitor-chosen hosts, through the egress guard',
+            'gateway/server/net/ip-lite.js': 'IPinfo Lite download only: the fixed https://ipinfo.io/data/ipinfo_lite.mmdb with NET_IPINFO_TOKEN; no caller input',
             'gateway/server/registry/descriptors.js': 'the satellites on loopback',
             'gateway/server/registry/host-middleware.js': 'the satellites on loopback (fixed ports)',
             'gateway/server/registry/index.js': 'the satellites on loopback',
