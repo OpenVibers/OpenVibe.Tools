@@ -76,7 +76,9 @@ const OUTPUT = {
 const TOOLS = {
     lookup: { input: obj({ target: target(`${HOST}, or a URL`) }), timeoutMs: 30000, perTarget: 10, cost: 5 },
     myip: { input: obj({}, []), timeoutMs: 2000, cost: 1 },
-    ip: { input: obj({ target: target(HOST) }) }, geoip: { input: obj({ target: target(HOST) }) },
+    // source offline (12-13): country and network from the IPinfo Lite file on this machine (net/ip-lite.js); the
+    // address goes to nobody, and only an IP address is taken (no name to resolve).
+    ip: { input: obj({ target: target(HOST), source: { enum: ['online', 'offline'], default: 'online', description: 'offline: country and network only, from the database on OpenVibe\'s own machine (an IP address, never sent anywhere)' } }) }, geoip: { input: obj({ target: target(HOST) }) },
     isp: { input: obj({ target: target(HOST) }) }, asn: { input: obj({ target: target(HOST) }) },
     ipv4: { input: obj({ target: target('An IPv4 address, a CIDR block (192.168.1.0/24) or a domain') }) },
     ipv6: { input: obj({ target: target('An IPv6 address or a domain') }) },

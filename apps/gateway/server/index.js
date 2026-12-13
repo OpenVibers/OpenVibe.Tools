@@ -306,7 +306,11 @@ for (const method of ['put', 'delete']) {
 // Domain history (net/history.js, migration 0008): the WHOIS and RDAP tools keep each domain's public facts over time,
 // and anyone reads them at /api/v1/domains (net/history-routes.js: the WHOIS page's History card, the API, the SDK).
 const domainHistory = require('./net/history').createDomainHistory({ db: toolsDb.db });
-const netRouter = createNetRoutes(null, requireAuth, { guard, history: domainHistory });
+// IPinfo Lite on this machine (net/ip-lite.js, 12-13): the IP tool's offline source, refreshed daily with
+// NET_IPINFO_TOKEN; Live asks it which networks its streamers broadcast from, and no address leaves the machine.
+const ipLite = require('./net/ip-lite').createIpLite({ dataDir: require('path').resolve(__dirname, '..', process.env.DATA_DIR || 'data'), token: () => process.env.NET_IPINFO_TOKEN || '' });
+if (process.env.NODE_ENV !== 'test') ipLite.start();
+const netRouter = createNetRoutes(null, requireAuth, { guard, history: domainHistory, ipLite });
 app.use('/api/v1/domains', actorLimits.backstop('tools.tool.run'), require('./net/history-routes').createDomainHistoryRoutes({ history: domainHistory }));
 const devRouter = createDevRoutes(null, requireAuth, { guard });
 

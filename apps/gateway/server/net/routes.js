@@ -329,6 +329,18 @@ module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
         try {
             const target = parseTarget(req.params.target || req.query.target);
             if (!target) return fail(res, 'Please provide a valid domain or IP');
+            // The offline source (12-13): the IPinfo Lite file on this machine, no resolver and no outside service.
+            if (req.query.source === 'offline') {
+                if (!isIP(target)) return fail(res, 'The offline source takes an IP address, not a name');
+                const lite = opts.ipLite || null;
+                if (!lite || !lite.status().loaded) return fail(res, 'The offline IP database is not loaded on this machine yet');
+                const hit = lite.lookup(target);
+                return ok(res, {
+                    ip: target, hostname: null, reverse: null, source: 'offline', attribution: lite.ATTRIBUTION,
+                    geo: { country: hit ? hit.country : null, countryCode: hit ? hit.country_code : null, continentCode: hit ? hit.continent_code : null },
+                    network: { as: hit ? hit.asn : null, asname: hit ? hit.as_name : null, domain: hit ? hit.as_domain : null, prefix: hit ? hit.prefix : null },
+                });
+            }
 
             // Resolve domain → IP if needed (try IPv4 first, then IPv6)
             let ip = target;
