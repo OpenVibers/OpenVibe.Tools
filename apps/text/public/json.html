@@ -29,6 +29,15 @@
         .json-num { color: #fbbf24; }
         .json-bool { color: #c084fc; }
         .json-null { color: #94a3b8; font-style: italic; }
+        /* Light themes (12-13, UI notes #954 #956 #957: these colours were made for dark pages, 1.0:1 to 3.8:1 on Bright and
+           Gruvbox Light). Each keeps its hue with OKLCH lightness at most .46, on a light tint of itself. */
+        @supports (color: oklch(from red l c h)) {
+            html[data-theme-mode=light] .json-key { color: oklch(from #93c5fd min(l, .46) c h); }
+            html[data-theme-mode=light] .json-str { color: oklch(from #86efac min(l, .46) c h); }
+            html[data-theme-mode=light] .json-num { color: oklch(from #fbbf24 min(l, .46) c h); }
+            html[data-theme-mode=light] .json-bool { color: oklch(from #c084fc min(l, .46) c h); }
+            html[data-theme-mode=light] .json-null { color: oklch(from #94a3b8 min(l, .46) c h); }
+        }
         .json-brace { color: var(--text-secondary); }
         .json-error { background: rgba(239,68,68,0.1); border-color: rgba(239,68,68,0.3); }
         .json-status { font-size: 0.85rem; font-weight: 600; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
@@ -122,7 +131,7 @@
                 return obj;
             } catch (e) {
                 lastFormatted = '';
-                out.innerHTML = `<span style="color:#f87171">${escHtml(e.message)}</span>`;
+                out.innerHTML = `<span style="color:var(--danger-text, #f87171)">${escHtml(e.message)}</span>`;
                 out.classList.add('json-error');
                 status.className = 'json-status invalid';
                 status.innerHTML = '<i class="fas fa-circle-xmark"></i> Invalid JSON';
