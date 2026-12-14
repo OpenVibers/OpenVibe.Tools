@@ -79,6 +79,12 @@
         .emergency-card .em-icon.green { background: #14532d33; color: var(--success-text, #4ade80); }
         .emergency-card .em-icon.purple { background: #581c8733; color: #c084fc; }
         .emergency-card .em-icon.amber { background: #78350f33; color: var(--warning-text, #fbbf24); }
+        /* Light themes (12-13, UI notes #954 #956 #957: these colours were made for dark pages, 1.0:1 to 3.8:1 on Bright and
+           Gruvbox Light). Each keeps its hue with OKLCH lightness at most .46, on a light tint of itself. */
+        @supports (color: oklch(from red l c h)) {
+            html[data-theme-mode=light] .emergency-card .em-icon.blue { color: oklch(from #60a5fa min(l, .46) c h); background: color-mix(in srgb, #60a5fa 14%, transparent); }
+            html[data-theme-mode=light] .emergency-card .em-icon.purple { color: oklch(from #c084fc min(l, .46) c h); background: color-mix(in srgb, #c084fc 14%, transparent); }
+        }
         .emergency-card .em-info h4 { margin: 0; font-size: 0.9rem; color: var(--text-primary); }
         .emergency-card .em-info p { margin: 2px 0 0; font-size: 0.82rem; color: var(--text-secondary); }
         .emergency-card .em-info a { color: var(--accent); text-decoration: none; font-weight: 600; }
@@ -226,11 +232,11 @@
             <div class="tool-section">
                 <h2><i class="fas fa-hand"></i> What NOT to Do</h2>
                 <ul class="checklist">
-                    <li><i class="fas fa-xmark" style="color:#f87171"></i> <span><strong>Don't run or resist.</strong> Running from agents can be used against you and may result in additional charges.</span></li>
-                    <li><i class="fas fa-xmark" style="color:#f87171"></i> <span><strong>Don't lie or provide false documents.</strong> This is a federal crime and can permanently bar you from immigration relief.</span></li>
-                    <li><i class="fas fa-xmark" style="color:#f87171"></i> <span><strong>Don't open the door.</strong> You have no obligation to open your door. Communicate through the closed door and ask for a judicial warrant.</span></li>
-                    <li><i class="fas fa-xmark" style="color:#f87171"></i> <span><strong>Don't sign voluntary departure.</strong> This waives your right to a hearing and could bar re-entry for years.</span></li>
-                    <li><i class="fas fa-xmark" style="color:#f87171"></i> <span><strong>Don't carry documents from another country.</strong> Carrying a foreign passport can be used to establish alienage.</span></li>
+                    <li><i class="fas fa-xmark" style="color:var(--danger-text, #f87171)"></i> <span><strong>Don't run or resist.</strong> Running from agents can be used against you and may result in additional charges.</span></li>
+                    <li><i class="fas fa-xmark" style="color:var(--danger-text, #f87171)"></i> <span><strong>Don't lie or provide false documents.</strong> This is a federal crime and can permanently bar you from immigration relief.</span></li>
+                    <li><i class="fas fa-xmark" style="color:var(--danger-text, #f87171)"></i> <span><strong>Don't open the door.</strong> You have no obligation to open your door. Communicate through the closed door and ask for a judicial warrant.</span></li>
+                    <li><i class="fas fa-xmark" style="color:var(--danger-text, #f87171)"></i> <span><strong>Don't sign voluntary departure.</strong> This waives your right to a hearing and could bar re-entry for years.</span></li>
+                    <li><i class="fas fa-xmark" style="color:var(--danger-text, #f87171)"></i> <span><strong>Don't carry documents from another country.</strong> Carrying a foreign passport can be used to establish alienage.</span></li>
                 </ul>
             </div>
         </div>

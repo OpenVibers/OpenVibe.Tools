@@ -79,6 +79,16 @@
         .slang-tag.funny { background: #78350f44; color: #fbbf24; }
         .slang-tag.affection { background: #581c8744; color: #c084fc; }
         .slang-tag.street { background: #3f3f4644; color: #d4d4d8; }
+        /* Light themes (12-13, UI notes #954 #956 #957: these colours were made for dark pages, 1.0:1 to 3.8:1 on Bright and
+           Gruvbox Light). Each keeps its hue with OKLCH lightness at most .46, on a light tint of itself. */
+        @supports (color: oklch(from red l c h)) {
+            html[data-theme-mode=light] .slang-tag.friendly { color: oklch(from #4ade80 min(l, .46) c h); background: color-mix(in srgb, #4ade80 14%, transparent); }
+            html[data-theme-mode=light] .slang-tag.casual { color: oklch(from #60a5fa min(l, .46) c h); background: color-mix(in srgb, #60a5fa 14%, transparent); }
+            html[data-theme-mode=light] .slang-tag.vulgar { color: oklch(from #f87171 min(l, .46) c h); background: color-mix(in srgb, #f87171 14%, transparent); }
+            html[data-theme-mode=light] .slang-tag.funny { color: oklch(from #fbbf24 min(l, .46) c h); background: color-mix(in srgb, #fbbf24 18%, transparent); }
+            html[data-theme-mode=light] .slang-tag.affection { color: oklch(from #c084fc min(l, .46) c h); background: color-mix(in srgb, #c084fc 14%, transparent); }
+            html[data-theme-mode=light] .slang-tag.street { color: oklch(from #71717a min(l, .46) c h); background: color-mix(in srgb, #71717a 14%, transparent); }
+        }
 
         .slang-meaning {
             color: var(--text-primary); font-size: 0.92rem;
