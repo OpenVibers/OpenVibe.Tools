@@ -311,12 +311,14 @@ function cleanText(text, opts = {}) {
 function analyze(text) {
     const chars = [...text];
     const words = text.trim().split(/\s+/).filter(Boolean);
-    const lines = text.split('\n');
+    const lines = text ? text.split('\n') : [];
     const sentences = text.split(/[.!?]+/).filter(s => s.trim());
     const paragraphs = text.split(/\n\s*\n/).filter(p => p.trim());
     const avgWordLen = words.length ? words.reduce((s, w) => s + w.length, 0) / words.length : 0;
-    const readingTime = Math.max(1, Math.ceil(words.length / 200));
-    const speakingTime = Math.max(1, Math.ceil(words.length / 130));
+    // 12-13 (Codex's UI note #836): an empty box read "1m" to read and to speak. No words, no time; any words, a minute
+    // at least.
+    const readingTime = words.length ? Math.max(1, Math.ceil(words.length / 200)) : 0;
+    const speakingTime = words.length ? Math.max(1, Math.ceil(words.length / 130)) : 0;
 
     return {
         characters: chars.length,

@@ -60,8 +60,8 @@
                 { label: 'Paragraphs', value: data.paragraphs },
                 { label: 'Lines', value: data.lines },
                 { label: 'Avg Word', value: data.avgWordLength },
-                { label: 'Read Time', value: data.readingTimeMinutes + 'm' },
-                { label: 'Speak Time', value: data.speakingTimeMinutes + 'm' },
+                { label: 'Read Time', value: data.readingTimeMinutes ? data.readingTimeMinutes + 'm' : '–' },
+                { label: 'Speak Time', value: data.speakingTimeMinutes ? data.speakingTimeMinutes + 'm' : '–' },
                 { label: 'Bytes', value: data.bytes },
             ].map(s => `<div class="stat-item"><div class="stat-value">${s.value}</div><div class="stat-label">${s.label}</div></div>`).join('');
         }
