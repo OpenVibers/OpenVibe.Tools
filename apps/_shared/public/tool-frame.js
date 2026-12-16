@@ -132,18 +132,28 @@
 
     /**
      * A text tool's live output belongs in the frame's answer slot. Only an output that sits directly
-     * in the box moves: one inside a two-pane editor (the Markdown preview) keeps its place.
+     * in the box moves: one in a pane of its own keeps its place.
      */
     function moveAnswer() {
         var card = document.querySelector('.ovk-tool-card');
         var out = document.querySelector('.ovk-tool-out');
         if (!card || !out) return;
         var live = card.querySelector('#output, #result, #results, #grid');
-        // A two-pane editor (the Markdown preview) keeps its place: moving it would break the grid.
-        if (live && !live.closest('.md-pane, .md-editor, .pane')) {
+        if (live && !inPane(live)) {
             out.appendChild(live);
             out.classList.add('ovk-tool-out--live');
         }
+    }
+
+    /**
+     * An output in a pane of its own: a two-pane editor (the Markdown preview), or an output with its own label beside
+     * it (the JSON Formatter's Output pane). Moving one breaks the grid, or leaves its label over an empty column
+     * (12-16, UI note #1439).
+     */
+    function inPane(live) {
+        if (live.closest('.md-pane, .md-editor, .pane')) return true;
+        var parent = live.parentElement;
+        return !!(parent && parent.querySelector(':scope > label'));
     }
 
     /**
