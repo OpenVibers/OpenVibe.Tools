@@ -402,14 +402,21 @@
             transform: scale(1.2) rotate(5deg);
         }
 
+        /* The tool's whole name, on up to three lines (12-16, UI note #1371: SSL Certificate Checker, Reverse
+           DNS Lookup and HTTP Headers were cut at 390 and 1280 px). */
         .showcase-tool-label {
             font-size: 12px;
             font-weight: 600;
+            line-height: 1.3;
             color: var(--text-primary);
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
+            text-align: center;
+            white-space: normal;
             max-width: 100%;
+            display: -webkit-box;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 3;
+            overflow: hidden;
+            overflow-wrap: break-word;
         }
 
         /* ─── Quick Examples ─── */
