@@ -1,0 +1,14 @@
+'use strict';
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const root = path.join(__dirname, '..');
+const catalog = fs.readFileSync(path.join(root, 'server', 'seo', 'catalog.js'), 'utf8');
+const dev = fs.readFileSync(path.join(root, 'public', 'dev.html'), 'utf8');
+const slang = fs.readFileSync(path.join(__dirname, '..', '..', 'text', 'public', 'slang.html'), 'utf8');
+assert.ok(catalog.includes("Code Beautifier — Online HTML, CSS & JSON Formatter"));
+assert.ok(!catalog.includes("Online JS, CSS, HTML, JSON & SQL Formatter"));
+assert.ok(catalog.includes("Beautify HTML, CSS and JSON online."));
+assert.ok(dev.includes("d:'Beautify HTML, CSS & JSON'"));
+assert.ok(slang.includes('color: var(--on-accent, #fff)'));
+console.log('tools ui-notes-targets: pass');

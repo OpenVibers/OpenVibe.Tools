@@ -159,11 +159,11 @@ const DEV = {
         faq: [['What does */5 * * * * mean?', 'Every five minutes, on every hour, day and month. Paste any expression here for a written explanation and the next run times.'], ['Why did my cron job not run?', 'Most often the field order is wrong (minute, hour, day of month, month, day of week) or the day-of-week and day-of-month fields conflict. The parser shows the interpreted schedule so you can spot it.']],
     },
     beautify: {
-        name: 'Code Beautifier', title: 'Code Beautifier — Online JS, CSS, HTML, JSON & SQL Formatter',
-        desc: 'Beautify JavaScript, CSS, HTML, JSON and SQL online. Turn minified or messy code into clean, indented, readable source. Instant, no signup.',
-        kw: 'code beautifier, javascript formatter, css formatter, unminify, code formatter online, prettify code',
-        about: 'Paste minified or badly formatted code and get readable, consistently indented source back. Works across JavaScript, CSS, HTML, JSON and SQL, which makes it useful for reading third-party bundles.',
-        bullets: ['One tool for JS, CSS, HTML, JSON and SQL', 'Consistent indentation and line breaks', 'Great for reading minified production code'],
+        name: 'Code Beautifier', title: 'Code Beautifier — Online HTML, CSS & JSON Formatter',
+        desc: 'Beautify HTML, CSS and JSON online. Turn minified or messy code into clean, indented, readable source. Instant, no signup.',
+        kw: 'code beautifier, css formatter, html formatter, json formatter, unminify, code formatter online, prettify code',
+        about: 'Paste minified or badly formatted code and get readable, consistently indented source back. Works with HTML, CSS and JSON, which makes it useful for reading third-party bundles.',
+        bullets: ['One tool for HTML, CSS and JSON', 'Consistent indentation and line breaks', 'Great for reading minified production code'],
         faq: [['Can this recover minified code?', 'It restores structure and indentation so the code is readable, but names that a minifier shortened cannot be recovered.'], ['Does beautifying change what the code does?', 'No. Only whitespace and line breaks change; the code is functionally identical.']],
     },
     minify: {
