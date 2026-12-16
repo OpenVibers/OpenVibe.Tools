@@ -238,9 +238,11 @@ body { min-height:100%; font-family:var(--font); background:var(--bg); color:var
 
 
 /* ── The tool frame ─────────────────────────────────────────────── */
-.openvibe-navbar .openvibe-navbar-brand .b-core,
-.openvibe-navbar .openvibe-navbar-brand .b-dot,
-.openvibe-navbar .openvibe-navbar-brand .b-tld { display: none; }
+/* As specific as the navbar's touch rule (.name .b-tld { display: inline-flex } under pointer: coarse), or a touch screen
+   shows the last word again: "ToolsTools" (12-16, UI notes #1411, #1438). */
+.openvibe-navbar .openvibe-navbar-brand.has-sub .name .b-core,
+.openvibe-navbar .openvibe-navbar-brand.has-sub .name .b-dot,
+.openvibe-navbar .openvibe-navbar-brand.has-sub .name .b-tld { display: none; }
 .ovk-food-box .loc-search { max-width: 720px; margin: 0 auto; }
 .ovk-food-box .loc-search input { min-width: 0; flex: 1; }
 

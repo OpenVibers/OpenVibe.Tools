@@ -509,9 +509,10 @@
             to { opacity: 1; transform: scale(1); }
         }
         /* The tool frame: the brand is the site ("Tools"), not the subdomain's name; the kit's buttons carry the accent. */
-        .ov-tool-page .openvibe-navbar .openvibe-navbar-brand .b-core,
-        .ov-tool-page .openvibe-navbar .openvibe-navbar-brand .b-dot,
-        .ov-tool-page .openvibe-navbar .openvibe-navbar-brand .b-tld { display: none; }
+        /* As specific as the navbar's touch rule (pointer: coarse), or a touch screen shows "ToolsTools" (UI note #1438). */
+        .ov-tool-page .openvibe-navbar .openvibe-navbar-brand.has-sub .name .b-core,
+        .ov-tool-page .openvibe-navbar .openvibe-navbar-brand.has-sub .name .b-dot,
+        .ov-tool-page .openvibe-navbar .openvibe-navbar-brand.has-sub .name .b-tld { display: none; }
         #options-area .options-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: .85rem; color: var(--text-secondary); }
         #options-area select, #options-area input { min-height: 40px; padding: 4px 10px; border-radius: 10px; border: 1px solid var(--border-light); background: var(--bg-input); color: var(--text-primary); font: inherit; }
     </style>
