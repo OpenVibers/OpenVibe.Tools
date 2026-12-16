@@ -53,9 +53,11 @@ a:hover { color: var(--accent-hover); }
 }
 
 /* The tool frame: the brand is the site ("Tools"), not the subdomain's name. */
-.openvibe-navbar .openvibe-navbar-brand .b-core,
-.openvibe-navbar .openvibe-navbar-brand .b-dot,
-.openvibe-navbar .openvibe-navbar-brand .b-tld { display: none; }
+/* As specific as the navbar's touch rule (.name .b-tld { display: inline-flex } under pointer: coarse), or a touch screen
+   shows the last word again: "ToolsTools" (12-16, UI notes #1411, #1438). */
+.openvibe-navbar .openvibe-navbar-brand.has-sub .name .b-core,
+.openvibe-navbar .openvibe-navbar-brand.has-sub .name .b-dot,
+.openvibe-navbar .openvibe-navbar-brand.has-sub .name .b-tld { display: none; }
 
 /* ---------- Hero ---------- */
 .hero {
