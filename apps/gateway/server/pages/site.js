@@ -145,7 +145,7 @@ details{border-bottom:1px solid var(--border,rgba(255,255,255,.08));padding:12px
    tallest, so nothing below moves). The one showing rises in; the one leaving lifts away. Once through, then it rests. */
 .hm-rot{display:grid}.hm-ph{grid-area:1/1;color:var(--accent-light,var(--accent,#60a5fa));text-decoration:none;opacity:0;visibility:hidden;transform:translateY(.35em);
 transition:opacity var(--ov-dur-3,.32s) var(--ov-ease-out,ease-out),transform var(--ov-dur-3,.32s) var(--ov-ease-out,ease-out),visibility 0s linear var(--ov-dur-3,.32s)}
-.hm-ph.is-on{opacity:1;visibility:visible;transform:none;transition-delay:0s}.hm-ph.is-out{transform:translateY(-.35em)}
+.hm-ph.is-on{opacity:1;visibility:visible;transform:none;transition-delay:var(--ov-dur-3,.32s)}.hm-ph.is-out{transform:translateY(-.35em)}
 .hm-ph:hover,.hm-ph:focus-visible{text-decoration:underline;text-decoration-thickness:.06em;text-underline-offset:.12em}
 html[data-ov-motion=off] .hm-ph{transform:none}
 /* The strip of tools drifts, so its ends fade: a chip cut by a hard edge looked broken. */

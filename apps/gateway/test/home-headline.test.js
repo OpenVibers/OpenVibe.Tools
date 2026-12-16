@@ -44,6 +44,10 @@ const site = require('../server/pages/site');
         // The swap is CSS on shared timing, played under Calm and held only with motion off; the script goes once through, then rests.
         assert.match(home, /\.hm-rot\{display:grid\}\.hm-ph\{grid-area:1\/1;/, 'the phrases share one cell, so nothing below moves');
         assert.match(home, /html\[data-ov-motion=off\] \.hm-ph\{transform:none\}/);
+        // One phrase at a time (12-16, UI note #1278: at 390 px two wrapped phrases crossed while one faded in as the other
+        // faded out): the new one waits for the old one's fade. Measured on production: 11 frames of two phrases in three
+        // swaps before, none after.
+        assert.match(home, /\.hm-ph\.is-on\{opacity:1;visibility:visible;transform:none;transition-delay:var\(--ov-dur-3,\.32s\)\}/);
         const js = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'site.js'), 'utf8');
         assert.ok(js.includes("getAttribute('data-ov-motion') === 'off'"), 'only motion off holds the first phrase');
         assert.ok(js.includes('if (next === 0) { rested = true;'), 'once through, then it rests');
