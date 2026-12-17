@@ -22,7 +22,7 @@ const path = require('path');
 
 const config = require('./config');
 // IndexNow: with INDEXNOW_KEY set, serve its key file; Tools publishes no user-created pages, so nothing pings.
-const { createToolsIndexNow } = require('./seo/indexnow');
+const { mountToolsIndexNow } = require('./seo/indexnow');
 const { BRAND } = require('openvibe-shared/brand');
 const { createAuthClient, createAuthRoutes, extractToken, fedcmCors } = require('./auth/routes');
 const createNetRoutes = require('./net/routes');
@@ -628,8 +628,7 @@ app.get('/openvibe-sw.js', (req, res) => {
 // ── Static Files ─────────────────────────────────────────────
 // IndexNow's key file (openvibe-shared/indexnow) comes first: /<key>.txt must answer its own text,
 // not fall through to the SPA/static handlers. Unset INDEXNOW_KEY → off, nothing mounted (404).
-const indexnow = createToolsIndexNow(config.baseUrl, config.indexnow.key);
-if (indexnow.enabled) app.use(indexnow.keyFile);
+mountToolsIndexNow(app, config.baseUrl, config.indexnow.key);
 // The agent layer (openvibe-shared/agent-layer): /.well-known/agent.json and the Markdown twins of the directory and
 // tool pages. Mounted after the site routes, so a browser gets the page's own head and cache and only a twin request
 // reaches it; before the static files and the catch-all, so an unknown .md is a 404.
