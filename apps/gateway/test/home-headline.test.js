@@ -29,6 +29,8 @@ const site = require('../server/pages/site');
         assert.ok(!home.includes('id="tool-headline"'), 'no rotating niche-tool headline');
         const footer = home.split('<footer id="ov-footer"')[1] || '';
         for (const href of ['/developers', '/llms.txt', '/api/v1/openapi.json']) assert.ok(footer.includes(`href="${href}"`), `footer links ${href} (#2369)`);
+        const siteJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'site.js'), 'utf8');
+        for (const href of ['/developers', '/llms.txt', '/api/v1/openapi.json']) assert.ok(siteJs.includes(`url: '${href}'`), `footer links survive hydration: ${href}`);
         console.log('home-headline: static opening sentence, API/docs footer links');
     } finally {
         srv.close();
