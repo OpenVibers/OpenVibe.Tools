@@ -6,7 +6,7 @@
 //   /tool/<id>        301 to the tool's primary host (one canonical address per tool)
 //   /all-tools        A–Z
 //   /search?q=        results (works as a plain form; JS only makes it instant)
-//   /sitemap.xml /robots.txt /llms.txt /llms-full.txt /api/catalog.json
+//   /sitemap.xml /robots.txt /llms.txt /llms-full.txt /feed.xml /feed.atom /api/catalog.json
 // Every page is complete HTML without JavaScript. Pages are rendered once per registry version
 // and served from memory with an ETag.
 // ═══════════════════════════════════════════════════════════════
@@ -281,6 +281,7 @@ function shell({ head, body, families, agent = false }) {
     return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 ${head}
 ${appIcon.headTags({ site: 'tools', iconBase: '/assets' })}
+${seo.feedLinkTags({ rss: '/feed.xml', atom: '/feed.atom', title: 'OpenVibe.Tools — new and updated tools' })}
 <link rel="alternate" type="application/json" href="${SITE}/api/catalog.json" title="Tool catalog">
 <script src="${ovServe.url('theme-loader.js')}" defer></script>
 <link rel="stylesheet" href="${ovServe.url('kit.css')}">
@@ -954,6 +955,7 @@ function llmsTxtBody() {
         sections: [{ title: 'API', links: [{ title: 'Developer guide', url: SITE + '/developers', note: 'run any tool from code' }, { title: 'MCP server', url: SITE + '/mcp', html: true, note: 'Streamable HTTP (POST): find_tools, run_tool, run_tools, make_tool, bring_tool, automate_tool (any tool on a schedule or a private link), my_automations and your own made tools, for any agent' }, { title: 'Make a tool', url: SITE + '/make', note: 'a prompt on any model, code, or a chain of tools; each runs from a private link (/hooks/…, a webhook) or on a schedule, as its maker' }, { title: 'OpenAPI 3.1', url: SITE + '/api/v1/openapi.json' }, { title: 'Tool registry (JSON)', url: SITE + '/api/v1/tools' }] }].concat(llmsSections()),
         // llmstxt.org's "## Optional": what an agent may skip when it needs a shorter context.
         optional: [
+            { title: 'Feeds', url: SITE + '/feed.xml', note: `RSS and Atom (${SITE}/feed.atom) for new and updated tools` },
             { title: 'Full text (llms-full.txt)', url: SITE + '/llms-full.txt', note: 'the public pages above as one plain-text document' },
             { title: 'Sitemap', url: SITE + '/sitemap.xml' },
             { title: 'robots.txt', url: SITE + '/robots.txt' },
@@ -1037,6 +1039,48 @@ function createSiteRouter({ opens = null, discovery = null } = {}) {
     router.get('/llms.txt', (req, res) => send(req, res, 'llms', llmsTxtBody, 'text/plain; charset=utf-8'));
     // The same document with every public page's text: what /llms.txt lists, readable whole.
     router.get('/llms-full.txt', (req, res) => send(req, res, 'llms-full', llmsFullBody, 'text/plain; charset=utf-8'));
+    // New and updated tools as RSS and Atom through openvibe-shared/seo.feedXml: the discovery feed's new tools and
+    // the week's risers. Unavailable and unknown tools never reach it (registry/discovery.js filters them out).
+    const sendFeed = (req, res, format) => {
+        Promise.resolve()
+            .then(() => {
+                if (discovery && typeof discovery.feedItems === 'function') return discovery.feedItems();
+                const { LAUNCHES } = require('../registry/discovery');
+                return registry.get().tools
+                    .filter((t) => t && t.status !== 'unavailable' && LAUNCHES[t.id])
+                    .map((t) => ({ id: t.id, type: 'tool', title: `New tool: ${t.name}`, text: t.tagline || t.description || '', url: t.url, at: `${LAUNCHES[t.id]}T00:00:00.000Z` }))
+                    .sort((a, b) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id));
+            })
+            .then((raw) => {
+                const items = (Array.isArray(raw) ? raw : [])
+                    .filter((x) => x && x.url)
+                    .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))
+                    .slice(0, 50)
+                    .map((x) => ({
+                        title: String(x.title || 'OpenVibe.Tools update').slice(0, 200),
+                        link: String(x.url),
+                        guid: `urn:openvibe.tools:${x.type || 'tool'}:${x.id}`,
+                        description: String(x.text || '').replace(/\s+/g, ' ').trim().slice(0, 500),
+                        ...(x.at ? { published: x.at, updated: x.at } : {}),
+                    }));
+                const xml = seo.feedXml({
+                    title: 'OpenVibe.Tools — new and updated tools',
+                    link: SITE + '/',
+                    description: "New tools and this week's busiest tools on OpenVibe.Tools.",
+                    language: 'en',
+                    selfUrl: `${SITE}${format === 'rss' ? '/feed.xml' : '/feed.atom'}`,
+                    items,
+                }, { format });
+                const etag = `"${crypto.createHash('sha256').update(xml).digest('hex').slice(0, 32)}"`;
+                res.type(format === 'rss' ? 'application/rss+xml' : 'application/atom+xml').set('Cache-Control', 'public, max-age=300').set('ETag', etag);
+                const inm = req.headers && req.headers['if-none-match'];
+                if (inm && String(inm).split(',').some((t) => t.trim() === etag || t.trim() === `W/${etag}`)) return res.status(304).end();
+                return res.send(xml);
+            })
+            .catch(() => { if (!res.headersSent) res.status(503).type('text/plain').send('Feeds are unavailable right now.'); });
+    };
+    router.get('/feed.xml', (req, res) => sendFeed(req, res, 'rss'));
+    router.get('/feed.atom', (req, res) => sendFeed(req, res, 'atom'));
     router.get('/:slug', (req, res, next) => { const f = registry.get().families.find(x => x.path === '/' + req.params.slug); return f ? send(req, res, f.path, () => pageFamily(f)) : next(); });
     return router;
 }
