@@ -13,8 +13,15 @@ for (const f of families) {
 }
 const scripts = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].flatMap(m => { const v = JSON.parse(m[1]); return Array.isArray(v) ? v : [v]; });
 const lists = scripts.filter(s => s['@type'] === 'ItemList');
-assert.equal(lists.length, families.length);
-assert.equal(lists.reduce((sum,l) => sum + l.itemListElement.length, 0), tools.length);
+assert.equal(lists.length, 1, 'one ItemList on home (#2392)');
+assert.equal(lists[0].itemListElement.length, tools.length);
+for (const f of families) {
+    const list = tools.filter(t => t.family === f.id);
+    if (!list.length) continue;
+    const fh = site.pageFamily(f);
+    const fl = [...fh.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].flatMap(m => { const v = JSON.parse(m[1]); return Array.isArray(v) ? v : [v]; }).filter(n => n['@type'] === 'ItemList');
+    assert.equal(fl.length, 1, f.id + ': one ItemList, no competing breadcrumb ListItems');
+}
 assert.match(html, /data-ovk-scroll="drift"/);
 assert.match(html, /Ask Vibe which tool/);
 assert.match(html.split('<h2>Most popular</h2>')[1].split('</section>')[0], /Usage is temporarily unavailable/);
