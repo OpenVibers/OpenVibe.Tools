@@ -11,10 +11,11 @@
 const shared = require('openvibe-shared/indexnow');
 
 /** @param {string} host the site host, e.g. https://openvibe.tools @param {string} [key] INDEXNOW_KEY */
-function createToolsIndexNow(host, key) {
+function mountToolsIndexNow(app, host, key) {
     const trimmed = String(key == null ? '' : key).trim();
-    // createIndexNow() itself refuses a key that is not 8–128 hex/alphanumeric; null is the "off" key.
-    return shared.createIndexNow({ host, key: trimmed === '' ? null : trimmed });
+    // Key verification is a local GET, not governed by test/drill outbound suppression.
+    // A malformed configured key still fails fast as before.
+    return trimmed ? shared.keyRoute(app, trimmed, { host }) : null;
 }
 
-module.exports = { createToolsIndexNow };
+module.exports = { mountToolsIndexNow };

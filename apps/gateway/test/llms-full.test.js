@@ -7,7 +7,7 @@ const http = require('http');
 const express = require('express');
 const site = require('../server/pages/site');
 const registry = require('../server/registry');
-const { createToolsIndexNow } = require('../server/seo/indexnow');
+const { mountToolsIndexNow } = require('../server/seo/indexnow');
 
 const HOST = 'openvibe.tools';
 // Format-valid placeholder (8-128 alphanumeric, what createIndexNow accepts), not a secret.
@@ -73,25 +73,35 @@ function serve(app) {
     // ── IndexNow key file ───────────────────────────────────
     const mount = (key) => {
         const a = express();
-        const ix = createToolsIndexNow(`https://${HOST}`, key);
-        if (ix.enabled) a.use(ix.keyFile);
-        else a.use((_req, res) => res.status(404).end());
-        return a;
+        const client = mountToolsIndexNow(a, `https://${HOST}`, key);
+        a.use((_req, res) => res.status(404).end());
+        return { app: a, client };
     };
-    const off = await serve(mount(''));
+    const disabled = mount('');
+    const off = await serve(disabled.app);
     const offBase = `http://127.0.0.1:${off.address().port}`;
     try {
-        assert.strictEqual(createToolsIndexNow(`https://${HOST}`, '').enabled, false, 'unset key is off');
+        assert.strictEqual(disabled.client, null, 'unset key is off');
         const r = await fetch(`${offBase}/${KEY}.txt`);
         assert.strictEqual(r.status, 404, 'unset key: the key file is not served');
     } finally { off.close(); }
-    const on = await serve(mount(KEY));
+    assert.throws(() => mount('bad!'), /8–128/, 'malformed keys still fail fast');
+    const configured = mount(KEY);
+    const on = await serve(configured.app);
     const onBase = `http://127.0.0.1:${on.address().port}`;
     try {
         const r = await fetch(`${onBase}/${KEY}.txt`);
         assert.strictEqual(r.status, 200, 'set key: the key file answers');
         assert.ok(/^text\/plain/.test(r.headers.get('content-type') || ''), 'the key file is text/plain');
         assert.strictEqual((await r.text()).trim(), KEY, 'the key file carries the key');
+        const head = await fetch(`${onBase}/${KEY}.txt`, { method: 'HEAD' });
+        assert.strictEqual(head.status, 200, 'key HEAD works with the same mounted route');
+        assert.strictEqual(await head.text(), '');
+        assert.strictEqual((await fetch(`${onBase}/different-key.txt`)).status, 404, 'unrelated file does not match');
+        if (process.env.NODE_ENV === 'test') {
+            assert.strictEqual(configured.client.enabled, false, 'test suppresses outbound ping');
+            assert.strictEqual(configured.client.pingSoon(['/developers']), 0, 'test does not queue a ping');
+        }
     } finally { on.close(); }
 
     console.log('llms-full + IndexNow: all checks passed');
