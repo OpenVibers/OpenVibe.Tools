@@ -10,5 +10,12 @@ assert.ok(catalog.includes("Code Beautifier — Online HTML, CSS & JSON Formatte
 assert.ok(!catalog.includes("Online JS, CSS, HTML, JSON & SQL Formatter"));
 assert.ok(catalog.includes("Beautify HTML, CSS and JSON online."));
 assert.ok(dev.includes("d:'Beautify HTML, CSS & JSON'"));
-assert.ok(slang.includes('color: var(--on-accent, #fff)'));
+const activePill = /\.vibe-pill\.active \{ background: var\(--accent\); color: var\(--on-accent, (#[0-9a-fA-F]{3,6})\)/.exec(slang);
+assert.ok(activePill, 'the selected pill keeps --on-accent with a dark fallback');
+// With the theme token absent the fallback must stay readable on the default accent blue.
+const hex = (h) => { const s = h.replace('#', ''); return s.length === 3 ? s.split('').map((c) => c + c).join('') : s; };
+const lum = (h) => { const c = [0, 2, 4].map((i) => parseInt(hex(h).slice(i, i + 2), 16) / 255).map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+const ratio = contrast(activePill[1], '#3b82f6');
+assert.ok(ratio >= 4.5, `selected pill fallback contrast on the default accent is ${ratio.toFixed(2)}:1`);
 console.log('tools ui-notes-targets: pass');
