@@ -294,7 +294,7 @@ ${foldBlock({
         html: `<section aria-labelledby="net-h"><p class="sec-p">One account works on every site. Open source and community-run.</p>
 <div class="net">${NETWORK.map(([ic, n, d, u]) => `<a class="tool" href="${u}">${icon(ic, 36)}<span class="tool-t"><b>${n}</b><small>${d}</small></span></a>`).join('')}</div></section>`,
     })}
-</main>${frame.footer({ service: 'tools', variant: 'full', updates: '/updates', links: [{ heading: 'OpenVibe.Tools', items: [{ name: 'Tools API & developer docs', url: '/developers' }, { name: 'OpenAPI document', url: '/api/v1/openapi.json' }, { name: 'llms.txt', url: '/llms.txt' }] }] })}
+</main>${frame.footer({ service: 'tools', variant: 'full', updates: '/updates', links: [{ heading: 'OpenVibe.Tools', items: [{ name: 'Tools API & developer docs', url: '/developers' }, { name: 'OpenAPI document', url: '/api/v1/openapi.json' }, { name: 'llms.txt', url: '/llms.txt' }] }, { heading: 'For AI agents & developers', items: [{ name: 'Agent manifest', url: '/.well-known/agent.json' }, { name: 'MCP servers', url: '/.well-known/mcp.json' }, { name: 'llms.txt', url: '/llms.txt' }, { name: 'OpenVibe for agents', url: 'https://openvibe.network/agents' }] }] })}
 <script src="${ovServe.url('navbar.js')}" defer></script><script src="${ovServe.url('footer.js')}" defer></script><script src="${ovServe.url('kit-web.js')}" defer></script><script src="/js/site.js" defer></script>
 </body></html>`;
 }
@@ -930,6 +930,17 @@ function sitemapEntries() {
 // never disagree about what is public. The noindex search page and the site's own /tool/*,
 // /developers and /updates pages were never in llms.txt and stay out of both.
 // AGT-5: the site's own pages go in first, at their Markdown twins; every tool is on another subdomain.
+function commandLine() {
+    return `## Command line
+
+Public tools, OpenAPI paths and the home Markdown with curl and jq:
+
+\`\`\`sh
+curl -fsS "${SITE}/api/v1/tools?q=pdf" | jq -r '.tools[].id'
+curl -fsS "${SITE}/api/v1/openapi.json" | jq '.paths | keys | length'
+curl -fsS -H "Accept: text/markdown" "${SITE}/" | head -20
+\`\`\``;
+}
 function llmsSections() {
     const { tools, families } = registry.get();
     return [
@@ -951,8 +962,17 @@ function llmsTxtBody() {
     // AGT-5: each of this site's own pages is linked at its Markdown twin (markdown: true, base: SITE). Every tool
     // is on another subdomain, so its link keeps its URL; /developers has no twin yet (llms-twins-probe, 11-03), so
     // it keeps its URL and says (HTML). The API stays in a main section: it is what an agent came for.
-    return seo.llmsTxt({ name: NAME, markdown: true, base: SITE, summary: llmsSummary(),
-        sections: [{ title: 'API', links: [{ title: 'Developer guide', url: SITE + '/developers', note: 'run any tool from code' }, { title: 'MCP server', url: SITE + '/mcp', html: true, note: 'Streamable HTTP (POST): find_tools, run_tool, run_tools, make_tool, bring_tool, automate_tool (any tool on a schedule or a private link), my_automations and your own made tools, for any agent' }, { title: 'Make a tool', url: SITE + '/make', note: 'a prompt on any model, code, or a chain of tools; each runs from a private link (/hooks/…, a webhook) or on a schedule, as its maker' }, { title: 'OpenAPI 3.1', url: SITE + '/api/v1/openapi.json' }, { title: 'Tool registry (JSON)', url: SITE + '/api/v1/tools' }] }].concat(llmsSections()),
+    const llms = seo.llmsTxt({ name: NAME, markdown: true, base: SITE, summary: llmsSummary(),
+        sections: [{ title: 'API', links: [
+            { title: 'Developer guide', url: SITE + '/developers', note: 'run any tool from code' },
+            { title: 'MCP server', url: SITE + '/mcp', html: true, note: 'Streamable HTTP (POST): find_tools, run_tool, run_tools, make_tool, bring_tool, automate_tool (any tool on a schedule or a private link), my_automations and your own made tools, for any agent' },
+            { title: 'Make a tool', url: SITE + '/make', note: 'a prompt on any model, code, or a chain of tools; each runs from a private link (/hooks/…, a webhook) or on a schedule, as its maker' },
+            { title: 'OpenAPI 3.1', url: SITE + '/api/v1/openapi.json' },
+            { title: 'Tool registry (JSON)', url: SITE + '/api/v1/tools' },
+            { title: 'Agent manifest', url: SITE + '/.well-known/agent.json', note: 'API, OpenAPI, MCP and policy for agents' },
+            { title: 'MCP servers', url: SITE + '/.well-known/mcp.json', note: "Tools' own MCP server and the OpenVibe network MCP server" },
+            { title: 'OpenVibe for AI agents', url: 'https://openvibe.network/agents', note: 'every site, MCP tool and recipe for agents' },
+        ] }].concat(llmsSections()),
         // llmstxt.org's "## Optional": what an agent may skip when it needs a shorter context.
         optional: [
             { title: 'Feeds', url: SITE + '/feed.xml', note: `RSS and Atom (${SITE}/feed.atom) for new and updated tools` },
@@ -960,6 +980,7 @@ function llmsTxtBody() {
             { title: 'Sitemap', url: SITE + '/sitemap.xml' },
             { title: 'robots.txt', url: SITE + '/robots.txt' },
         ] });
+    return llms.includes('\n## Optional\n') ? llms.replace('\n## Optional\n', `\n${commandLine()}\n\n## Optional\n`) : `${llms}\n${commandLine()}`;
 }
 // /llms-full.txt: the same header and summary as /llms.txt, then every public page llms.txt lists
 // with its text, under the same sections. The 512 KB ceiling keeps the answer a document, not a
@@ -967,7 +988,11 @@ function llmsTxtBody() {
 const LLMS_FULL_MAX_BYTES = 512 * 1024;
 function llmsFullBody() {
     return seo.llmsFull({ site: { name: NAME, url: SITE }, summary: llmsSummary(), maxBytes: LLMS_FULL_MAX_BYTES,
-        sections: llmsSections().map(s => ({ title: s.title, pages: s.links.map(l => ({ title: l.title, url: l.url, text: l.text })) })) });
+        sections: [
+            // Recipes first so the 512 KiB truncation drops pages, never the command line.
+            { title: 'Command line', pages: [{ title: 'curl and jq recipes', url: `${SITE}/llms.txt`, text: commandLine().replace(/^## Command line\n\n/, '') }] },
+            ...llmsSections().map(s => ({ title: s.title, pages: s.links.map(l => ({ title: l.title, url: l.url, text: l.text })) })),
+        ] });
 }
 
 function createSiteRouter({ opens = null, discovery = null } = {}) {
