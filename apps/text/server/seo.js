@@ -58,6 +58,7 @@ function renderPage(file, primaryHost, hostnameMap) {
             '@context': 'https://schema.org', '@type': 'WebApplication',
             name, url, description: desc,
             applicationCategory: 'UtilitiesApplication', operatingSystem: 'Any (web browser)',
+            featureList: ['Online text tool, no sign-up', 'Runs in your browser — nothing to install or upload'],
             publisher: { '@type': 'Organization', name: 'OpenVibe', url: 'https://openvibe.tools' },
         },
         {
