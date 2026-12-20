@@ -55,6 +55,27 @@ const path = require('path');
         assert.ok(/featureList/.test(seo), 'text server/seo.js stamps no featureList');
     });
 
+    // Follow-up to #566: the maps/food static heads carried older twitter:title
+    // values that disagreed with their og:title, and the reader's plain-text
+    // output mode was labelled with the generic 'Text'.
+    check('maps and food twitter:title matches og:title', () => {
+        for (const app of ['maps', 'food']) {
+            const html = fs.readFileSync(path.join(__dirname, '..', '..', app, 'public', 'index.html'), 'utf8');
+            const og = (html.match(/<meta property="og:title" content="([^"]*)"/) || [])[1];
+            const tw = (html.match(/<meta name="twitter:title" content="([^"]*)"/) || [])[1];
+            assert.ok(og && tw, `${app}: og:twitter titles present`);
+            assert.strictEqual(tw, og, `${app}: twitter:title "${tw}" != og:title "${og}"`);
+        }
+    });
+
+    check('the reader plain-text mode is labelled Plain text, not generic Text', () => {
+        const { CATALOG } = require('../server/seo/catalog');
+        const modes = CATALOG.get('read') && CATALOG.get('read').modes;
+        assert.ok(Array.isArray(modes), 'read modes present');
+        assert.ok(modes.includes('Plain text'), `modes: ${modes.join(', ')}`);
+        assert.ok(!modes.includes('Text'), 'generic Text label still present');
+    });
+
     if (failed) { console.log(`\n${failed} failed`); process.exit(1); }
     console.log('\nall passed');
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -131,4 +131,17 @@ function inOrder(html, parts) {
     assert.ok(!odd.includes('<script>"'), 'never echoed');
 }
 
+// The reader's plain-text mode was renamed from the generic Text; a shared link made with the old
+// label (?mode=Text) must still open on plain text, never silently fall back to Markdown.
+{
+    const alias = renderTool(path.join(PUB, 'dev.html'), 'read', null, { mode: 'Text' });
+    assert.match(alias, /id="tool-run" data-mode="Plain text"/, '?mode=Text opens on Plain text');
+    const named = renderTool(path.join(PUB, 'dev.html'), 'read', null, { mode: 'Plain text' });
+    assert.match(named, /id="tool-run" data-mode="Plain text"/, '?mode=Plain text opens on Plain text');
+    const dflt = renderTool(path.join(PUB, 'dev.html'), 'read', null, {});
+    assert.match(dflt, /id="tool-run" data-mode="Markdown"/, 'no mode picks the first');
+    const odd = renderTool(path.join(PUB, 'dev.html'), 'read', null, { mode: 'Bogus' });
+    assert.match(odd, /id="tool-run" data-mode="Markdown"/, 'an unknown mode picks the first');
+}
+
 console.log('tool frame: whois and jsonvalidate in order, Try links, ?q= once, current family tool, real API call: all checks passed');
