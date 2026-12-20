@@ -17,9 +17,11 @@ const REFRESH_MS = 5 * 60 * 1000;
 function createTermsLinker({ baseUrl = () => process.env.OV_NETWORK_URL || 'https://openvibe.network', fetchImpl = fetch, now = Date.now, log = console, refreshMs = REFRESH_MS } = {}) {
     let cache = null; // { version, matcher, at }
     let inflight = null;
+    let lastTryAt = 0;
 
     function refresh() {
         if (inflight) return inflight;
+        lastTryAt = now();
         inflight = (async () => {
             const base = (typeof baseUrl === 'function' ? baseUrl() : baseUrl) || '';
             const res = await fetchImpl(`${base.replace(/\/+$/, '')}/api/v1/terms`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(5000) });
@@ -33,8 +35,18 @@ function createTermsLinker({ baseUrl = () => process.env.OV_NETWORK_URL || 'http
         return inflight;
     }
 
-    /** The fetched registry version ('' until the first load) — the page cache key ingredient. */
-    function version() { return cache ? cache.version : ''; }
+    /**
+     * The fetched registry version ('' until the first load) — the page cache key ingredient.
+     * Reading it also kicks a background refresh when the matcher is missing or stale (with a
+     * 10s floor between attempts): send() reads version() on every request, including cache
+     * hits that never re-render, so a registry that recovers from an outage (or bumps its
+     * version) is picked up and the page-cache key moves — without this, a cached page would
+     * pin the old version forever because nothing renders to trigger a refresh.
+     */
+    function version() {
+        if ((!cache || now() - cache.at >= refreshMs) && now() - lastTryAt >= 10000) refresh();
+        return cache ? cache.version : '';
+    }
 
     /** Link one rendered HTML fragment with the current matcher; identity while none has loaded. */
     function linkFragment(html, { self = null } = {}) {
