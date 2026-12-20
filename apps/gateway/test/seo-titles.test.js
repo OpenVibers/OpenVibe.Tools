@@ -35,7 +35,11 @@ const path = require('path');
         }
     });
 
-    check('maps and food hubs carry WebApplication JSON-LD with a feature list', () => {
+    // Maps is served as this static file. Food's file is the source the frame stamps at serve time
+    // when the app's redirect to OpenVibe.Food is off (OV_FOOD_PUBLIC_URL=''); by default / 301s to
+    // OpenVibe.Food, which supplies its own head. The served behaviour is pinned in
+    // apps/food/test/frame.test.js (default and custom canonical hosts).
+    check('maps hub and the food frame source carry WebApplication JSON-LD with a feature list', () => {
         for (const app of ['maps', 'food']) {
             const html = fs.readFileSync(path.join(__dirname, '..', '..', app, 'public', 'index.html'), 'utf8');
             const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));

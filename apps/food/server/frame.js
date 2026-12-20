@@ -121,6 +121,7 @@ function parts() {
 }
 
 let _cache = null;
+const _stamped = new Map();
 
 /**
  * The finder's page with the frame around it, stamped for this request's canonical host.
@@ -143,7 +144,15 @@ function renderIndex(canonicalHost) {
                 '<script src="/js/tool-frame.js"></script>',
             ].join('\n')}\n</body>`);
     }
-    return _cache;
+    // The cached page is written for HOST; a request whose canonical host differs (a custom domain)
+    // gets the head restamped for its host, JSON-LD included — the same cache shape as
+    // host-role's stampedPage. Without this the cached copy served the old host to every domain.
+    if (!canonicalHost || canonicalHost === HOST) return _cache;
+    if (!_stamped.has(canonicalHost)) {
+        if (_stamped.size > 50) _stamped.clear();
+        _stamped.set(canonicalHost, restampHead(_cache, HOST, canonicalHost));
+    }
+    return _stamped.get(canonicalHost);
 }
 
 /**
