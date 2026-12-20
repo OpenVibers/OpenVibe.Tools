@@ -557,10 +557,10 @@ function pageFamily(f) {
     const list = tools.filter(t => t.family === f.id || (t.alsoIn || []).includes(f.id));
     const url = SITE + f.path;
     const body = `<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Tools</a> ${chevronRight} ${esc(f.name)}</nav>
-<div class="page-h">${icon(f.icon, 56)}<h1>${esc(f.name)}</h1></div><p class="lead">${esc(f.description)}</p>
+<div class="page-h">${icon(f.icon, 56)}<h1>${esc(f.name)}</h1></div>${termsLinker.linkFragment(`<p class="lead">${esc(f.description)}</p>`, { self: url })}
 ${f.hosts ? `<a class="cta" href="${esc(f.url)}">Open ${esc(f.name)}</a>` : ''}
-<section><div class="sec-h"><h2>${list.length} ${list.length === 1 ? 'tool' : 'tools'}</h2></div><p class="sec-p">${esc(f.intro || '')}</p><div class="grid">${list.map(toolCard).join('')}</div></section>
-${f.faq && f.faq.length ? `<section><div class="sec-h"><h2>Questions</h2></div>${f.faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</section>` : ''}`;
+<section><div class="sec-h"><h2>${list.length} ${list.length === 1 ? 'tool' : 'tools'}</h2></div>${termsLinker.linkFragment(`<p class="sec-p">${esc(f.intro || '')}</p>`, { self: url })}<div class="grid">${list.map(toolCard).join('')}</div></section>
+${f.faq && f.faq.length ? `<section><div class="sec-h"><h2>Questions</h2></div>${f.faq.map(([q, a]) => `<details><summary>${esc(q)}</summary>${termsLinker.linkFragment(`<p>${esc(a)}</p>`, { self: url })}</details>`).join('')}</section>` : ''}`;
     return shell({ families, agent: true, body, head: head({ title: `${f.name}: ${f.tagline}`, description: f.description, canonical: url, keywords: list.slice(0, 12).map(t => t.name.toLowerCase()).join(', '),
         // One ListItem list per page (UI note #2392): a BreadcrumbList here plus this ItemList made Google's
         // carousel report "Multiple ListItem elements defined on page" on all ten family pages.
@@ -581,11 +581,11 @@ function pageTool(t) {
     const purpose = rec && rec.desc ? rec.desc : t.tagline;
     const pitfall = pitfallOf(rec);
     const people = t.keywords && t.keywords.length ? `<section><div class="sec-h"><h2>People also call this</h2></div>
-<p class="sec-p"><b>What it's for:</b> ${esc(period(purpose))}</p>
-${pitfall ? `<p class="sec-p"><b>What trips people up:</b> <strong>${esc(pitfall[0])}</strong> ${esc(pitfall[1])}</p>` : ''}
+${termsLinker.linkFragment(`<p class="sec-p"><b>What it's for:</b> ${esc(period(purpose))}</p>`, { self: t.url })}
+${pitfall ? termsLinker.linkFragment(`<p class="sec-p"><b>What trips people up:</b> <strong>${esc(pitfall[0])}</strong> ${esc(pitfall[1])}</p>`, { self: t.url }) : ''}
 <ul class="kw">${t.keywords.map(k => `<li>${esc(k)}</li>`).join('')}</ul></section>` : '';
     const body = `<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Tools</a> ${chevronRight} ${f && f.path ? `<a href="${esc(f.path)}">${esc(f.name)}</a> ${chevronRight} ` : ''}${esc(t.name)}</nav>
-<div class="page-h">${icon(t.icon, 56)}<h1>${esc(t.name)}</h1></div><p class="lead">${esc(t.description)}</p>
+<div class="page-h">${icon(t.icon, 56)}<h1>${esc(t.name)}</h1></div>${termsLinker.linkFragment(`<p class="lead">${esc(t.description)}</p>`, { self: t.url })}
 ${factsSection(t)}
 ${t.status === 'unavailable' ? `<p class="lead"><strong>Not available yet.</strong> ${esc(t.unavailable || '')}</p>` : `<a class="cta" href="${esc(t.url)}">Open ${esc(t.name)}</a>`}
 <section><div class="sec-h"><h2>Where to find it</h2></div><p class="sec-p">Every address below opens the same tool. The first address is the one to bookmark and share.</p>
@@ -616,6 +616,10 @@ function pageSearch(q) {
 }
 
 // ── Cache + router ───────────────────────────────────────────
+// Registry terms in page copy (plan-link-graph-1218 piece 5): the matcher loads in the background
+// (server/terms-linker.js) and its version rides the page-cache key in send(), so a new registry
+// version re-renders linked pages on the next serve while rendering itself stays synchronous.
+const termsLinker = require('../terms-linker').createTermsLinker();
 const cache = new Map();
 function cached(key, render, extra = '') {
     const ver = `${registry.get().updated}|${extra}`;
@@ -694,7 +698,7 @@ job.result.data.execution;`)}
 }
 
 function send(req, res, key, render, type, extra) {
-    const e = cached(key, render, extra);
+    const e = cached(key, render, `${extra || ''}|terms:${termsLinker.version()}`);
     if (!type || /^text\/html/.test(type)) {
         const isAgentPage = key === '/' || key === '/all-tools' || key.startsWith('/tool/')
             || registry.get().families.some((f) => f.path === key);
