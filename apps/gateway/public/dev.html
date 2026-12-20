@@ -514,7 +514,7 @@ P.opengraph=async(s)=>{
 };
 
 P.read=async(s,m)=>{
-    const r=await fetch('/api/v1/tools/read/run',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({input:{url:s.trim(),format:m==='Plain text'?'text':'markdown'}})});
+    const r=await fetch('/api/v1/tools/read/run',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({input:{url:s.trim(),format:(m==='Plain text'||m==='Text')?'text':'markdown'}})});
     const b=await r.json();if(b.state!=='succeeded'||!b.result)throw new Error((b.error&&(b.error.detail||b.error.title))||b.detail||'Failed to read the page');
     const d=b.result.data;
     return (d.title?d.title+'\n':'')+(d.description?d.description+'\n':'')+(d.title||d.description?'\n':'')+d.text+(d.truncated?'\n\n[truncated]':'')+(d.links.length?'\n\nLinks\n'+d.links.map(l=>'- '+l.text+' \u2192 '+l.href).join('\n'):'');
