@@ -53,6 +53,12 @@ const stub = http.createServer((req, res) => {
         const toolHtml = await toolRes.text();
         assert.ok(toolHtml.includes('<link rel="canonical" href="https://youtube-downloader.openvibe.tools/">'), 'tool page canonical is the primary host');
         assert.ok(toolHtml.includes('youtube-downloader.openvibe.tools'), 'tool page body renders with its hosts');
+        assert.ok(toolHtml.includes('data-tool-open') && toolHtml.includes('location.search'), 'the Open CTA forwards the page query in the browser');
+
+        // Query values (prefill, job resume) are forwarded client-side only: they never enter
+        // the shared cached HTML.
+        const toolQ = await (await fetch(`${base}/tool/yt?ref=directory&job=secret123`)).text();
+        assert.ok(!toolQ.includes('secret123'), 'private query values are not baked into the cached page');
 
         // The served page carries an ETag and honours If-None-Match while the registry is unchanged.
         const e1 = (await fetch(`${base}/network-tools`)).headers.get('etag');
@@ -85,6 +91,16 @@ const stub = http.createServer((req, res) => {
         assert.strictEqual(lk.version(), 'v9', 'version() recovers the matcher after the outage with no render in between');
         const linked = lk.linkFragment('<p>An SSL certificate here.</p><p>Another SSL certificate there.</p>');
         assert.strictEqual((linked.match(/href="https:\/\/openvibe\.wiki\/ssl-certificate"/g) || []).length, 1, 'one linked pass links a term once across paragraphs');
+
+        // Fresh-page renders honour the same backoff: repeated linkFragment/version calls
+        // inside the floor window share the one failed attempt, never one fetch per render.
+        let t2 = 5000000, calls2 = 0;
+        const lk2 = createTermsLinker({ now: () => t2, fetchImpl: async () => { calls2++; throw new Error('down'); }, log: { warn: () => {} } });
+        lk2.linkFragment('<p>x</p>');
+        lk2.linkFragment('<p>y</p>');
+        lk2.version();
+        await new Promise((r) => setTimeout(r, 30));
+        assert.strictEqual(calls2, 1, 'renders inside the backoff window share one attempt');
         console.log('terms-linker: family page links the registry term once after background load; outage still serves 200; recovery + dedupe hold');
     } finally {
         srv.close();

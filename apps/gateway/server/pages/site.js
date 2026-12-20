@@ -590,13 +590,16 @@ ${pitfall ? `<p class="sec-p"><b>What trips people up:</b> <strong>${esc(pitfall
     const body = `<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Tools</a> ${chevronRight} ${f && f.path ? `<a href="${esc(f.path)}">${esc(f.name)}</a> ${chevronRight} ` : ''}${esc(t.name)}</nav>
 <div class="page-h">${icon(t.icon, 56)}<h1>${esc(t.name)}</h1></div><p class="lead">${esc(t.description)}</p>
 ${factsSection(t)}
-${t.status === 'unavailable' ? `<p class="lead"><strong>Not available yet.</strong> ${esc(t.unavailable || '')}</p>` : `<a class="cta" href="${esc(t.url)}">Open ${esc(t.name)}</a>`}
+${t.status === 'unavailable' ? `<p class="lead"><strong>Not available yet.</strong> ${esc(t.unavailable || '')}</p>` : `<a class="cta" data-tool-open href="${esc(t.url)}">Open ${esc(t.name)}</a>`}
 <section><div class="sec-h"><h2>Where to find it</h2></div><p class="sec-p">Every address below opens the same tool. The first address is the one to bookmark and share.</p>
 <ul class="hosts">${hosts.map(([h, tag], i) => `<li${i === 0 ? ' class="primary"' : ''}><a href="https://${esc(h)}/"${i === 0 ? '' : ' rel="nofollow"'}>${esc(h)}</a><span class="tag">${tag}</span></li>`).join('')}</ul></section>
 ${people}
 ${apiSection(t, d)}
-${related.length ? `<section><div class="sec-h"><h2>Similar tools</h2>${f && f.path ? `<a class="more" href="${esc(f.path)}">All ${esc(f.name)}</a>` : ''}</div><div class="grid">${related.map(toolCard).join('')}</div></section>` : ''}`;
+${related.length ? `<section><div class="sec-h"><h2>Similar tools</h2>${f && f.path ? `<a class="more" href="${esc(f.path)}">All ${esc(f.name)}</a>` : ''}</div><div class="grid">${related.map(toolCard).join('')}</div></section>` : ''}
+<script>(function(){var a=document.querySelector('a[data-tool-open]');if(a&&window.location.search){a.setAttribute('href',a.getAttribute('href')+window.location.search);}})();</script>`;
     // One linked pass over the whole body (per-section dedupe spans lead, purpose and pitfall).
+    // The inline script above forwards this page's query string to the Open CTA in the browser:
+    // prefill/job-resume values reach the tool without ever being baked into the shared cached HTML.
     const linkedBody = termsLinker.linkFragment(body, { self: t.url });
     return shell({ families, agent: true, body: linkedBody, head: head({ title: `${t.name}: ${t.tagline}`, description: t.description, canonical: t.url, keywords: (t.keywords || []).join(', '),
         jsonLd: [seo.jsonLd.breadcrumbs([{ name: 'Tools', url: SITE + '/' }, ...(f && f.path ? [{ name: f.name, url: SITE + f.path }] : []), { name: t.name, url }]),

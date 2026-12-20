@@ -44,13 +44,20 @@ function createTermsLinker({ baseUrl = () => process.env.OV_NETWORK_URL || 'http
      * pin the old version forever because nothing renders to trigger a refresh.
      */
     function version() {
-        if ((!cache || now() - cache.at >= refreshMs) && now() - lastTryAt >= 10000) refresh();
+        maybeRefresh();
         return cache ? cache.version : '';
+    }
+
+    // The one stale-check every caller goes through, floor included: fresh-page renders
+    // (linkFragment on a cache miss) must honour the same backoff as version() readers, or
+    // an outage turns every new page render into a fetch attempt.
+    function maybeRefresh() {
+        if ((!cache || now() - cache.at >= refreshMs) && now() - lastTryAt >= 10000) refresh();
     }
 
     /** Link one rendered HTML fragment with the current matcher; identity while none has loaded. */
     function linkFragment(html, { self = null } = {}) {
-        if (!cache || now() - cache.at >= refreshMs) refresh();
+        maybeRefresh();
         if (!cache || !cache.matcher.size) return html;
         try {
             return OVTerms.linkHtml(html, { matcher: cache.matcher, self }).html;

@@ -27,7 +27,8 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-tool-canonical-'));
         assert.strictEqual(html.status, 200, htmlText);
         assert.match(html.headers.get('content-type') || '', /^text\/html/, 'the directory serves the tool page as HTML');
         assert.ok(htmlText.includes(`<link rel="canonical" href="${canonical}">`), 'the HTML page canonical is the primary host, not /tool/yt');
-        assert.ok(!htmlText.includes('openvibe.tools/tool/yt"'), 'no self-referencing /tool/ canonical');
+        // The /tool/yt URL legitimately remains in the breadcrumb JSON-LD (it names this page);
+        // only the canonical link must point at the primary host.
 
         const query = await get('/tool/yt?ref=directory');
         assert.strictEqual(query.status, 200, 'a tracked directory link still serves the page');
