@@ -68,8 +68,8 @@ function factsOf(html) {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-food-frame-'));
     // The food app has no /api/health (its readiness needs the maps satellite): the page answers.
     const app = await startApp('food', { DATA_DIR: tmp, OV_FOOD_PUBLIC_URL: '' }, undefined, { readyPath: '/' });
-    const get = (host) => new Promise((resolve) => {
-        const req = http.get({ host: '127.0.0.1', port: app.port, path: '/', headers: { Host: host, Connection: 'close' }, timeout: 15000 }, (res) => {
+    const get = (host, extra = {}) => new Promise((resolve) => {
+        const req = http.get({ host: '127.0.0.1', port: app.port, path: '/', headers: { Host: host, Connection: 'close', ...extra }, timeout: 15000 }, (res) => {
             let body = '';
             res.setEncoding('utf8');
             res.on('data', (d) => { body += d; });
@@ -86,6 +86,16 @@ function factsOf(html) {
         assert.ok(r.body.includes('/shared/kit.css?'), 'the kit\'s look');
         assert.ok(r.body.includes('/js/tool-frame.js'), 'the frame\'s behaviour');
         assert.strictEqual((r.body.match(/<h1/g) || []).length, 1, 'one h1');
+        // The redirect-off page (OV_FOOD_PUBLIC_URL='') is the one that carries this head: its
+        // WebApplication JSON-LD names the canonical host it is served for.
+        assert.ok(r.body.includes('"@type":"WebApplication"') && r.body.includes('"url":"https://food.openvibe.tools/"'), 'served JSON-LD for the default host');
+        assert.ok(r.body.includes('<title>Food.OpenVibe — Food Banks & Budget Groceries</title>'), 'served searched title');
+
+        const custom = await get('food.openvibe.tools', { 'x-ov-tool': 'food', 'x-ov-canonical-host': 'food.example.org' });
+        assert.strictEqual(custom.status, 200, 'answers 200 for a custom canonical host');
+        assert.ok(custom.body.includes('"url":"https://food.example.org/"'), 'JSON-LD follows the canonical host');
+        assert.ok(custom.body.includes('<link rel="canonical" href="https://food.example.org/">'), 'canonical follows the canonical host');
+        assert.ok(!custom.body.includes('"url":"https://food.openvibe.tools/"'), 'the old host does not leak into the JSON-LD');
     } finally {
         await app.kill();
         fs.rmSync(tmp, { recursive: true, force: true });

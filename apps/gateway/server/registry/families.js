@@ -12,7 +12,7 @@
 const FAMILIES = [
     {
         id: 'net', name: 'Network Tools', icon: 'network', path: '/network-tools', hub: 'net', hubAliases: ['network'], port: null,
-        tagline: 'Look up DNS, IPs, domains, certificates and mail servers',
+        tagline: 'DNS, IP, domain, SSL and mail lookups',
         description: 'Diagnostics for anyone who runs a website, a mail server or a home network. Look up DNS records, find out who owns an IP address or a domain, check an SSL certificate, test a port or a mail server, check blacklists and see whether a site is up from outside your own network.',
         intro: 'These tools answer the questions that come up when something on the internet does not work: where does this domain point, why is mail bouncing, is the certificate about to expire, is the site down for everyone. Each one takes a domain, an IP address or a URL and gives a readable answer in a few seconds.',
         faq: [
@@ -23,7 +23,7 @@ const FAMILIES = [
     },
     {
         id: 'dev', name: 'Developer Tools', icon: 'code', path: '/developer-tools', hub: 'dev', hubAliases: ['code', 'build', 'debug'], port: null,
-        tagline: 'Format, convert, encode and test data while you code',
+        tagline: 'Format, convert, encode and test data',
         description: 'Small utilities for everyday programming: format and validate JSON, YAML, XML and SQL, decode Base64 and JWTs, test regular expressions, compare two files, generate UUIDs and hashes, read cron expressions and convert timestamps.',
         intro: 'Paste something in, get the answer, move on. Most of these tools do their work inside your browser, so the data you paste is not uploaded. The few that need the network, such as the Open Graph preview and the webhook inspector, say so on the page.',
         faq: [
@@ -34,7 +34,7 @@ const FAMILIES = [
     },
     {
         id: 'codes', name: 'Barcode & QR Tools', icon: 'barcode', path: '/barcode-tools', hub: 'barcodes', hubAliases: ['qrcodes', 'barcode-tools'], port: null,
-        tagline: 'Make, scan and check QR codes, barcodes and Data Matrix',
+        tagline: 'Make and scan QR codes and barcodes',
         description: 'A QR code studio with styles and logos, a generator for more than a hundred barcode types (EAN, UPC, Code 128, GS1-128, PDF417, Aztec, Data Matrix, postal and pharmaceutical codes), a scanner for your camera or pictures, a GTIN and GS1 checker, and bulk labels.',
         intro: 'Type what you want to encode and the tools pick the right code for it, fix a wrong check digit and test-scan the result before you download it. Everything runs in your browser: nothing you type, upload or scan is sent anywhere.',
         faq: [
@@ -56,7 +56,7 @@ const FAMILIES = [
     },
     {
         id: 'audio', name: 'Audio Tools', icon: 'audio', path: '/audio-tools', hub: 'audio', hubAliases: ['convert.audio'], port: 4014,
-        tagline: 'Convert, cut, clean up and add effects to sound files',
+        tagline: 'Convert, cut and clean up sound files',
         description: 'Convert recordings between MP3, WAV, FLAC, OGG, M4A and other formats, trim a clip, join files, change speed or pitch, remove background noise, make a ringtone or pull the soundtrack out of a video.',
         intro: 'Upload a sound file (or a video, for the extractor), choose what to do with it and download the result. Format converters let you pick the bitrate; the editing tools show a preview before you commit.',
         faq: [
@@ -67,7 +67,7 @@ const FAMILIES = [
     },
     {
         id: 'docs', name: 'PDF & Document Tools', icon: 'pdf', path: '/pdf-tools', hub: 'docs', hubAliases: ['pdf'], port: 4016,
-        tagline: 'Merge, split, compress, protect and convert PDFs',
+        tagline: 'Merge, split and compress PDFs',
         description: 'Everyday PDF jobs without desktop software: combine several PDFs into one, pull pages out, shrink a file so it fits in an email, rotate or reorder pages, add a watermark or a password, and turn pictures into a PDF or a PDF into pictures.',
         intro: 'Each tool does one job. Upload your PDF or images, set the options, and download the new file. Your original is never changed.',
         faq: [
@@ -78,7 +78,7 @@ const FAMILIES = [
     },
     {
         id: 'text', name: 'Text & Logo Tools', icon: 'text', path: '/text-tools', hub: 'text', hubAliases: ['type', 'fonts'], port: 4015,
-        tagline: 'Fancy fonts, text clean-up, counters, logos and banners',
+        tagline: 'Fancy fonts, counters, logos and banners',
         description: 'Generators and fixers for words: fancy Unicode fonts for social profiles, case converters, word counters, line sorters, text comparison, Morse, Braille and binary translators, plus simple makers for logos, stream titles, thumbnails, badges and watermarks.',
         intro: 'Type or paste your text and copy the result. Everything here works instantly in the browser. The logo and graphics makers export a PNG you can use on a stream, a channel or a profile.',
         faq: [
@@ -100,7 +100,7 @@ const FAMILIES = [
     },
     {
         id: 'places', name: 'Maps & Food', icon: 'map', path: '/maps-and-food', hub: null, hubAliases: [], port: null,
-        tagline: 'Find water, shelter, supplies and somewhere to eat',
+        tagline: 'Find water, shelter, supplies and food',
         description: 'Two practical maps. The survival map shows drinking water, public toilets, shelters, hospitals, fuel and other essentials near any place on earth. The food finder (now OpenVibe.Food, at openvibe.food) shows food banks, budget grocers and markets around you, with meal plans and a pantry.',
         intro: 'Both tools use open map data. Allow location access or search for a town, then filter the map to the kind of place you need.',
         faq: [
