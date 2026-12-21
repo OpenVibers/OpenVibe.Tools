@@ -78,12 +78,12 @@ const site = require('../server/pages/site');
         assert.strictEqual(feed.items[0].id, 'urn:openvibe.tools:trend:opengraph-2026-12-17');
         assert.strictEqual(feed.items[0].url, 'https://opengraph.openvibe.tools/');
         assert.strictEqual(feed.items[0].title, 'Open Graph Preview: 47 uses this week, up from 2');
-        assert.strictEqual(feed.items[0].content_text, 'Open Graph Preview: 47 uses this week, up from 2');
+        assert.strictEqual(feed.items[0].content_text, 'See a link as social sites show it.');
         assert.strictEqual(feed.items[0].date_published, '2026-12-17T00:00:00.000Z');
         assert.strictEqual(feed.items[1].id, 'urn:openvibe.tools:tool:scan');
         assert.strictEqual(feed.items[1].url, 'https://openvibe.tools/scan');
         assert.strictEqual(feed.items[1].title, 'New tool: Barcode Scanner');
-        assert.strictEqual(feed.items[1].content_text, 'New tool: Barcode Scanner');
+        assert.strictEqual(feed.items[1].content_text, 'Read a barcode with your camera.');
         assert.strictEqual(feed.items[1].date_published, '2026-10-25T00:00:00.000Z');
         for (const hidden of ['Hidden Draft Tool', 'Draft secret', 'unknown-secret']) assert.ok(!jsonText.includes(hidden), `${hidden} stays out of the JSON Feed`);
         assert.strictEqual((await get('/feed.json', { 'if-none-match': json.headers.get('etag') })).status, 304, 'JSON Feed If-None-Match revalidates with 304');
@@ -98,5 +98,5 @@ const site = require('../server/pages/site');
         const llms = await (await get('/llms.txt')).text();
         assert.ok(llms.includes('- [Feeds](https://openvibe.tools/feed.xml): RSS, Atom (https://openvibe.tools/feed.atom) and JSON Feed (https://openvibe.tools/feed.json) for new and updated tools'), llms);
         console.log('feeds: new/updated tools RSS, Atom and JSON, exclusions, validators, head links and llms line passed');
-    } finally { srv.close(); process.exit(0); }
+    } finally { srv.close(); }
 })().catch((e) => { console.error(e); process.exit(1); });
