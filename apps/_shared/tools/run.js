@@ -23,11 +23,13 @@
 // 429 tools.quota.exceeded (Retry-After), 503 tools.tool.unavailable (the descriptor's status is
 // unavailable), 503 tools.unavailable (a program the tool needs is missing), 503 tools.busy.
 //
-// A dry run (?dry_run=1 or true; plan card 88, PRODUCT-03) is decided by every check a run passes (the tool, its
-// status and API, the Origin, who may run it, the body, the input schema, the file count) and then answered without
-// running anything: 200 common.resource-control-result@1 { action: run, state: done, result: { dry_run: true,
-// executed: false, tool, would } } with X-OV-Dry-Run: true. It is charged to no quota, kept by no Idempotency-Key,
-// counted in no recent tools, cached nowhere, and takes JSON only (files by reference). Off unless
+// A dry run (?dry_run=1 or true; plan card 88, PRODUCT-03) is decided by these checks a run also passes (the tool, its
+// status and API, where it runs, the Origin, who may run it, the body, the input schema, the file count) and then
+// answered without running anything: 200 common.resource-control-result@1 { action: run, state: done, result: {
+// dry_run: true, executed: false, tool, would } } with X-OV-Dry-Run: true. It does not check what only running
+// decides (the quota, a named file's existence, type and size, the per-target, per-address and busy limits, a program
+// the engine finds missing), so its 200 is no promise that the run succeeds. It is charged to no quota, kept by no
+// Idempotency-Key, counted in no recent tools, cached nowhere, and takes JSON only (files by reference). Off unless
 // TOOLS_RUN_DRY_RUN=1 (or o.dryRun): while off, a request that asks for one is refused 501 tools.run.dry_run_off,
 // never run for real.
 //
@@ -209,6 +211,8 @@ const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
  * @param {(d) => number} [o.cacheTtl]              ms an inline answer may be reused (0 = never)
  * @param {(d, input) => string|null} [o.targetOf] the host an egress tool reaches (per-target throttle)
  * @param {(d, req, res) => boolean} [o.proxy]     forwards the run elsewhere (the gateway)
+ * @param {(d) => boolean} [o.proxies]             whether o.proxy would take d now, without forwarding anything (a dry
+ *                                                 run asks; without it a dry run counts no tool as forwarded)
  * @param {Function} [o.parseJson]                 JSON body parser middleware, when the app has not run one
  * @param {object} [o.jobs]                        a satellite's jobs: { system: () => system, receive: (d) => middleware,
  *                                                 fetchSibling: (ref, req) → file | null }
@@ -453,7 +457,7 @@ function createRunApi(o) {
         }
     }
 
-    // ── A dry run: every check, then what would run; nothing runs ──
+    // ── A dry run: the checks above, then what would run; nothing runs ──
     async function dryRun(req, res, d) {
         counts.dry++;
         if (!guard.originOk(req, res, { hosts: d.hosts, tool: d.id })) return undefined;
@@ -498,7 +502,9 @@ function createRunApi(o) {
         const dry = dryRunOf(req);
         if (dry === null) return problem(req, res, 400, 'tools.run.invalid', 'dry_run is 1 or true (or 0 or false).');
         if (dry && !dryRunOn) return problem(req, res, 501, 'tools.run.dry_run_off', 'Dry runs are off here, so nothing ran. Send the request without dry_run to run the tool.');
-        if (dry && !o.proxy && !o.runs(d)) return problem(req, res, 404, 'tools.tool.not_runnable', `${d.id} is not run here; POST it to https://openvibe.tools/api/v1/tools/${d.id}/run.`);
+        // Runnable here exactly as a real run would find it: forwarded only when the proxy would take it now (the
+        // satellite's port is known, the tool is a satellite's), else run by this app, else 404 as a run answers.
+        if (dry && !(o.proxy && o.proxies && o.proxies(d)) && !o.runs(d)) return problem(req, res, 404, 'tools.tool.not_runnable', `${d.id} is not run here; POST it to https://openvibe.tools/api/v1/tools/${d.id}/run.`);
         if (dry) {
             try { return await dryRun(req, res, d); } catch (err) {
                 if (err && err.refusal) return answerRefusal(req, res, err);
