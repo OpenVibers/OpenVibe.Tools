@@ -778,6 +778,8 @@ const MAKE_CSS = `.mk{max-width:1120px;margin:0 auto;padding:8px 0 24px}
 .mk-trig-last summary::after{content:none}
 .mk-trig-last pre{margin:4px 0 0;padding:8px 10px;border-radius:8px;background:var(--ovk-bg);font-size:.8rem;white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto}
 .mk-trig-del{width:44px;min-width:44px;padding:0;justify-content:center}
+.mk-trig-stale{margin:4px 0 0;color:var(--ovk-text);font-size:.86rem;overflow-wrap:anywhere}
+.mk-trig-main>.ovk-btn{justify-self:start;min-height:44px;max-width:100%;white-space:normal}
 .mk-auto-add{display:flex;flex-wrap:wrap;gap:8px;margin:0}
 .mk-auto-panel:empty{display:none}
 .mk-auto-panel{margin:0 0 10px;padding:12px;border:1px solid var(--ovk-line);border-radius:12px;animation:mk-in .2s ease both}

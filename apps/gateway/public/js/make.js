@@ -576,6 +576,20 @@
             else if (tr.kind === 'schedule' && tr.notify) bits.push('tells you');
             if (tr.runs) bits.push(tr.runs + (tr.runs === 1 ? ' run' : ' runs'));
             main.append(h('small', null, bits.join(' · ')));
+            if (tr.stale === true && tr.tool_version_now) {
+                // Not bound to the tool's version now (changed, or set before triggers kept versions): it runs nothing
+                // until its owner says yes, and the yes names the version shown here (the server binds it only while the
+                // tool is still at it).
+                var shown = tr.tool_version_now;
+                var ch = h('p', 'mk-trig-stale', tr.version_state === 'unbound'
+                    ? 'This was set before triggers kept their tool\'s version. It runs nothing until you say yes to version ' + shown + '.'
+                    : 'You changed this tool since you set this (version ' + tr.tool_version + ', now ' + shown + '). It will not run version ' + shown + ' until you say yes.');
+                var ok = btn('Run version ' + shown + ' from now on', 'quiet', function () {
+                    ok.disabled = true;
+                    api(base + '/' + tr.id, { method: 'PATCH', body: { enabled: true, tool_version: shown } }).then(function (res) { ok.disabled = false; if (!res.ok) { say2.textContent = words(res, 'That did not change. Try again.'); load(); return; } load(); });
+                });
+                main.append(ch, ok);
+            } else if (tr.stale === null) main.append(h('p', 'mk-trig-stale', 'Its tool could not be checked just now, so it does not run. Try again shortly.'));
             if (tr.last_result) {
                 var d = h('details', 'mk-trig-last'); var sm = h('summary', null, 'Last answer'); d.append(sm, h('pre', null, preview(tr.last_result).slice(0, 1200)));
                 main.append(d);
@@ -796,6 +810,9 @@
                 var g = h('i'); g.setAttribute('data-ov-icon', tr.kind === 'link' ? 'link' : 'clock'); ic.append(g);
                 var bits = [tr.enabled ? (tr.last_run_at ? (tr.last_state === 'succeeded' ? 'Ran ' : 'Failed ') + ago(tr.last_run_at) : 'Not run yet') : 'Paused'];
                 if (tr.enabled && tr.kind === 'schedule') bits.push(whenNext(tr.next_run_at));
+                if (tr.version_state === 'changed') bits.push('the tool changed: say yes to run it');
+                else if (tr.version_state === 'unbound') bits.push('say yes to its tool\'s version to run it');
+                else if (tr.version_state === 'unknown') bits.push('its tool could not be checked');
                 var text = h('span', 'mk-autorow-text');
                 text.append(h('b', null, tr.tool_name || 'A tool that is gone'), h('span', null, tr.says), h('small', null, bits.join(' · ')));
                 a.append(ic, text);
