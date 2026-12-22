@@ -23,6 +23,14 @@
 // 429 tools.quota.exceeded (Retry-After), 503 tools.tool.unavailable (the descriptor's status is
 // unavailable), 503 tools.unavailable (a program the tool needs is missing), 503 tools.busy.
 //
+// A dry run (?dry_run=1 or true; plan card 88, PRODUCT-03) is decided by every check a run passes (the tool, its
+// status and API, the Origin, who may run it, the body, the input schema, the file count) and then answered without
+// running anything: 200 common.resource-control-result@1 { action: run, state: done, result: { dry_run: true,
+// executed: false, tool, would } } with X-OV-Dry-Run: true. It is charged to no quota, kept by no Idempotency-Key,
+// counted in no recent tools, cached nowhere, and takes JSON only (files by reference). Off unless
+// TOOLS_RUN_DRY_RUN=1 (or o.dryRun): while off, a request that asks for one is refused 501 tools.run.dry_run_off,
+// never run for real.
+//
 // Who may run what (always enforced, whatever TOOLS_GUARD says, because it is authorization, not a
 // quota): an app or service token needs the tool's auth.capability (tools.tool.run, or tools.net.probe
 // for the network probes, which nobody else runs through the API: people keep the probe pages); a
@@ -58,6 +66,15 @@ const TERMINAL = new Set(['succeeded', 'failed', 'cancelled']);
 const REPLAY_TTL_MS = 15 * 60 * 1000;
 
 const isRunPath = (p) => RUN_RE.test(String(p || ''));
+
+/** ?dry_run= on the query → true, false (absent, 0 or false) or null (any other value). */
+function dryRunOf(req) {
+    const v = req.query ? req.query.dry_run : undefined;
+    if (v === undefined) return false;
+    if (v === '1' || v === 'true') return true;
+    if (v === '0' || v === 'false') return false;
+    return null;
+}
 
 /** Run Express middleware in order (a route's limiters) → true when every one called next(). */
 async function passes(list, req, res) {
@@ -203,7 +220,8 @@ function createRunApi(o) {
     const log = o.log || console;
     const cache = createTtlStore({ maxEntries: 5000, maxBytes: 64 * 1024 * 1024 });
     const replays = createTtlStore({ maxEntries: 20000, maxBytes: 32 * 1024 * 1024 });
-    const counts = { runs: 0, inline: 0, jobs: 0, proxied: 0, refused: 0, failed: 0, cached: 0, replayed: 0 };
+    const counts = { runs: 0, inline: 0, jobs: 0, proxied: 0, refused: 0, failed: 0, cached: 0, replayed: 0, dry: 0 };
+    const dryRunOn = o.dryRun !== undefined ? o.dryRun === true : process.env.TOOLS_RUN_DRY_RUN === '1';
 
     function problem(req, res, status, code, detail, extra, headers) {
         counts.refused++;
@@ -224,7 +242,7 @@ function createRunApi(o) {
     };
 
     // ── Who may run it (always enforced) ─────────────────────
-    function authorize(req, res, d) {
+    function authorize(req, res, d, { dry = false } = {}) {
         const c = guard.caller(req, res);
         const cap = (d.auth && d.auth.capability) || 'tools.tool.run';
         const probe = cap === 'tools.net.probe';
@@ -251,7 +269,7 @@ function createRunApi(o) {
             throw new Refusal(401, 'tools.session_required', `${d.id} needs a browser session (open its page first), a sign-in or an API token.`);
         }
         // A person running a tool through the API counts in their recent tools (tools.usage).
-        if (c.kind === 'user' && c.claims && c.claims.subject_id) { try { require('../usage').recorder().record(c.claims.subject_id, d.id); } catch { /* best-effort */ } }
+        if (!dry && c.kind === 'user' && c.claims && c.claims.subject_id) { try { require('../usage').recorder().record(c.claims.subject_id, d.id); } catch { /* best-effort */ } }
         return c;
     }
 
@@ -435,6 +453,32 @@ function createRunApi(o) {
         }
     }
 
+    // ── A dry run: every check, then what would run; nothing runs ──
+    async function dryRun(req, res, d) {
+        counts.dry++;
+        if (!guard.originOk(req, res, { hosts: d.hosts, tool: d.id })) return undefined;
+        authorize(req, res, d, { dry: true });
+        if (req.is && req.is('multipart/form-data')) throw new Refusal(400, 'tools.run.invalid', 'A dry run takes JSON (tools.run-request@1): name files by reference, upload nothing.');
+        if (o.parseJson && req.body === undefined) {
+            const bad = await new Promise((resolve) => o.parseJson(req, res, (err) => resolve(err || null)));
+            if (bad) throw new Refusal(bad.status === 413 ? 413 : 400, bad.status === 413 ? 'tools.input.too_large' : 'tools.run.invalid', bad.status === 413 ? 'The request body is larger than 1 MB.' : 'The body is not valid JSON.');
+        }
+        const { input, refs } = readRequest(req, false);
+        const bytes = Buffer.byteLength(JSON.stringify(input));
+        const limit = d.limits && d.limits.maxInputBytes;
+        if (limit && bytes > limit) throw new Refusal(413, 'tools.input.too_large', `input is ${bytes} bytes as JSON; ${d.id} takes at most ${limit}.`);
+        const errors = o.validate(d, input);
+        if (errors.length) throw new Refusal(422, 'tools.input.invalid', `The input does not match ${d.id}'s input schema (GET /api/v1/tools/${d.id}/schema).`, { errors });
+        const spec = d.files;
+        if (!spec && refs.length) throw new Refusal(400, 'tools.run.invalid', `${d.id} takes no files.`);
+        if (spec && (refs.length < spec.min || refs.length > spec.max)) throw new Refusal(400, 'tools.run.invalid', `${d.id} takes ${spec.min === spec.max ? spec.min : `${spec.min} to ${spec.max}`} file${spec.max === 1 ? '' : 's'}; this request names ${refs.length}.`);
+        const would = {
+            execution: d.execution, capability: (d.auth && d.auth.capability) || 'tools.tool.run',
+            quota_class: d.quotaClass, cost: d.cost || 1, egress: d.egress === true, files: refs.length,
+        };
+        return send(res, 200, { action: 'run', state: 'done', at: new Date().toISOString(), result: { dry_run: true, executed: false, tool: d.id, would } }, { 'X-OV-Dry-Run': 'true' });
+    }
+
     // ── The route ────────────────────────────────────────────
     async function handle(req, res, next) {
         const m = RUN_RE.exec(req.path);
@@ -450,6 +494,18 @@ function createRunApi(o) {
         if (!d) return problem(req, res, 404, 'tools.tool.not_found', (snap.gone && snap.gone.get(id)) || `No tool is called "${id}". GET /api/v1/tools lists them all.`);
         if (d.status === 'unavailable') return problem(req, res, 503, 'tools.tool.unavailable', d.statusReason || `${d.id} is not available right now.`);
         if (!d.api || !d.run) return problem(req, res, 404, 'tools.tool.not_runnable', `${d.id} has no run API; use its page${d.hosts && d.hosts[0] ? ` (https://${d.hosts[0]})` : ''}.`);
+        // A dry run is answered here (the gateway knows every descriptor), never forwarded, never run.
+        const dry = dryRunOf(req);
+        if (dry === null) return problem(req, res, 400, 'tools.run.invalid', 'dry_run is 1 or true (or 0 or false).');
+        if (dry && !dryRunOn) return problem(req, res, 501, 'tools.run.dry_run_off', 'Dry runs are off here, so nothing ran. Send the request without dry_run to run the tool.');
+        if (dry && !o.proxy && !o.runs(d)) return problem(req, res, 404, 'tools.tool.not_runnable', `${d.id} is not run here; POST it to https://openvibe.tools/api/v1/tools/${d.id}/run.`);
+        if (dry) {
+            try { return await dryRun(req, res, d); } catch (err) {
+                if (err && err.refusal) return answerRefusal(req, res, err);
+                log.error(`[Run] ${id} (dry run):`, err && err.message);
+                return res.headersSent ? undefined : problem(req, res, 500, 'tools.run.failed', 'The dry run could not be decided.');
+            }
+        }
         if (o.proxy && o.proxy(d, req, res)) { counts.proxied++; return undefined; }
         const mode = o.runs(d);
         if (!mode) return problem(req, res, 404, 'tools.tool.not_runnable', `${d.id} is not run here; POST it to https://openvibe.tools/api/v1/tools/${d.id}/run.`);

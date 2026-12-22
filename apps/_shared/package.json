@@ -1,6 +1,6 @@
 {
   "name": "openvibe-tools-shared",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "description": "The Tools apps' shared runtime (apps/_shared): guard, per-actor limits, egress, jobs, uploads, usage, internal auth, release, graceful stop. No dependencies: its modules take packages from the app that requires them.",
   "license": "MIT"

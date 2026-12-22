@@ -184,6 +184,11 @@ audio and docs answer the same route for their own tools. `openvibe-sdk/tools` (
   tools.tool.unavailable` (the descriptor's status is `unavailable`: Protect PDF while qpdf is
   missing), `503 tools.unavailable` (the engine found a program it needs missing: e.g. an HEIC upload without
   libheif), `503 tools.busy` (`Retry-After`).
+- **Dry run** (`?dry_run=1`, off unless `TOOLS_RUN_DRY_RUN=1`): every check above, then
+  `200 common.resource-control-result@1 { action: run, state: done, result: { dry_run: true, executed: false, tool,
+  would: { execution, capability, quota_class, cost, egress, files } } }` with `X-OV-Dry-Run: true`. Nothing runs, no
+  quota is charged, no key is kept; JSON only (files by reference). While off, a dry run is refused `501
+  tools.run.dry_run_off`, never run for real.
 - **Who.** Always enforced (authorization, not a quota): an app or service token needs the descriptor's
   `auth.capability`; the network probes (port, ping, latency) run only for tokens holding `tools.net.probe`
   (anonymous `401`, a person `403`: people use the probe pages); `auth.anonymous: false` tools (audio, PDF, SMTP)

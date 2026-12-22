@@ -4,6 +4,15 @@ The Tools apps' shared runtime. Each app declares the range it needs as `"openvi
 its `package.json`, and refuses to boot when this checkout does not satisfy it (`version.js`). A
 breaking change bumps the major and every app's range in the same commit.
 
+## 1.3.0 — 2026-12-21
+
+Additive (plan card 88, PRODUCT-03):
+
+- `tools/run.js`: a dry run, `?dry_run=1`, passes every check a run passes and answers
+  `common.resource-control-result@1` with what would run (`result.dry_run: true, executed: false, would`)
+  without running, charging or keeping a key. Off unless `TOOLS_RUN_DRY_RUN=1` (or `createRunApi({ dryRun })`);
+  while off, a request asking for one is refused `501 tools.run.dry_run_off` instead of run for real.
+
 ## 1.2.0 — 2026-09-27
 
 Additive (roadmap WS-R task 4):
