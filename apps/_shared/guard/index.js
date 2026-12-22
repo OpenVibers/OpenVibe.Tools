@@ -37,6 +37,7 @@
 // ═══════════════════════════════════════════════════════════════
 
 const fs = require('fs');
+const http = require('http');
 const path = require('path');
 const limits = require('./limits');
 const ip = require('./ip');
@@ -50,12 +51,15 @@ const { createTargetThrottle, createPortScanCap, normalizeTarget } = require('./
 const { createCallerResolver, jobOwnerResolver } = require('./caller');
 const { NO_CHALLENGE, validChallenge } = require('./challenge');
 
-const TITLES = { 400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 413: 'Payload Too Large', 415: 'Unsupported Media Type', 422: 'Unprocessable Content', 429: 'Too Many Requests', 503: 'Service Unavailable', 504: 'Gateway Timeout' };
+// The same titles openvibe-contracts' http.problem() gives; any other status takes its standard HTTP
+// reason phrase, so a fallback problem never says just "Error".
+const TITLES = { 400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 409: 'Conflict', 413: 'Payload Too Large', 415: 'Unsupported Media Type', 422: 'Unprocessable Content', 429: 'Too Many Requests', 500: 'Internal Server Error', 502: 'Bad Gateway', 503: 'Service Unavailable', 504: 'Gateway Timeout' };
+const titleOf = (status) => TITLES[status] || http.STATUS_CODES[status] || 'Error';
 
 /** RFC 9457 problem+json in the contracts' shape (errors.problem@1), with the legacy { error } field. */
 function sendProblem(req, res, status, code, detail, extra, contracts) {
     if (contracts && contracts.http) return contracts.http.sendProblem(res, status, code, { detail, extra, ctx: req.ov });
-    const body = { type: `https://openvibe.network/problems/${code}`, title: TITLES[status] || 'Error', status, code };
+    const body = { type: `https://openvibe.network/problems/${code}`, title: titleOf(status), status, code };
     if (detail) body.detail = detail;
     if (req.ov) { body.request_id = req.ov.requestId; body.trace_id = req.ov.traceId; }
     body.error = detail || body.title;
