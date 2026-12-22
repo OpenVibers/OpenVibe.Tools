@@ -13,6 +13,13 @@
 // Every run is the owner's (their allowance pays) and the last answer is kept for /make. A schedule tells its owner what it
 // answered (notify: on unless they turn it off; made/notify.js), a link answers whoever called it. A code tool runs only in the
 // browser for now, and a chain that calls tools people made needs a person signed in, so neither takes a trigger yet.
+//
+// A trigger on a tool people made is bound to the version its owner set it on (tool_version; migration 0022): after the
+// owner saves a new version, the trigger does not run it but pauses and says so (version_state 'changed'). A trigger set
+// before 0022 has no version (version_state 'unbound') and runs nothing until its owner says yes to one. Saying yes is
+// PATCH { enabled: true, tool_version: N }, N the version the owner was shown: it binds only while the tool is still at N
+// (one conditional UPDATE), so nobody says yes to a version they did not see. Every write here changes only what its caller
+// meant (a notify switch never turns a trigger back on; a stale run's pause never undoes the yes that came after it).
 // ═══════════════════════════════════════════════════════════════
 
 const crypto = require('crypto');
@@ -82,6 +89,7 @@ function createTriggers({ db, now = () => Date.now(), baseUrl = 'https://openvib
         next_run_at: row.next_run_at ? new Date(row.next_run_at).toISOString() : null,
         last_run_at: row.last_run_at ? new Date(row.last_run_at).toISOString() : null,
         last_state: row.last_state || null, last_result: row.last_result || null, runs: Number(row.runs) || 0,
+        tool_version: row.tool_version == null ? null : Number(row.tool_version),
         created_at: new Date(row.created_at).toISOString(), ...extra,
     });
 
@@ -95,10 +103,11 @@ function createTriggers({ db, now = () => Date.now(), baseUrl = 'https://openvib
         if (JSON.stringify(input).length > 20000) throw new TriggerError(422, 'tools.trigger.invalid', 'The fixed input is at most 20 KB');
         const id = newId(now());
         const at = new Date(now());
+        const version = versionOf(tool);
         if (body.kind === 'link') {
             const token = `mth_${crypto.randomBytes(32).toString('base64url')}`;
-            const row = await db.one(`INSERT INTO made_tool_triggers (id, tool_id, owner_subject, kind, token_hash, token_hint, input, created_at, updated_at)
-                VALUES ($1, $2, $3, 'link', $4, $5, $6::jsonb, $7, $7) RETURNING *`, [id, tool.id, owner, hashOf(token), token.slice(-4), JSON.stringify(input), at]);
+            const row = await db.one(`INSERT INTO made_tool_triggers (id, tool_id, owner_subject, kind, token_hash, token_hint, input, tool_version, created_at, updated_at)
+                VALUES ($1, $2, $3, 'link', $4, $5, $6::jsonb, $8, $7, $7) RETURNING *`, [id, tool.id, owner, hashOf(token), token.slice(-4), JSON.stringify(input), at, version]);
             return present(row, { url: `${baseUrl}/hooks/${token}` });
         }
         if (body.kind !== 'schedule') throw new TriggerError(422, 'tools.trigger.invalid', 'kind is link or schedule');
@@ -107,8 +116,8 @@ function createTriggers({ db, now = () => Date.now(), baseUrl = 'https://openvib
         const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(body.at || '00:00'));
         if (!m) throw new TriggerError(422, 'tools.trigger.invalid', 'at is a time, HH:MM (UTC)');
         const atMinute = every === 60 ? Number(m[2]) : Number(m[1]) * 60 + Number(m[2]);
-        const row = await db.one(`INSERT INTO made_tool_triggers (id, tool_id, owner_subject, kind, every_minutes, at_minute, input, notify, next_run_at, created_at, updated_at)
-            VALUES ($1, $2, $3, 'schedule', $4, $5, $6::jsonb, $7, $8, $9, $9) RETURNING *`, [id, tool.id, owner, every, atMinute, JSON.stringify(input), body.notify !== false, new Date(nextRun(every, atMinute, now())), at]);
+        const row = await db.one(`INSERT INTO made_tool_triggers (id, tool_id, owner_subject, kind, every_minutes, at_minute, input, notify, next_run_at, tool_version, created_at, updated_at)
+            VALUES ($1, $2, $3, 'schedule', $4, $5, $6::jsonb, $7, $8, $10, $9, $9) RETURNING *`, [id, tool.id, owner, every, atMinute, JSON.stringify(input), body.notify !== false, new Date(nextRun(every, atMinute, now())), at, version]);
         return present(row);
     }
 
@@ -127,16 +136,67 @@ function createTriggers({ db, now = () => Date.now(), baseUrl = 'https://openvib
         return db.exec('DELETE FROM made_tool_triggers WHERE tool_id = $1 AND owner_subject = $2', [toolId, owner]);
     }
 
-    /** { enabled?, notify? }: pause or resume, and whether a schedule tells its owner. */
-    async function change(id, owner, patch = {}) {
+    /**
+     * { enabled?, notify?, tool_version? }: pause or resume, and whether a schedule tells its owner. Only the fields given
+     * are written. `version` is the version the owner's tool has now (null for a catalogue tool). Turning a made tool's
+     * trigger on runs the version it is bound to; when that is not the tool's version now (changed, or unbound since before
+     * 0022), the owner says yes with tool_version: the version they were shown, bound only while the tool is still at it.
+     * toolId: the tool the caller named; a trigger on another tool answers null.
+     */
+    async function change(id, owner, patch = {}, { version = null, toolId = null } = {}) {
         if (!ID_RE.test(String(id || ''))) return null;
         const row = await db.maybe('SELECT * FROM made_tool_triggers WHERE id = $1 AND owner_subject = $2', [id, owner]);
+        // A yes is to the tool it was shown with: a trigger on another tool is not this route's to change.
+        if (row && toolId != null && row.tool_id !== toolId) return null;
         if (!row) return null;
-        const enabled = patch.enabled === undefined ? row.enabled : !!patch.enabled;
-        const notify = patch.notify === undefined ? row.notify : !!patch.notify;
-        // A schedule turned back on counts from now: it never makes up the runs it missed.
-        const next = row.kind === 'schedule' && enabled && !row.enabled ? new Date(nextRun(row.every_minutes, row.at_minute, now())) : row.next_run_at;
-        return present(await db.one('UPDATE made_tool_triggers SET enabled = $3, notify = $4, next_run_at = $5, updated_at = $6 WHERE id = $1 AND owner_subject = $2 RETURNING *', [id, owner, enabled, notify, next, new Date(now())]));
+        const yes = patch.tool_version;
+        if (yes !== undefined) {
+            if (patch.enabled !== true) throw new TriggerError(422, 'tools.trigger.invalid', 'tool_version goes with enabled: true (it is the version you say yes to)');
+            if (version == null) throw new TriggerError(422, 'tools.trigger.invalid', 'This tool has no versions to say yes to');
+            if (!Number.isInteger(yes) || yes < 1) throw new TriggerError(422, 'tools.trigger.invalid', 'tool_version is the version you say yes to, a whole number');
+        }
+        const t = new Date(now());
+        const args = [id, owner, t];
+        const sets = ['updated_at = $3'];
+        const where = [];
+        const arg = (v) => { args.push(v); return `$${args.length}`; };
+        if (patch.notify !== undefined) sets.push(`notify = ${arg(!!patch.notify)}`);
+        if (patch.enabled !== undefined) {
+            const on = arg(!!patch.enabled);
+            sets.push(`enabled = ${on}`);
+            // A schedule turned back on counts from now: it never makes up the runs it missed.
+            if (row.kind === 'schedule') sets.push(`next_run_at = CASE WHEN ${on}::boolean AND NOT enabled THEN ${arg(new Date(nextRun(row.every_minutes, row.at_minute, now())))}::timestamptz ELSE next_run_at END`);
+            if (patch.enabled === true && version != null) {
+                const bound = row.tool_version == null ? null : Number(row.tool_version);
+                if (yes === undefined) {
+                    if (bound == null) throw new TriggerError(409, 'tools.trigger.version_unconfirmed', `This trigger was set before triggers kept their tool's version: say yes to version ${version} (tool_version: ${version}) to run it`);
+                    if (bound !== version) throw new TriggerError(409, 'tools.trigger.tool_changed', `The tool changed since this trigger was set (version ${bound}, now ${version}): say yes to version ${version} (tool_version: ${version}) to run it`);
+                    // The same version again: on, only while it is still bound to it.
+                    where.push(`tool_version = ${arg(bound)}::integer`);
+                } else {
+                    if (yes !== version) throw new TriggerError(409, 'tools.trigger.version_moved', `The tool is at version ${version} now, not ${yes}: look at it again before you say yes`);
+                    const v = arg(yes);
+                    sets.push(`tool_version = ${v}::integer`);
+                    where.push(`EXISTS (SELECT 1 FROM made_tools m WHERE m.id = made_tool_triggers.tool_id AND m.owner_subject = made_tool_triggers.owner_subject AND m.version = ${v}::integer)`);
+                }
+            }
+        }
+        const out = await db.maybe(`UPDATE made_tool_triggers SET ${sets.join(', ')} WHERE id = $1 AND owner_subject = $2${where.map((w) => ` AND ${w}`).join('')} RETURNING *`, args);
+        if (out) return present(out);
+        if (!(await db.maybe('SELECT id FROM made_tool_triggers WHERE id = $1 AND owner_subject = $2', [id, owner]))) return null;
+        throw new TriggerError(409, 'tools.trigger.version_moved', 'The tool changed while you said yes: look at it again before you say yes');
+    }
+
+    /**
+     * A run found the trigger not bound to its tool's version now (versionState: changed, unbound or unknown): it pauses,
+     * but only the trigger as that run read it (enabled, bound to trig.tool_version). When its owner changed it since (said
+     * yes, paused it), their change stands and the run is skipped: { skip: true }, nothing recorded.
+     */
+    async function pauseStale(trig, tool) {
+        const n = await db.exec('UPDATE made_tool_triggers SET enabled = false, updated_at = $3 WHERE id = $1 AND owner_subject = $2 AND enabled AND tool_version IS NOT DISTINCT FROM $4::integer',
+            [trig.id, trig.owner_subject, new Date(now()), trig.tool_version == null ? null : Number(trig.tool_version)]);
+        if (!n) return { skip: true };
+        return { state: 'failed', error: { detail: staleWords(trig, tool) } };
     }
     const setEnabled = (id, owner, enabled) => change(id, owner, { enabled });
 
@@ -159,8 +219,9 @@ function createTriggers({ db, now = () => Date.now(), baseUrl = 'https://openvib
         const due = await db.many(`SELECT * FROM made_tool_triggers WHERE kind = 'schedule' AND enabled AND next_run_at <= $1 ORDER BY next_run_at LIMIT $2`, [new Date(t), limit]);
         const won = [];
         for (const row of due) {
-            const n = await db.exec('UPDATE made_tool_triggers SET next_run_at = $3 WHERE id = $1 AND next_run_at = $2', [row.id, row.next_run_at, new Date(nextRun(row.every_minutes, row.at_minute, t))]);
-            if (n > 0) won.push(row);
+            // Still on when it is claimed, and run as it is then (its owner may have paused it or said yes since the read).
+            const claimed = await db.maybe('UPDATE made_tool_triggers SET next_run_at = $3 WHERE id = $1 AND next_run_at = $2 AND enabled RETURNING *', [row.id, row.next_run_at, new Date(nextRun(row.every_minutes, row.at_minute, t))]);
+            if (claimed) won.push(claimed);
         }
         return won;
     }
@@ -194,6 +255,7 @@ function createTriggers({ db, now = () => Date.now(), baseUrl = 'https://openvib
         const one = async (row) => {
             let out;
             try { out = await run(row); } catch (err) { out = { state: 'failed', error: { detail: (err && err.message) || 'The run failed' } }; }
+            if (out && out.skip) return;
             await record(row.id, out).catch(() => {});
             if (told && row.notify) await Promise.resolve(told(row, out)).catch(() => {});
         };
@@ -215,7 +277,57 @@ function createTriggers({ db, now = () => Date.now(), baseUrl = 'https://openvib
         return { stop: () => clearInterval(timer), tick };
     }
 
-    return { create, list, listOwner, removeForTool, change, setEnabled, remove, byToken, claimDue, record, allowLink, start, present };
+    return { create, list, listOwner, removeForTool, change, setEnabled, remove, byToken, claimDue, record, allowLink, start, present, pauseStale };
 }
 
-module.exports = { createTriggers, nextRun, describe, refusal, TriggerError, hashOf };
+/** The version a trigger binds to: a made tool's (its owner edits it), none for a catalogue tool. */
+function versionOf(tool) {
+    return tool && tool.kind !== 'catalogue' && Number.isInteger(tool.version) ? tool.version : null;
+}
+
+/**
+ * Where a trigger stands against its tool's version now: the one answer every surface gives (the tool's triggers, GET
+ * /api/v1/me/triggers, MCP my_automations, /make) and the runs obey. `tool` is the tool as its owner may run it: null when
+ * it is gone, undefined when it could not be read.
+ *   current      bound to the version the tool has now: it runs
+ *   changed      bound to an older version: blocked until its owner says yes to this one
+ *   unbound      set before triggers kept versions (0022): blocked until its owner says yes to one
+ *   unversioned  a catalogue tool (the registry ships it, nobody edits it): it runs
+ *   gone         the tool is gone or no longer theirs
+ *   unknown      the tool could not be read, so nobody can tell: not shown as fine, and never run on a guess
+ */
+function versionState(trig, tool) {
+    if (tool === undefined) return 'unknown';
+    if (tool === null) return 'gone';
+    if (tool.kind === 'catalogue') return 'unversioned';
+    const now = versionOf(tool);
+    if (now == null) return 'unknown';
+    if (trig.tool_version == null) return 'unbound';
+    return Number(trig.tool_version) === now ? 'current' : 'changed';
+}
+
+/** What a surface shows of versionState: stale is true when blocked for a yes, false when known not to be, null when
+ *  nobody can tell (unknown). */
+function versionStatus(trig, tool) {
+    const state = versionState(trig, tool);
+    return { version_state: state, stale: state === 'changed' || state === 'unbound' ? true : state === 'unknown' ? null : false, tool_version_now: tool ? versionOf(tool) : null };
+}
+
+/** May this trigger run its tool now? Only a version its owner said yes to, or a catalogue tool. */
+function runsNow(trig, tool) {
+    const state = versionState(trig, tool);
+    return state === 'current' || state === 'unversioned';
+}
+
+/** Blocked for its owner's yes (changed or unbound). */
+const isStale = (trig, tool) => versionStatus(trig, tool).stale === true;
+
+function staleWords(trig, tool) {
+    const state = versionState(trig, tool);
+    const now = versionOf(tool);
+    if (state === 'changed') return `The tool changed since this trigger was set (version ${trig.tool_version}, now ${now}), so it is paused: say yes to version ${now} to run it`;
+    if (state === 'unbound') return `This trigger was set before triggers kept their tool's version, so it is paused: say yes to version ${now} to run it`;
+    return 'Which version of the tool this would run could not be told, so it is paused: say yes to its version to run it';
+}
+
+module.exports = { createTriggers, nextRun, describe, refusal, TriggerError, hashOf, versionOf, versionState, versionStatus, runsNow, isStale };

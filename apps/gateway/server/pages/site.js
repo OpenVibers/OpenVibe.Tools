@@ -281,7 +281,7 @@ function shell({ head, body, families, agent = false }) {
     return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 ${head}
 ${appIcon.headTags({ site: 'tools', iconBase: '/assets' })}
-${seo.feedLinkTags({ rss: '/feed.xml', atom: '/feed.atom', title: 'OpenVibe.Tools — new and updated tools' })}
+${seo.feedLinkTags({ rss: '/feed.xml', atom: '/feed.atom', json: '/feed.json', title: 'OpenVibe.Tools — new and updated tools' })}
 <link rel="alternate" type="application/json" href="${SITE}/api/catalog.json" title="Tool catalog">
 <script src="${ovServe.url('theme-loader.js')}" defer></script>
 <link rel="stylesheet" href="${ovServe.url('kit.css')}">
@@ -778,6 +778,8 @@ const MAKE_CSS = `.mk{max-width:1120px;margin:0 auto;padding:8px 0 24px}
 .mk-trig-last summary::after{content:none}
 .mk-trig-last pre{margin:4px 0 0;padding:8px 10px;border-radius:8px;background:var(--ovk-bg);font-size:.8rem;white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto}
 .mk-trig-del{width:44px;min-width:44px;padding:0;justify-content:center}
+.mk-trig-stale{margin:4px 0 0;color:var(--ovk-text);font-size:.86rem;overflow-wrap:anywhere}
+.mk-trig-main>.ovk-btn{justify-self:start;min-height:44px;max-width:100%;white-space:normal}
 .mk-auto-add{display:flex;flex-wrap:wrap;gap:8px;margin:0}
 .mk-auto-panel:empty{display:none}
 .mk-auto-panel{margin:0 0 10px;padding:12px;border:1px solid var(--ovk-line);border-radius:12px;animation:mk-in .2s ease both}
@@ -975,7 +977,7 @@ function llmsTxtBody() {
         ] }].concat(llmsSections()),
         // llmstxt.org's "## Optional": what an agent may skip when it needs a shorter context.
         optional: [
-            { title: 'Feeds', url: SITE + '/feed.xml', note: `RSS and Atom (${SITE}/feed.atom) for new and updated tools` },
+            { title: 'Feeds', url: SITE + '/feed.xml', note: `RSS, Atom (${SITE}/feed.atom) and JSON Feed (${SITE}/feed.json) for new and updated tools` },
             { title: 'Full text (llms-full.txt)', url: SITE + '/llms-full.txt', note: 'the public pages above as one plain-text document' },
             { title: 'Sitemap', url: SITE + '/sitemap.xml' },
             { title: 'robots.txt', url: SITE + '/robots.txt' },
@@ -1064,7 +1066,7 @@ function createSiteRouter({ opens = null, discovery = null } = {}) {
     router.get('/llms.txt', (req, res) => send(req, res, 'llms', llmsTxtBody, 'text/plain; charset=utf-8'));
     // The same document with every public page's text: what /llms.txt lists, readable whole.
     router.get('/llms-full.txt', (req, res) => send(req, res, 'llms-full', llmsFullBody, 'text/plain; charset=utf-8'));
-    // New and updated tools as RSS and Atom through openvibe-shared/seo.feedXml: the discovery feed's new tools and
+    // New and updated tools as RSS, Atom and JSON Feed through openvibe-shared/seo.feedXml: the discovery feed's new tools and
     // the week's risers. Unavailable and unknown tools never reach it (registry/discovery.js filters them out).
     const sendFeed = (req, res, format) => {
         Promise.resolve()
@@ -1093,11 +1095,11 @@ function createSiteRouter({ opens = null, discovery = null } = {}) {
                     link: SITE + '/',
                     description: "New tools and this week's busiest tools on OpenVibe.Tools.",
                     language: 'en',
-                    selfUrl: `${SITE}${format === 'rss' ? '/feed.xml' : '/feed.atom'}`,
+                    selfUrl: `${SITE}${format === 'rss' ? '/feed.xml' : format === 'atom' ? '/feed.atom' : '/feed.json'}`,
                     items,
                 }, { format });
                 const etag = `"${crypto.createHash('sha256').update(xml).digest('hex').slice(0, 32)}"`;
-                res.type(format === 'rss' ? 'application/rss+xml' : 'application/atom+xml').set('Cache-Control', 'public, max-age=300').set('ETag', etag);
+                res.type(format === 'rss' ? 'application/rss+xml' : format === 'atom' ? 'application/atom+xml' : 'application/feed+json').set('Cache-Control', 'public, max-age=300').set('ETag', etag);
                 const inm = req.headers && req.headers['if-none-match'];
                 if (inm && String(inm).split(',').some((t) => t.trim() === etag || t.trim() === `W/${etag}`)) return res.status(304).end();
                 return res.send(xml);
@@ -1106,6 +1108,7 @@ function createSiteRouter({ opens = null, discovery = null } = {}) {
     };
     router.get('/feed.xml', (req, res) => sendFeed(req, res, 'rss'));
     router.get('/feed.atom', (req, res) => sendFeed(req, res, 'atom'));
+    router.get('/feed.json', (req, res) => sendFeed(req, res, 'json'));
     router.get('/:slug', (req, res, next) => { const f = registry.get().families.find(x => x.path === '/' + req.params.slug); return f ? send(req, res, f.path, () => pageFamily(f)) : next(); });
     return router;
 }
