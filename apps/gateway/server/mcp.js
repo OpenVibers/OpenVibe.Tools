@@ -268,7 +268,7 @@ function createToolsMcp({ address, snapshot, store, verify, extractToken, fetchI
             if (res.status === 401) return { ok: false, text: 'Sign in (a Bearer token for openvibe.tools) to see your automations' };
             if (!res.ok || !out) return { ok: false, text: refusal(out, res.status, 'They could not be read') };
             return { ok: true, text: JSON.stringify({ automations: (out.triggers || []).map((t) => ({ id: t.id, tool: t.tool, tool_name: t.tool_name, kind: t.kind, says: t.says, enabled: t.enabled,
-                next_run_at: t.next_run_at, last_run_at: t.last_run_at, last_state: t.last_state, runs: t.runs, page: t.page })), count: out.count || 0 }) };
+                next_run_at: t.next_run_at, last_run_at: t.last_run_at, last_state: t.last_state, runs: t.runs, stale: t.stale === true, page: t.page })), count: out.count || 0 }) };
         } catch { return { ok: false, text: 'Reading them took too long. Try again.' }; }
     }
 

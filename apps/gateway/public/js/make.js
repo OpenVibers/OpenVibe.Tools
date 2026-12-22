@@ -576,6 +576,15 @@
             else if (tr.kind === 'schedule' && tr.notify) bits.push('tells you');
             if (tr.runs) bits.push(tr.runs + (tr.runs === 1 ? ' run' : ' runs'));
             main.append(h('small', null, bits.join(' · ')));
+            if (tr.stale) {
+                // The tool changed since this trigger was set: it runs nothing new until its owner says yes.
+                var ch = h('p', 'mk-trig-stale', 'You changed this tool since you set this. It will not run the new version until you say so.');
+                var ok = btn('Use the new version', 'quiet', function () {
+                    ok.disabled = true;
+                    api(base + '/' + tr.id, { method: 'PATCH', body: { enabled: true } }).then(function (res) { ok.disabled = false; if (!res.ok) { say2.textContent = words(res, 'That did not change. Try again.'); return; } load(); });
+                });
+                main.append(ch, ok);
+            }
             if (tr.last_result) {
                 var d = h('details', 'mk-trig-last'); var sm = h('summary', null, 'Last answer'); d.append(sm, h('pre', null, preview(tr.last_result).slice(0, 1200)));
                 main.append(d);
@@ -796,6 +805,7 @@
                 var g = h('i'); g.setAttribute('data-ov-icon', tr.kind === 'link' ? 'link' : 'clock'); ic.append(g);
                 var bits = [tr.enabled ? (tr.last_run_at ? (tr.last_state === 'succeeded' ? 'Ran ' : 'Failed ') + ago(tr.last_run_at) : 'Not run yet') : 'Paused'];
                 if (tr.enabled && tr.kind === 'schedule') bits.push(whenNext(tr.next_run_at));
+                if (tr.stale) bits.push('the tool changed: say yes to run it');
                 var text = h('span', 'mk-autorow-text');
                 text.append(h('b', null, tr.tool_name || 'A tool that is gone'), h('span', null, tr.says), h('small', null, bits.join(' · ')));
                 a.append(ic, text);

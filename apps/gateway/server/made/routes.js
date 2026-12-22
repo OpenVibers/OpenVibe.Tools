@@ -16,8 +16,10 @@
 //   GET    /api/v1/made-tools/:id/code    a code tool's entry (tool.js) for a runner; its sha256 is code.sha256
 //   GET    /api/v1/made-tools/:id/triggers         its triggers (made/triggers.js, §AD.12 (g)); its owner
 //   POST   /api/v1/made-tools/:id/triggers         { kind: link|schedule, every?, at?, input? } (201; a link's URL once)
-//   PATCH  /api/v1/made-tools/:id/triggers/:tid    { enabled?, notify? }; DELETE …/:tid (204); its owner
-//   GET|POST /hooks/<mth_…>                         a link trigger: the tool runs as its owner (mounted by index.js)
+//   PATCH  /api/v1/made-tools/:id/triggers/:tid    { enabled?, notify? }; DELETE …/:tid (204); its owner. Turning one on
+//                                        binds it to the tool's version now (stale: the tool changed since; migration 0022)
+//   GET|POST /hooks/<mth_…>                         a link trigger: the tool runs as its owner (mounted by index.js); a
+//                                        link whose tool changed since it was set pauses and answers 409
 //   POST   /api/v1/made-tools/:id/run    { input } → tools.run@1; signed in (the run is paid from the caller's own
 //                                        allowance, Vibes or keys). A code tool answers 501 tools.made.code_not_ready
 //                                        until Link nodes run them (§AD.7 step 4).
@@ -39,6 +41,7 @@
 
 const express = require('express');
 const { Invalid } = require('./store');
+const { isStale, versionOf } = require('./triggers');
 
 const SUBJECT = /^usr_[0-9A-HJKMNP-TV-Z]{26}$/;
 const MADE_ID = /^mtl_[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -404,7 +407,8 @@ function createMadeToolRoutes({ store, runner, models = null, verify, verifyServ
                 const own = await ownTool(req, res);
                 if (!own) return;
                 const why = require('./triggers').refusal(own.tool, { codeRuns });
-                res.json({ tool: { id: own.tool.id, name: own.tool.name, kind: own.tool.kind, input: own.tool.input }, triggers: await triggers.list(own.tool.id, own.p.sub), ...(why ? { unsupported: why } : {}) });
+                const list = (await triggers.list(own.tool.id, own.p.sub)).map((t) => ({ ...t, stale: isStale(t, own.tool) }));
+                res.json({ tool: { id: own.tool.id, name: own.tool.name, kind: own.tool.kind, input: own.tool.input, version: versionOf(own.tool) }, triggers: list, ...(why ? { unsupported: why } : {}) });
             } catch (err) { triggerSend(res, err); }
         });
         router.post('/:id/triggers', express.json({ limit: '32kb' }), async (req, res) => {
@@ -420,7 +424,7 @@ function createMadeToolRoutes({ store, runner, models = null, verify, verifyServ
                 const own = await ownTool(req, res);
                 if (!own) return;
                 const b = req.body || {};
-                const t = await triggers.change(req.params.tid, own.p.sub, { ...(b.enabled !== undefined ? { enabled: !!b.enabled } : {}), ...(b.notify !== undefined ? { notify: !!b.notify } : {}) });
+                const t = await triggers.change(req.params.tid, own.p.sub, { ...(b.enabled !== undefined ? { enabled: !!b.enabled } : {}), ...(b.notify !== undefined ? { notify: !!b.notify } : {}) }, { version: versionOf(own.tool) });
                 if (!t || t.tool !== own.tool.id) return problem(res, 404, 'tools.trigger.not_found', 'This tool has no trigger with that id');
                 res.json(t);
             } catch (err) { triggerSend(res, err); }
@@ -457,12 +461,12 @@ function createMadeToolRoutes({ store, runner, models = null, verify, verifyServ
             const list = await triggers.listOwner(p.sub);
             const names = new Map();
             await Promise.all([...new Set(list.map((t) => t.tool))].map(async (id) => {
-                if (MADE_ID.test(id)) { const row = await store.get(id).catch(() => null); names.set(id, row && row.owner_subject === p.sub ? { name: row.name, kind: 'made' } : null); }
+                if (MADE_ID.test(id)) { const row = await store.get(id).catch(() => null); names.set(id, row && row.owner_subject === p.sub ? { name: row.name, kind: 'made', version: Number(row.version) } : null); }
                 else { const t = catalogueTool(id); names.set(id, t ? { name: t.name, kind: 'catalogue' } : null); }
             }));
             res.json({ triggers: list.map((t) => {
                 const n = names.get(t.tool);
-                return { ...t, tool_name: n ? n.name : null, tool_kind: n ? n.kind : null, page: `${origin}/make#${MADE_ID.test(t.tool) ? t.tool : `automate=${t.tool}`}` };
+                return { ...t, tool_name: n ? n.name : null, tool_kind: n ? n.kind : null, stale: !!(n && n.version && t.tool_version != null && t.tool_version !== n.version), page: `${origin}/make#${MADE_ID.test(t.tool) ? t.tool : `automate=${t.tool}`}` };
             }), count: list.length });
         } catch (err) { send(res, err); }
     };
@@ -482,6 +486,11 @@ function createMadeToolRoutes({ store, runner, models = null, verify, verifyServ
             if (!triggers.allowLink(trig.id)) return problem(res, 429, 'tools.trigger.too_many', 'This link ran 30 times this minute: try again shortly');
             const found = await triggerTool(trig);
             if (!found) return problem(res, 404, 'tools.trigger.not_found', 'No trigger has that link');
+            if (isStale(trig, found.tool)) {
+                const out = await triggers.pauseStale(trig, versionOf(found.tool));
+                await triggers.record(trig.id, out).catch(() => {});
+                return problem(res, 409, 'tools.trigger.tool_changed', out.error.detail);
+            }
             const tool = found.tool;
             const b = req.body;
             const json = b && typeof b === 'object' && !Array.isArray(b) && Object.keys(b).length ? b : null;
@@ -516,6 +525,8 @@ function createMadeToolRoutes({ store, runner, models = null, verify, verifyServ
             await triggers.setEnabled(trig.id, trig.owner_subject, false).catch(() => {});
             return { state: 'failed', error: { detail: 'The tool is gone, so this schedule is paused' } };
         }
+        // Its owner saved a new version since they set it: it never runs a version they did not say yes to.
+        if (isStale(trig, found.tool)) return triggers.pauseStale(trig, versionOf(found.tool));
         const out = await runAny(found.tool, trig.input || {}, { subject: trig.owner_subject, signal: AbortSignal.timeout(120_000), codeText: found.codeText });
         return out.body || { state: 'failed', error: { detail: out.refused.detail } };
     };
