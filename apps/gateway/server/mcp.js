@@ -84,7 +84,7 @@ const META = [
     },
     {
         name: 'my_automations',
-        description: 'List every schedule and private link you have, on any tool: what it runs, when it runs next, its last answer and how many times it ran. Change or delete them on openvibe.tools/make.',
+        description: 'List every schedule and private link you have, on any tool: what it runs, when it runs next, its last answer, how many times it ran, and whether it waits for your yes to its tool\'s version now (stale). Change, say yes to or delete them on openvibe.tools/make.',
         inputSchema: { type: 'object', properties: {}, additionalProperties: false },
         annotations: { title: 'Your automations', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -268,7 +268,10 @@ function createToolsMcp({ address, snapshot, store, verify, extractToken, fetchI
             if (res.status === 401) return { ok: false, text: 'Sign in (a Bearer token for openvibe.tools) to see your automations' };
             if (!res.ok || !out) return { ok: false, text: refusal(out, res.status, 'They could not be read') };
             return { ok: true, text: JSON.stringify({ automations: (out.triggers || []).map((t) => ({ id: t.id, tool: t.tool, tool_name: t.tool_name, kind: t.kind, says: t.says, enabled: t.enabled,
-                next_run_at: t.next_run_at, last_run_at: t.last_run_at, last_state: t.last_state, runs: t.runs, stale: t.stale === true, page: t.page })), count: out.count || 0 }) };
+                next_run_at: t.next_run_at, last_run_at: t.last_run_at, last_state: t.last_state, runs: t.runs,
+                // The same version status as /make and GET /api/v1/me/triggers (made/triggers.js versionStatus): stale null is
+                // "could not tell", never "fine".
+                version_state: t.version_state || 'unknown', stale: t.stale === true ? true : t.stale === false ? false : null, tool_version: t.tool_version ?? null, tool_version_now: t.tool_version_now ?? null, page: t.page })), count: out.count || 0 }) };
         } catch { return { ok: false, text: 'Reading them took too long. Try again.' }; }
     }
 
