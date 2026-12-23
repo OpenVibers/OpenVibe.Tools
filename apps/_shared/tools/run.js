@@ -69,9 +69,32 @@ const REPLAY_TTL_MS = 15 * 60 * 1000;
 
 const isRunPath = (p) => RUN_RE.test(String(p || ''));
 
-/** ?dry_run= on the query → true, false (absent, 0 or false) or null (any other value). */
+/**
+ * The query's dry_run parameters as sent, read from the raw URL (dry_run, and qs's dry_run[…] and [dry_run] forms):
+ * Express's query parser keeps only the first 1000 parameters, so a dry_run after them is missing from req.query and
+ * the request would run for real.
+ */
+function dryRunParams(req) {
+    const url = String(req.originalUrl || req.url || '');
+    const at = url.indexOf('?');
+    const out = [];
+    if (at >= 0) {
+        for (const [name, value] of new URLSearchParams(url.slice(at + 1).split('#')[0])) {
+            if (name === 'dry_run' || name.startsWith('dry_run[') || name.startsWith('[dry_run]')) out.push({ name, value });
+        }
+    }
+    return out;
+}
+
+/** Whether the request names dry_run at all, whatever its value or form. */
+const asksDryRun = (req) => dryRunParams(req).length > 0 || !!(req.query && Object.prototype.hasOwnProperty.call(req.query, 'dry_run'));
+
+/** ?dry_run= on the query → true, false (absent, 0 or false) or null (any other value, form or repeat). */
 function dryRunOf(req) {
-    const v = req.query ? req.query.dry_run : undefined;
+    const raw = dryRunParams(req);
+    const parsed = req.query && Object.prototype.hasOwnProperty.call(req.query, 'dry_run') ? req.query.dry_run : undefined;
+    if (raw.length > 1 || (raw.length === 1 && (raw[0].name !== 'dry_run' || (parsed !== undefined && parsed !== raw[0].value)))) return null;
+    const v = raw.length === 1 ? raw[0].value : parsed;
     if (v === undefined) return false;
     if (v === '1' || v === 'true') return true;
     if (v === '0' || v === 'false') return false;
@@ -670,4 +693,4 @@ function ajvFrom(appRequire) {
     return { Ajv: Ajv.default || Ajv, addFormats: addFormats && (addFormats.default || addFormats) };
 }
 
-module.exports = { ajvFrom, createRunApi, satelliteRunApi, createRunUploads, createSiblingFetch, createInputValidator, createTtlStore, readRequest, isRunPath, Refusal, RUN_RE };
+module.exports = { ajvFrom, createRunApi, satelliteRunApi, createRunUploads, createSiblingFetch, createInputValidator, createTtlStore, readRequest, isRunPath, asksDryRun, dryRunOf, Refusal, RUN_RE };

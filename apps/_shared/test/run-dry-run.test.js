@@ -79,12 +79,15 @@ async function upload(url, id, query) {
     const r = await fetch(`${url}/api/v1/tools/${id}/run${query}`, { method: 'POST', body: form });
     return { status: r.status, dry: r.headers.get('x-ov-dry-run'), body: await r.json() };
 }
+// 1000 other parameters before dry_run: Express's query parser keeps only the first 1000, so req.query has no dry_run.
+const PAD = Array.from({ length: 1000 }, (_, i) => `p${i}=1`).join('&');
 const refused = (r, status, code, where) => assert.deepStrictEqual([r.status, r.body.code], [status, code], `${where}: ${JSON.stringify(r.body)}`);
 
 (async () => {
     // Off (the default): asking for a dry run is refused, and the tool does not run.
     const off = await serve(undefined);
     refused(await call(off.url, 'slugify', { input: { text: 'Hi There' } }, { query: '?dry_run=1' }), 501, 'tools.run.dry_run_off', 'off');
+    refused(await call(off.url, 'slugify', { input: { text: 'Hi There' } }, { query: `?${PAD}&dry_run=1` }), 501, 'tools.run.dry_run_off', 'off, dry_run after 1000 parameters');
     assert.deepStrictEqual(off.seen, { ran: 0, charged: 0, forwarded: 0, jobs: 0 }, 'a dry run asked of a gateway with them off never runs');
     off.server.close();
 
@@ -99,6 +102,14 @@ const refused = (r, status, code, where) => assert.deepStrictEqual([r.status, r.
     assert.deepStrictEqual([r.body.action, r.body.state, r.body.result.dry_run, r.body.result.executed, r.body.result.tool], ['run', 'done', true, false, 'slugify']);
     assert.deepStrictEqual(r.body.result.would, { execution: 'sync', capability: 'tools.tool.run', quota_class: 'tools-run', cost: 1, egress: false, files: 0 });
     assert.deepStrictEqual(on.seen, { ran: 0, charged: 0, forwarded: 0, jobs: 0 }, 'a dry run runs nothing and charges nothing');
+
+    // dry_run after 1000 other parameters is still a dry run; named twice or in qs's bracket forms, it is refused.
+    r = await call(U, 'slugify', { input: { text: 'Hi There' } }, { query: `?${PAD}&dry_run=1` });
+    assert.deepStrictEqual([r.status, r.dry, r.body.result && r.body.result.executed], [200, 'true', false], JSON.stringify(r.body));
+    refused(await call(U, 'slugify', { input: { text: 'x' } }, { query: `?${PAD}&dry_run=1&dry_run=1` }), 400, 'tools.run.invalid', 'dry_run twice, after 1000 parameters');
+    refused(await call(U, 'slugify', { input: { text: 'x' } }, { query: '?dry_run=0&dry_run=1' }), 400, 'tools.run.invalid', 'dry_run twice');
+    for (const q of ['?dry_run[]=1', '?dry_run[a]=1', '?%5Bdry_run%5D=1']) refused(await call(U, 'slugify', { input: { text: 'x' } }, { query: q }), 400, 'tools.run.invalid', q);
+    assert.deepStrictEqual(on.seen, { ran: 0, charged: 0, forwarded: 0, jobs: 0 }, 'a dry run hidden past the query limit runs nothing');
 
     // The allowed run: the same key was not kept by the preview, so another input under it is no conflict.
     r = await call(U, 'slugify', { input: { text: 'Other Words' } }, { key: 'preview-key-1', query: '?dry_run=false' });

@@ -19,6 +19,7 @@ const { createMadeToolRoutes } = require('../server/made/routes');
 const ADA = 'usr_01JCZ3NDEKTSV4RRFFQ69G5FAW';
 const BO = 'usr_01JCZ3NDEKTSV4RRFFQ69G5FAY';
 const MADE_TOOL_ID = /^mtl_[0-9A-HJKMNP-TV-Z]{26}$/;
+const PAD = Array.from({ length: 1000 }, (_, i) => `p${i}=1`).join('&');
 
 (async () => {
     const { db, ready } = openToolsDb({ createDb, service: 'tools-test', log: { warn() {}, info() {}, log() {}, error() {} } });
@@ -79,10 +80,11 @@ const MADE_TOOL_ID = /^mtl_[0-9A-HJKMNP-TV-Z]{26}$/;
         // Every dry_run, on both addresses, signed in or not: refused, and nothing ran, was asked or was counted.
         for (const id of Object.keys(inputs)) {
             for (const base of [`/api/v1/tools/${id}/run`, `/api/v1/made-tools/${id}/run`]) {
-                for (const q of ['?dry_run=1', '?dry_run=true', '?dry_run=0', '?dry_run=false', '?dry_run', '?dry_run=yes']) {
+                // The last: dry_run after 1000 other parameters, past what Express's query parser keeps in req.query.
+                for (const q of ['?dry_run=1', '?dry_run=true', '?dry_run=0', '?dry_run=false', '?dry_run', '?dry_run=yes', '?dry_run[]=1', `?${PAD}&dry_run=1`]) {
                     for (const as of ['bo', undefined]) {
                         const r = await call('POST', base + q, { as, body: { input: inputs[id] } });
-                        assert.deepStrictEqual([r.status, r.body && r.body.code], [501, 'tools.run.dry_run_off'], `${base}${q} as ${as || 'nobody'}: ${JSON.stringify(r.body)}`);
+                        assert.deepStrictEqual([r.status, r.body && r.body.code], [501, 'tools.run.dry_run_off'], `${base}${q.slice(0, 40)} as ${as || 'nobody'}: ${JSON.stringify(r.body)}`);
                     }
                 }
             }

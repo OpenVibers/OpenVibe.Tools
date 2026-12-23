@@ -47,6 +47,7 @@
 const express = require('express');
 const { Invalid } = require('./store');
 const { versionOf, versionStatus, runsNow } = require('./triggers');
+const { asksDryRun } = require('../../../_shared/tools/run');
 
 const SUBJECT = /^usr_[0-9A-HJKMNP-TV-Z]{26}$/;
 const MADE_ID = /^mtl_[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -372,7 +373,8 @@ function createMadeToolRoutes({ store, runner, models = null, verify, verifyServ
     async function runRoute(req, res) {
         // A made tool has no dry run: a run here is a real one (chain steps charged, a model or code run), so any request
         // that names dry_run, whatever its value and whether the run API's dry runs are on, is refused, never run.
-        if (req.query && Object.prototype.hasOwnProperty.call(req.query, 'dry_run')) {
+        // Read from the raw URL too (asksDryRun): req.query keeps only the first 1000 parameters.
+        if (asksDryRun(req)) {
             return problem(res, 501, 'tools.run.dry_run_off', 'A tool people made has no dry run, so nothing ran. Send the request without dry_run to run the tool.');
         }
         try {
