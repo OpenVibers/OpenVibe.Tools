@@ -879,6 +879,7 @@ function pageMake() {
 <p class="mk-lede">Tell a model what to do and name what it takes. Any model on OpenVibe.Exchange can run it, and agents can use it too. Whoever runs a tool pays from their own allowance.</p>
 <div id="mk-app"><noscript><p class="mk-lede">This page needs JavaScript. The same is in the API: <a href="/developers">POST /api/v1/made-tools</a>.</p></noscript></div>
 </div>
+<script src="/js/made-body.js" defer></script>
 <script src="/js/make.js" defer></script>` });
 }
 

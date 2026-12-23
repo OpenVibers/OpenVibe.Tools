@@ -40,19 +40,9 @@
     var VIS = [['private', 'Only me', 'Yours alone'], ['unlisted', 'Anyone with the link', 'Not listed anywhere'], ['public', 'Everyone', 'Listed here and in agents’ tools']];
     var visLabel = function (v) { for (var i = 0; i < VIS.length; i++) if (VIS[i][0] === v) return VIS[i][1]; return v; };
     var KINDS = [['short', 'Short text'], ['long', 'Long text'], ['number', 'Number']];
-    function keyOf(label, taken) {
-        var k = String(label || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'field';
-        if (!/^[a-z]/.test(k)) k = 'f_' + k;
-        var out = k, n = 2;
-        while (taken[out]) out = k + '_' + (n++);
-        taken[out] = true;
-        return out;
-    }
-    function slugOf(name) {
-        var s = String(name || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
-        if (!/^[a-z]/.test(s)) s = ('tool-' + s).slice(0, 40);
-        return s.length >= 2 ? s.replace(/-+$/, '') : 'my-tool';
-    }
+    // The tool's shape (public/js/made-body.js, loaded first): the same rules the server's /draft and /import bodies use.
+    var MB = window.OVMadeBody;
+    var keyOf = MB.keyOf, slugOf = MB.slugOf;
     var money = function (v) { return v == null ? null : '$' + (v >= 1 ? v.toFixed(2) : v >= 0.01 ? v.toFixed(2) : v.toFixed(3).replace(/0+$/, '').replace(/\.$/, '')); };
 
     // ── Code tools (§AD.12 (c)) ────────────────────────────────
@@ -166,31 +156,8 @@
             steps: t.kind === 'chain' && t.chain ? t.chain.steps.map(function (s) { return { tool: s.tool, name: s.name || s.tool, input: Object.assign({}, s.input) }; }) : [{ tool: '', name: '', input: {} }, { tool: '', name: '', input: {} }] };
     }
 
-    /** The form as the API's body. */
-    function bodyOf(f) {
-        var taken = {}, props = {}, required = [];
-        f.inputs.forEach(function (i) {
-            var key = keyOf(i.label, taken);
-            props[key] = i.kind === 'number' ? { type: 'number', title: i.label } : { type: 'string', title: i.label, maxLength: i.kind === 'short' ? 500 : 20000 };
-            required.push(key);
-        });
-        var output = { kind: 'text' };
-        if (f.answer === 'fields') {
-            var t2 = {}, op = {}, oreq = [];
-            f.fields.forEach(function (x) { var k = keyOf(x.label, t2); op[k] = { type: 'string', title: x.label }; oreq.push(k); });
-            output = { kind: 'json', schema: { type: 'object', required: oreq, properties: op } };
-        }
-        var base = { slug: f.slug || slugOf(f.name), name: f.name.trim(), summary: f.summary.trim(), input: { type: 'object', required: required, properties: props }, output: output, visibility: f.visibility };
-        if (f.kind === 'code') return Object.assign(base, { kind: 'code', source_code: f.source || '', net: f.net === 'public' ? 'public' : 'deny', hosting: 'openvibe' });
-        if (f.kind === 'chain') {
-            return Object.assign(base, { kind: 'chain', chain: { steps: f.steps.map(function (s) {
-                var input = {};
-                Object.keys(s.input || {}).forEach(function (k) { var v = s.input[k]; if (v !== '' && v != null) input[k] = /^-?\d+(\.\d+)?$/.test(String(v)) ? Number(v) : v; });
-                return { tool: s.tool, name: (s.name || s.tool).slice(0, 80), input: input };
-            }) } });
-        }
-        return Object.assign(base, { kind: 'prompt', prompt: { instructions: f.instructions.trim(), model: f.model || 'auto' } });
-    }
+    /** The form as the API's body (made-body.js: one shape for the page, the command line and agents). */
+    var bodyOf = MB.bodyOf;
 
     // ── The page ───────────────────────────────────────────────
     var grid = h('div', 'mk-grid');
@@ -253,9 +220,7 @@
                     if (!res.ok || !res.body || !res.body.draft) { dnote.textContent = words(res, 'It could not draft that. Try other words.'); return; }
                     var d = res.body.draft;
                     var keep = state.form;
-                    state.form = Object.assign(blank(), { kind: d.kind === 'code' ? 'code' : keep.kind, source: d.source || keep.source, name: d.name, summary: d.summary, instructions: d.instructions || '',
-                        inputs: d.inputs.map(function (x) { return { label: x.label, kind: x.kind }; }), answer: d.answer,
-                        fields: d.fields.map(function (x) { return { label: x.label }; }), model: keep.model, modelName: keep.modelName, modelSub: keep.modelSub, visibility: keep.visibility });
+                    state.form = Object.assign(blank(), MB.formOfDraft(d, { kind: keep.kind, source: keep.source, model: keep.model, visibility: keep.visibility }), { modelName: keep.modelName, modelSub: keep.modelSub });
                     drawForm();
                     say('Drafted' + (res.body.model ? ' by ' + res.body.model : '') + '. Check it, then Make it.', 'good');
                     var first = formCol.querySelectorAll('.mk-sec')[1];
@@ -293,10 +258,7 @@
                     if (!res.ok || !res.body || !res.body.draft) { vnote.textContent = words(res, fromPd ? 'It could not bring that step.' : 'It could not bring that val.'); return; }
                     var d = res.body.draft;
                     var keep = state.form;
-                    state.form = Object.assign(blank(), { kind: 'code', source: d.source, name: d.name, summary: d.summary,
-                        inputs: d.inputs.map(function (x) { return { label: x.label, kind: x.kind }; }), answer: d.answer,
-                        fields: (d.fields || []).map(function (x) { return { label: x.label }; }), net: res.body.net === 'public' ? 'public' : 'deny', visibility: keep.visibility });
-                    if (!state.form.fields.length) state.form.fields = [{ label: 'Answer' }];
+                    state.form = Object.assign(blank(), MB.formOfDraft(Object.assign({}, d, { kind: 'code' }), { visibility: keep.visibility, net: res.body.net }));
                     state.valNotes = res.body.notes || [];
                     drawForm();
                     say(fromPd ? 'Brought the Pipedream step. Name it, check it, try it, then Make it.' : 'Brought ' + (res.body.val && res.body.val.user ? res.body.val.user + '/' : '') + ((res.body.val && res.body.val.name) || 'the val') + '. Check it, try it, then Make it.', 'good');
@@ -502,7 +464,7 @@
         var req = f.id ? api('/' + encodeURIComponent(f.id), { method: 'PATCH', body: body }) : api('', { method: 'POST', body: body });
         req.then(function (res) {
             state.saving = false;
-            if (res.status === 409 && !f.id) { f.slug = slugOf(f.name).slice(0, 34) + '-' + Math.random().toString(36).slice(2, 6); return submit(); }
+            if (res.status === 409 && !f.id) { f.slug = MB.freshSlug(slugOf(f.name)); return submit(); }
             if (!res.ok || !res.body) return say(words(res, 'It was not saved. Try again.'), 'bad');
             var t = res.body;
             state.mine = [t].concat(state.mine.filter(function (x) { return x.id !== t.id; }));
