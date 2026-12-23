@@ -122,6 +122,19 @@ const STEP = `export default defineComponent({
         assert.deepStrictEqual([pdPage.kind, pdPage.net], ['code', 'deny']);
         assert.deepStrictEqual(shape(pdCli.made), shape(pdPage), 'the same brought tool');
 
+        // A brought val or step whose input is called "constructor": the body's input is the key its code reads (a key
+        // is taken only by an earlier input, never by Object.prototype), on the server and on the page alike.
+        const val = await call('POST', '/import/val', { code: 'export function greet(constructor) { return "hi " + constructor; }', name: 'greet' });
+        assert.strictEqual(val.status, 200, JSON.stringify(val.body));
+        assert.match(val.body.draft.source, /input\["constructor"\]/);
+        assert.deepStrictEqual(val.body.body.input.required, ['constructor'], 'the val\'s code reads input.constructor');
+        const step = await call('POST', '/import/pipedream', { code: 'export default defineComponent({ props: { constructor: { type: "string", label: "constructor" } }, async run({ steps, $ }) { return this.constructor; } })', name: 'ctor step' });
+        assert.strictEqual(step.status, 200, JSON.stringify(step.body));
+        assert.match(step.body.draft.source, /input\["constructor"\]/);
+        assert.deepStrictEqual(step.body.body.input.required, ['constructor'], 'the step\'s code reads input.constructor');
+        assert.deepStrictEqual(Object.keys(MB.bodyOf(MB.formOfDraft(val.body.draft, { kind: 'code' })).input.properties), ['constructor'], 'the page\'s too');
+        assert.deepStrictEqual(Object.keys(bodyFromDraft({ ...sample, inputs: [{ label: 'Constructor', kind: 'short' }, { label: 'constructor', kind: 'short' }] }).input.properties), ['constructor', 'constructor_2']);
+
         // Listed as Ada's own, and run the same way.
         const mine = await call('GET', '/?mine=1');
         assert.strictEqual(mine.body.count, 6);

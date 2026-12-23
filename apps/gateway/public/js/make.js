@@ -3,10 +3,21 @@
  * /api/v1/made-tools (tools.made-tool@1). Every text people typed is set with textContent, never as markup.
  * One tool system (11-15): #automate=<tool> runs any tool (catalogue ones too) on a schedule or from a private link,
  * #from=<tool> starts a tool of your own with that tool as its first step, and Automations lists every trigger you have. */
-(function () {
+(function start() {
     'use strict';
     var root = document.getElementById('mk-app');
     if (!root) return;
+    // The tool's shape is made-body.js. A /make cached from before it (the page is kept 5 minutes and served stale for a
+    // day; this file is not) does not load it: load it here, then start.
+    if (!window.OVMadeBody) {
+        if (start.loading) return;
+        start.loading = true;
+        var tag = document.createElement('script');
+        tag.src = '/js/made-body.js';
+        tag.onload = function () { start(); };
+        document.head.appendChild(tag);
+        return;
+    }
 
     // ── Small helpers ──────────────────────────────────────────
     function h(tag, cls, text) {
@@ -464,7 +475,8 @@
         var req = f.id ? api('/' + encodeURIComponent(f.id), { method: 'PATCH', body: body }) : api('', { method: 'POST', body: body });
         req.then(function (res) {
             state.saving = false;
-            if (res.status === 409 && !f.id) { f.slug = MB.freshSlug(slugOf(f.name)); return submit(); }
+            // A short name the person already uses: another. Any other 409 (at the tool limit) is said, not tried again.
+            if (res.status === 409 && !f.id && res.body && res.body.code === 'tools.made.slug_taken') { f.slug = MB.freshSlug(slugOf(f.name)); return submit(); }
             if (!res.ok || !res.body) return say(words(res, 'It was not saved. Try again.'), 'bad');
             var t = res.body;
             state.mine = [t].concat(state.mine.filter(function (x) { return x.id !== t.id; }));

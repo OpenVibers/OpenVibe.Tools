@@ -14,7 +14,8 @@
         var k = String(label || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'field';
         if (!/^[a-z]/.test(k)) k = 'f_' + k;
         var out = k, n = 2;
-        while (taken[out]) out = k + '_' + (n++);
+        // Its own keys only: "constructor" is a label like any other, not one taken by Object.prototype.
+        while (Object.prototype.hasOwnProperty.call(taken, out)) out = k + '_' + (n++);
         taken[out] = true;
         return out;
     }
