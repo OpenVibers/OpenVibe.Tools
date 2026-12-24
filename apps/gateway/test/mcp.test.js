@@ -56,7 +56,7 @@ const PUB = 'mtl_01JCZ3NDEKTSV4RRFFQ69G5FA2';
             }
             if (req.url === '/api/v1/made-tools') {
                 const b = JSON.parse(body);
-                if (b.slug === 'price-with-tax') return json(409, { title: 'You already have a tool called price-with-tax' });
+                if (b.slug === 'price-with-tax') return json(409, { code: 'tools.made.slug_taken', title: 'You already have a tool called price-with-tax' });
                 return json(201, { id: 'mtl_01JCZ3NDEKTSV4RRFFQ69G5FA9', slug: b.slug, name: b.name, summary: b.summary, kind: b.kind, visibility: b.visibility, input: b.input, output: b.output });
             }
             return json(404, { title: 'No such tool' });
