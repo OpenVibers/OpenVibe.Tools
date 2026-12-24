@@ -8,7 +8,8 @@
 //   POST   /api/v1/made-tools            make one (201); signed in
 //   POST   /api/v1/made-tools/draft      { description, kind? } → { draft, body }: a model writes the make form's fields
 //                                        (and a code tool's run(input)), as the person (their allowance pays); body is the
-//                                        tool as POST / takes it. Nothing is saved (§AD.12 (d), Describe it)
+//                                        tool as POST / takes it, with a short name the person does not use yet.
+//                                        Nothing is saved (§AD.12 (d), Describe it)
 //   GET    /api/v1/made-tools/:id        one tool: public and unlisted to anyone, private to its owner (else 404)
 //   PATCH  /api/v1/made-tools/:id        change it (the next version); its owner
 //   DELETE /api/v1/made-tools/:id        delete it (204); its owner
@@ -154,6 +155,18 @@ function createMadeToolRoutes({ store, runner, models = null, verify, verifyServ
         return problem(res, 500, 'tools.made.failed', 'Something went wrong with that tool');
     };
 
+    /** A draft's body with a short name the person does not use yet, so making it as it is (the command line, MCP)
+     *  does not stop at "you already have a tool called …": the make page picks another the same way on a 409. A list
+     *  that does not answer leaves the name as it is (making it can still answer 409). */
+    async function withFreeSlug(sub, body) {
+        const { freshSlug } = require('../../public/js/made-body');
+        let used;
+        try { used = new Set((await store.listMine(sub)).map((x) => x.slug)); } catch { return body; }
+        let slug = body.slug;
+        for (let i = 0; used.has(slug) && i < 5; i++) slug = freshSlug(body.slug);
+        return { ...body, slug };
+    }
+
     r.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
     r.get('/', async (req, res) => {
@@ -185,7 +198,7 @@ function createMadeToolRoutes({ store, runner, models = null, verify, verifyServ
             const { draftTool, bodyFromDraft } = require('./prompt');
             const out = await draftTool(runner, description, { subject: p.sub, kind: req.body && req.body.kind === 'code' ? 'code' : 'prompt' });
             // The same tool as POST / takes it (private), for an agent or a command line that makes it next.
-            res.json({ ...out, body: bodyFromDraft(out.draft) });
+            res.json({ ...out, body: await withFreeSlug(p.sub, bodyFromDraft(out.draft)) });
         } catch (err) { send(res, err); }
     });
 
@@ -215,7 +228,7 @@ function createMadeToolRoutes({ store, runner, models = null, verify, verifyServ
             }
             const out = await convertVal(val, { getVal });
             const { bodyFromDraft } = require('./prompt');
-            res.json({ ...out, body: { ...bodyFromDraft(out.draft), net: out.net } });
+            res.json({ ...out, body: await withFreeSlug(p.sub, { ...bodyFromDraft(out.draft), net: out.net }) });
         } catch (err) { send(res, err); }
     });
 
@@ -229,7 +242,7 @@ function createMadeToolRoutes({ store, runner, models = null, verify, verifyServ
             const { convertPipedream } = require('./import-pipedream');
             const out = convertPipedream({ code: b.code, name: String(b.name || 'pipedream-step').replace(/[^A-Za-z0-9 _-]/g, '').slice(0, 64) || 'pipedream-step' });
             const { bodyFromDraft } = require('./prompt');
-            res.json({ ...out, body: { ...bodyFromDraft(out.draft), net: out.net } });
+            res.json({ ...out, body: await withFreeSlug(p.sub, { ...bodyFromDraft(out.draft), net: out.net }) });
         } catch (err) { send(res, err); }
     });
 
