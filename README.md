@@ -651,5 +651,5 @@ counters and salt use Valkey through `VALKEY_URL`, with process-local state when
 <!-- versions:start -->
 - openvibe-contracts: v0.494.0
 - openvibe-sdk: v0.242.0
-- openvibe-shared: v4.499.0
+- openvibe-shared: v4.504.0
 <!-- versions:end -->
