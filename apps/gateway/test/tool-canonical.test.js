@@ -1,8 +1,6 @@
 'use strict';
-// One canonical address per tool: the directory's /tool/<id> serves its about page as HTML, but the
-// page's canonical is the tool's primary host, so the directory page never competes with the tool's
-// self-canonical page. This starts the real gateway (not a router in a test) so the HTML route and
-// the Markdown twin are the ones production serves.
+// One canonical address per tool: the directory's /tool/<id> is a pointer to the tool's primary host. This starts
+// the real gateway (not a router in a test) so the redirect and the Markdown twin are the ones production serves.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -23,15 +21,11 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-tool-canonical-'));
 
         const get = (p) => fetch(gateway.base + p, { redirect: 'manual' });
         const html = await get('/tool/yt');
-        const htmlText = await html.text();
-        assert.strictEqual(html.status, 200, htmlText);
-        assert.match(html.headers.get('content-type') || '', /^text\/html/, 'the directory serves the tool page as HTML');
-        assert.ok(htmlText.includes(`<link rel="canonical" href="${canonical}">`), 'the HTML page canonical is the primary host, not /tool/yt');
-        // The /tool/yt URL legitimately remains in the breadcrumb JSON-LD (it names this page);
-        // only the canonical link must point at the primary host.
+        assert.strictEqual(html.status, 301, await html.text());
+        assert.strictEqual(html.headers.get('location'), canonical);
 
         const query = await get('/tool/yt?ref=directory');
-        assert.strictEqual(query.status, 200, 'a tracked directory link still serves the page');
+        assert.deepStrictEqual([query.status, query.headers.get('location')], [301, `${canonical}?ref=directory`]);
 
         assert.strictEqual((await get('/tool/not-a-tool')).status, 404, 'unknown ids stay 404');
 
@@ -46,7 +40,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-tool-canonical-'));
         assert.strictEqual(map.status, 200);
         assert.ok(mapText.includes(`<loc>${canonical}</loc>`), 'the primary is listed');
         assert.ok(!mapText.includes('openvibe.tools/tool/'), 'no /tool/ duplicate is listed');
-        console.log('tool canonical HTML + twin + sitemap: all checks passed');
+        console.log('tool canonical redirect + sitemap: all checks passed');
     } finally {
         await gateway.kill();
     }

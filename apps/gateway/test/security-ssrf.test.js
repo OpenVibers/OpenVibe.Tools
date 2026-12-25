@@ -91,7 +91,6 @@ function rawGet(port, p, headers = {}) {
             'gateway/server/run/jobs-facade.js': 'the satellites on loopback',
             'gateway/server/run/batch.js': 'the gateway\'s own run API on loopback (its own socket address, a fixed path per tool id); redirects refused',
             'gateway/server/search-index.js': 'OpenVibe.Search (configured)',
-            'gateway/server/terms-linker.js': 'Network terms registry (configured OV_NETWORK_URL; fixed path /api/v1/terms; background refresh, no caller input)',
             'gateway/server/mcp.js': 'the gateway\'s own run API on loopback (its own socket address, a fixed path per checked tool id); redirects refused',
             'gateway/server/made/notify.js': 'OpenVibe.Network\'s internal notifications push (OV_NETWORK_INTERNAL_URL, config), a fixed path; nothing a visitor chooses',
             'gateway/server/made/run-code.js': 'OpenVibe.Run\'s internal API (OV_RUN_INTERNAL_URL, config), fixed paths /api/v1/jobs and /api/v1/jobs/<id from Run>; nothing a visitor chooses',

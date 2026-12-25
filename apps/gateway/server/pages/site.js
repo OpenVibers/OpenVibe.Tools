@@ -3,7 +3,7 @@
 // openvibe.tools, server-rendered from the registry.
 //   /                 index: search, families, popular tools
 //   /<family-path>    one family: every tool, intro, FAQ
-//   /tool/<id>        the directory's linked about page; its canonical is the tool's primary host (one canonical per tool)
+//   /tool/<id>        301 to the tool's primary host (one canonical address per tool)
 //   /all-tools        A–Z
 //   /search?q=        results (works as a plain form; JS only makes it instant)
 //   /sitemap.xml /robots.txt /llms.txt /llms-full.txt /feed.xml /feed.atom /api/catalog.json
@@ -25,6 +25,7 @@ const arrowUp = glyphs.svg('arrow-up', { size: 16 });
 const arrowDown = glyphs.svg('arrow-down', { size: 16 });
 const chevronRight = glyphs.svg('chevron-right', { size: 16 });
 const registry = require('../registry');
+const { createLinker } = require('openvibe-shared/ov-terms-linker');
 const { seoFor } = require('../seo/catalog');
 
 // The doing words a tool's tagline may start with to finish "Small tools that …" (see clause() in the home).
@@ -561,10 +562,7 @@ function pageFamily(f) {
 ${f.hosts ? `<a class="cta" href="${esc(f.url)}">Open ${esc(f.name)}</a>` : ''}
 <section><div class="sec-h"><h2>${list.length} ${list.length === 1 ? 'tool' : 'tools'}</h2></div><p class="sec-p">${esc(f.intro || '')}</p><div class="grid">${list.map(toolCard).join('')}</div></section>
 ${f.faq && f.faq.length ? `<section><div class="sec-h"><h2>Questions</h2></div>${f.faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</section>` : ''}`;
-    // One linked pass over the whole body: the linker's per-section dedupe then spans the lead,
-    // intro and adjacent FAQ answers instead of resetting (and repeating the same link) per paragraph.
-    const linkedBody = termsLinker.linkFragment(body, { self: url });
-    return shell({ families, agent: true, body: linkedBody, head: head({ title: `${f.name}: ${f.tagline}`, description: f.description, canonical: url, keywords: list.slice(0, 12).map(t => t.name.toLowerCase()).join(', '),
+    return shell({ families, agent: true, body: linkTerms(body, f, [url, f.url]), head: head({ title: `${f.name}: ${f.tagline}`, description: f.description, canonical: url, keywords: list.slice(0, 12).map(t => t.name.toLowerCase()).join(', '),
         // One ListItem list per page (UI note #2392): a BreadcrumbList here plus this ItemList made Google's
         // carousel report "Multiple ListItem elements defined on page" on all ten family pages.
         jsonLd: [seo.jsonLd.itemList(f.name, list.map(t => ({ name: t.name, url: t.url, description: t.tagline }))),
@@ -590,18 +588,13 @@ ${pitfall ? `<p class="sec-p"><b>What trips people up:</b> <strong>${esc(pitfall
     const body = `<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Tools</a> ${chevronRight} ${f && f.path ? `<a href="${esc(f.path)}">${esc(f.name)}</a> ${chevronRight} ` : ''}${esc(t.name)}</nav>
 <div class="page-h">${icon(t.icon, 56)}<h1>${esc(t.name)}</h1></div><p class="lead">${esc(t.description)}</p>
 ${factsSection(t)}
-${t.status === 'unavailable' ? `<p class="lead"><strong>Not available yet.</strong> ${esc(t.unavailable || '')}</p>` : `<a class="cta" data-tool-open href="${esc(t.url)}">Open ${esc(t.name)}</a>`}
+${t.status === 'unavailable' ? `<p class="lead"><strong>Not available yet.</strong> ${esc(t.unavailable || '')}</p>` : `<a class="cta" href="${esc(t.url)}">Open ${esc(t.name)}</a>`}
 <section><div class="sec-h"><h2>Where to find it</h2></div><p class="sec-p">Every address below opens the same tool. The first address is the one to bookmark and share.</p>
 <ul class="hosts">${hosts.map(([h, tag], i) => `<li${i === 0 ? ' class="primary"' : ''}><a href="https://${esc(h)}/"${i === 0 ? '' : ' rel="nofollow"'}>${esc(h)}</a><span class="tag">${tag}</span></li>`).join('')}</ul></section>
 ${people}
 ${apiSection(t, d)}
-${related.length ? `<section><div class="sec-h"><h2>Similar tools</h2>${f && f.path ? `<a class="more" href="${esc(f.path)}">All ${esc(f.name)}</a>` : ''}</div><div class="grid">${related.map(toolCard).join('')}</div></section>` : ''}
-<script>(function(){var a=document.querySelector('a[data-tool-open]');if(a&&window.location.search){a.setAttribute('href',a.getAttribute('href')+window.location.search);}})();</script>`;
-    // One linked pass over the whole body (per-section dedupe spans lead, purpose and pitfall).
-    // The inline script above forwards this page's query string to the Open CTA in the browser:
-    // prefill/job-resume values reach the tool without ever being baked into the shared cached HTML.
-    const linkedBody = termsLinker.linkFragment(body, { self: t.url });
-    return shell({ families, agent: true, body: linkedBody, head: head({ title: `${t.name}: ${t.tagline}`, description: t.description, canonical: t.url, keywords: (t.keywords || []).join(', '),
+${related.length ? `<section><div class="sec-h"><h2>Similar tools</h2>${f && f.path ? `<a class="more" href="${esc(f.path)}">All ${esc(f.name)}</a>` : ''}</div><div class="grid">${related.map(toolCard).join('')}</div></section>` : ''}`;
+    return shell({ families, agent: true, body: linkTerms(body, t, [t.id, t.url, url]), head: head({ title: `${t.name}: ${t.tagline}`, description: t.description, canonical: url, keywords: (t.keywords || []).join(', '),
         jsonLd: [seo.jsonLd.breadcrumbs([{ name: 'Tools', url: SITE + '/' }, ...(f && f.path ? [{ name: f.name, url: SITE + f.path }] : []), { name: t.name, url }]),
             seo.jsonLd.softwareApp({ name: t.name, url: t.url, description: t.description, category: 'UtilitiesApplication', keywords: t.keywords })] }) });
 }
@@ -623,11 +616,17 @@ function pageSearch(q) {
     return shell({ families, body, head: head({ title: q ? `Tools for “${seo.clip(q, 30)}”` : 'Search tools', description: 'Search every tool on OpenVibe.Tools.', canonical: SITE + '/search', robots: 'noindex,follow' }) });
 }
 
+// ── Registry terms in page copy ──────────────────────────────
+// The shared linker (openvibe-shared/ov-terms-linker) reads Network's term registry in the background and
+// never blocks a render; an outage serves pages unlinked. This site only says what to link: family and
+// tool pages are public prose, their own subject is never linked, and `autolink: false` on a registry
+// entry opts that page out. The linker's version() rides the page-cache key in send().
+const terms = createLinker({ url: process.env.OV_NETWORK_URL || 'https://openvibe.network', site: 'Tools' });
+function linkTerms(body, entry, self) {
+    return terms.link(body, { public: true, self, optOut: entry.autolink === false }).html;
+}
+
 // ── Cache + router ───────────────────────────────────────────
-// Registry terms in page copy (plan-link-graph-1218 piece 5): the matcher loads in the background
-// (server/terms-linker.js) and its version rides the page-cache key in send(), so a new registry
-// version re-renders linked pages on the next serve while rendering itself stays synchronous.
-const termsLinker = require('../terms-linker').createTermsLinker();
 const cache = new Map();
 function cached(key, render, extra = '') {
     const ver = `${registry.get().updated}|${extra}`;
@@ -706,7 +705,7 @@ job.result.data.execution;`)}
 }
 
 function send(req, res, key, render, type, extra) {
-    const e = cached(key, render, `${extra || ''}|terms:${termsLinker.version()}`);
+    const e = cached(key, render, `${extra || ''}|terms:${terms.version()}`);
     if (!type || /^text\/html/.test(type)) {
         const isAgentPage = key === '/' || key === '/all-tools' || key.startsWith('/tool/')
             || registry.get().families.some((f) => f.path === key);
@@ -1012,10 +1011,9 @@ function llmsFullBody() {
 
 function createSiteRouter({ opens = null, discovery = null } = {}) {
     const router = express.Router();
-    // One canonical address per tool: its primary host. The directory's /tool/<id> page carries that same
-    // canonical (pageTool's head names t.url), so it can serve the linked directory HTML itself instead of
-    // 301ing away — the page's own canonical keeps it from competing with the tool's self-canonical page,
-    // and its Markdown twin keeps the same canonical, so HTML, twin, sitemap and llms.txt all name one URL.
+    // One canonical address per tool: its primary host. The directory's /tool/<id> page is only a pointer, so it
+    // 301s there (query kept) instead of competing with the tool's own self-canonical page. Its Markdown twin keeps
+    // the same canonical, so HTML, twin, sitemap and llms.txt all name one URL.
     router.get('/tool/:id.md', (req, res, next) => {
         const t = registry.get().tools.find((x) => x.id === req.params.id);
         if (!t) return next();
@@ -1026,7 +1024,8 @@ function createSiteRouter({ opens = null, discovery = null } = {}) {
     router.get('/tool/:id', (req, res, next) => {
         const t = registry.get().tools.find((x) => x.id === req.params.id);
         if (!t) return next();
-        return send(req, res, `/tool/${t.id}`, () => pageTool(t));
+        const q = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : '';
+        return res.redirect(301, `${t.url}${q}`);
     });
     // Markdown twin and agent manifest requests go to openvibe-shared/agent-layer, mounted after this router.
     router.use((req, res, next) => {
@@ -1128,4 +1127,4 @@ function createSiteRouter({ opens = null, discovery = null } = {}) {
 
 const renderNotFound = () => pageSearch('').replace('<h1>Search tools</h1>', '<h1>That page is not here</h1>').replace(/<title>[^<]*<\/title>/, '<title>Page not found | OpenVibe.Tools</title>');
 
-module.exports = { headlineClause, createSiteRouter, pageIndex, pageFamily, pageTool, pageAll, pageDevelopers, pageWorkers, pageMake, search, sitemapEntries, renderNotFound, SITE, NAME };
+module.exports = { headlineClause, createSiteRouter, pageIndex, pageFamily, pageTool, pageAll, pageDevelopers, pageWorkers, pageMake, search, sitemapEntries, renderNotFound, SITE, NAME, terms };
