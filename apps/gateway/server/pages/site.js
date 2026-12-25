@@ -25,6 +25,7 @@ const arrowUp = glyphs.svg('arrow-up', { size: 16 });
 const arrowDown = glyphs.svg('arrow-down', { size: 16 });
 const chevronRight = glyphs.svg('chevron-right', { size: 16 });
 const registry = require('../registry');
+const { createLinker } = require('openvibe-shared/ov-terms-linker');
 const { seoFor } = require('../seo/catalog');
 
 // The doing words a tool's tagline may start with to finish "Small tools that …" (see clause() in the home).
@@ -561,7 +562,7 @@ function pageFamily(f) {
 ${f.hosts ? `<a class="cta" href="${esc(f.url)}">Open ${esc(f.name)}</a>` : ''}
 <section><div class="sec-h"><h2>${list.length} ${list.length === 1 ? 'tool' : 'tools'}</h2></div><p class="sec-p">${esc(f.intro || '')}</p><div class="grid">${list.map(toolCard).join('')}</div></section>
 ${f.faq && f.faq.length ? `<section><div class="sec-h"><h2>Questions</h2></div>${f.faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</section>` : ''}`;
-    return shell({ families, agent: true, body, head: head({ title: `${f.name}: ${f.tagline}`, description: f.description, canonical: url, keywords: list.slice(0, 12).map(t => t.name.toLowerCase()).join(', '),
+    return shell({ families, agent: true, body: linkTerms(body, f, [url, f.url]), head: head({ title: `${f.name}: ${f.tagline}`, description: f.description, canonical: url, keywords: list.slice(0, 12).map(t => t.name.toLowerCase()).join(', '),
         // One ListItem list per page (UI note #2392): a BreadcrumbList here plus this ItemList made Google's
         // carousel report "Multiple ListItem elements defined on page" on all ten family pages.
         jsonLd: [seo.jsonLd.itemList(f.name, list.map(t => ({ name: t.name, url: t.url, description: t.tagline }))),
@@ -593,7 +594,7 @@ ${t.status === 'unavailable' ? `<p class="lead"><strong>Not available yet.</stro
 ${people}
 ${apiSection(t, d)}
 ${related.length ? `<section><div class="sec-h"><h2>Similar tools</h2>${f && f.path ? `<a class="more" href="${esc(f.path)}">All ${esc(f.name)}</a>` : ''}</div><div class="grid">${related.map(toolCard).join('')}</div></section>` : ''}`;
-    return shell({ families, agent: true, body, head: head({ title: `${t.name}: ${t.tagline}`, description: t.description, canonical: url, keywords: (t.keywords || []).join(', '),
+    return shell({ families, agent: true, body: linkTerms(body, t, [t.id, t.url, url]), head: head({ title: `${t.name}: ${t.tagline}`, description: t.description, canonical: url, keywords: (t.keywords || []).join(', '),
         jsonLd: [seo.jsonLd.breadcrumbs([{ name: 'Tools', url: SITE + '/' }, ...(f && f.path ? [{ name: f.name, url: SITE + f.path }] : []), { name: t.name, url }]),
             seo.jsonLd.softwareApp({ name: t.name, url: t.url, description: t.description, category: 'UtilitiesApplication', keywords: t.keywords })] }) });
 }
@@ -613,6 +614,16 @@ function pageSearch(q) {
     const body = `<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Tools</a> ${chevronRight} Search</nav><div class="page-h"><h1>${q ? `Tools for “${esc(q)}”` : 'Search tools'}</h1></div>${searchForm(q)}
 <section>${hits.length ? `<div class="grid">${hits.map(toolCard).join('')}</div>` : `<p class="empty">${q ? 'No tool matches that yet.' : 'Type what you need to do.'} <a href="/all-tools">Browse every tool</a>.</p>`}</section>`;
     return shell({ families, body, head: head({ title: q ? `Tools for “${seo.clip(q, 30)}”` : 'Search tools', description: 'Search every tool on OpenVibe.Tools.', canonical: SITE + '/search', robots: 'noindex,follow' }) });
+}
+
+// ── Registry terms in page copy ──────────────────────────────
+// The shared linker (openvibe-shared/ov-terms-linker) reads Network's term registry in the background and
+// never blocks a render; an outage serves pages unlinked. This site only says what to link: family and
+// tool pages are public prose, their own subject is never linked, and `autolink: false` on a registry
+// entry opts that page out. The linker's version() rides the page-cache key in send().
+const terms = createLinker({ url: process.env.OV_NETWORK_URL || 'https://openvibe.network', site: 'Tools' });
+function linkTerms(body, entry, self) {
+    return terms.link(body, { public: true, self, optOut: entry.autolink === false }).html;
 }
 
 // ── Cache + router ───────────────────────────────────────────
@@ -694,7 +705,7 @@ job.result.data.execution;`)}
 }
 
 function send(req, res, key, render, type, extra) {
-    const e = cached(key, render, extra);
+    const e = cached(key, render, `${extra || ''}|terms:${terms.version()}`);
     if (!type || /^text\/html/.test(type)) {
         const isAgentPage = key === '/' || key === '/all-tools' || key.startsWith('/tool/')
             || registry.get().families.some((f) => f.path === key);
@@ -1116,4 +1127,4 @@ function createSiteRouter({ opens = null, discovery = null } = {}) {
 
 const renderNotFound = () => pageSearch('').replace('<h1>Search tools</h1>', '<h1>That page is not here</h1>').replace(/<title>[^<]*<\/title>/, '<title>Page not found | OpenVibe.Tools</title>');
 
-module.exports = { headlineClause, createSiteRouter, pageIndex, pageFamily, pageTool, pageAll, pageDevelopers, pageWorkers, pageMake, search, sitemapEntries, renderNotFound, SITE, NAME };
+module.exports = { headlineClause, createSiteRouter, pageIndex, pageFamily, pageTool, pageAll, pageDevelopers, pageWorkers, pageMake, search, sitemapEntries, renderNotFound, SITE, NAME, terms };
