@@ -105,6 +105,8 @@ function contentBlock(rec, related) {
  * Render the SPA file for one subdomain with its own metadata and content.
  * Returns the original HTML untouched when the subdomain is not catalogued.
  */
+const MODE_ALIASES = { Text: 'Plain text' };
+
 function renderTool(file, sub, canonicalHost, query = {}) {
     const rec = seoFor(sub);
     if (!rec) return baseHtml(file);
@@ -112,8 +114,10 @@ function renderTool(file, sub, canonicalHost, query = {}) {
     // The tool's own input name (q, and the older aliases) fills the box, so a Try or a shared link runs on open.
     const q = framed ? String(query.q || query.target || query.domain || query.ip || '').slice(0, 2048) : '';
     // ?mode= in a shared link chooses one of the tool's own modes (12-08 walk: mode=To Date opened on Now). Only a real
-    // mode is part of the page (and of its cache key), so no other value is echoed or kept.
-    const mode = framed && Array.isArray(rec.modes) && rec.modes.includes(String(query.mode || '')) ? String(query.mode) : '';
+    // mode is part of the page (and of its cache key), so no other value is echoed or kept. A mode since renamed (the
+    // reader's Text -> Plain text) stays linked through its alias, so old shared links keep that mode.
+    const wanted = MODE_ALIASES[String(query.mode || '')] || String(query.mode || '');
+    const mode = framed && Array.isArray(rec.modes) && rec.modes.includes(wanted) ? wanted : '';
     const key = `${file}::${sub}::${canonicalHost || ''}::${framed ? q : ''}::${mode}`;
     if (_rendered.has(key)) return _rendered.get(key);
 

@@ -27,6 +27,8 @@ const INSTRUCTIONS = 'OpenVibe Tools: 180+ tools (network, developer, text, imag
 const mcpKit = require('openvibe-sdk/mcp');
 // Code mode (plan §AD.26; the owner, 11-17, sending Cloudflare's Code Mode): a script over the tools, in the SDK's sandbox.
 const codeMode = require('openvibe-sdk/code-mode');
+// Another short name for one the person already uses: the make page's own rule (public/js/made-body.js).
+const { freshSlug } = require('../public/js/made-body');
 const SCRIPTS_AT_ONCE = 4;   // a script is a process: this many at once on the gateway, one a person
 const RPC = { parse: -32700, invalid: -32600, method: -32601, params: -32602, internal: -32603 };
 const MADE_ID = /^mtl_[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -84,7 +86,7 @@ const META = [
     },
     {
         name: 'my_automations',
-        description: 'List every schedule and private link you have, on any tool: what it runs, when it runs next, its last answer and how many times it ran. Change or delete them on openvibe.tools/make.',
+        description: 'List every schedule and private link you have, on any tool: what it runs, when it runs next, its last answer, how many times it ran, and whether it waits for your yes to its tool\'s version now (stale). Change, say yes to or delete them on openvibe.tools/make.',
         inputSchema: { type: 'object', properties: {}, additionalProperties: false },
         annotations: { title: 'Your automations', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -171,6 +173,8 @@ function createToolsMcp({ address, snapshot, store, verify, extractToken, fetchI
         else { const t = extractToken(req); if (t) headers.Authorization = `Bearer ${t}`; }
         return headers;
     }
+    /** POST /api/v1/made-tools answered "you already have a tool called …" (not another 409, such as the tool limit). */
+    const slugTaken = (m) => m.status === 409 && !!m.body && m.body.code === 'tools.made.slug_taken';
     const refusal = (body, status, fallback) => String((body && (body.detail || body.title || body.error)) || `${fallback} (${status})`).slice(0, 500);
 
     /** make_tool: draft a tool from the caller's words (POST /api/v1/made-tools/draft) and save the draft's body as their
@@ -197,8 +201,10 @@ function createToolsMcp({ address, snapshot, store, verify, extractToken, fetchI
                     return { ok: true, text: JSON.stringify({ made: { id: t.id, name: t.name, summary: t.summary, kind: t.kind, visibility: t.visibility, input: t.input, output: t.output },
                         run: `run_tool with tool "${t.id}"`, page: `https://openvibe.tools/make#${t.id}`, note: 'Your own private tool. Change it or publish it on its page.' }) };
                 }
-                if (m.status !== 409) return { ok: false, text: refusal(m.body, m.status, 'The tool was not saved') };
-                body = { ...body, slug: `${String(body.slug).slice(0, 34)}-${Math.random().toString(36).slice(2, 6)}` };
+                // Only a short name they already use is tried again (made-body.js, as the make page does); any other 409
+                // (at the tool limit) is said as it is.
+                if (!slugTaken(m)) return { ok: false, text: refusal(m.body, m.status, 'The tool was not saved') };
+                body = { ...body, slug: freshSlug(d.body.body.slug) };
             }
             return { ok: false, text: 'The tool was not saved: its name is taken. Try other words.' };
         } catch { return { ok: false, text: 'Making the tool took too long. Try again.' }; }
@@ -229,8 +235,8 @@ function createToolsMcp({ address, snapshot, store, verify, extractToken, fetchI
                     return { ok: true, text: JSON.stringify({ made: { id: t.id, name: t.name, summary: t.summary, kind: t.kind, net: t.net, visibility: t.visibility, input: t.input, output: t.output },
                         notes: d.body.notes || [], run: `run_tool with tool "${t.id}"`, page: `https://openvibe.tools/make#${t.id}`, note: 'Your own private tool. Change it or publish it on its page.' }) };
                 }
-                if (m.status !== 409) return { ok: false, text: refusal(m.body, m.status, 'The tool was not saved') };
-                tool = { ...tool, slug: `${String(tool.slug).slice(0, 34)}-${Math.random().toString(36).slice(2, 6)}` };
+                if (!slugTaken(m)) return { ok: false, text: refusal(m.body, m.status, 'The tool was not saved') };
+                tool = { ...tool, slug: freshSlug(d.body.body.slug) };
             }
             return { ok: false, text: 'The tool was not saved: its name is taken. Give it another name.' };
         } catch { return { ok: false, text: 'Bringing the tool took too long. Try again.' }; }
@@ -268,7 +274,10 @@ function createToolsMcp({ address, snapshot, store, verify, extractToken, fetchI
             if (res.status === 401) return { ok: false, text: 'Sign in (a Bearer token for openvibe.tools) to see your automations' };
             if (!res.ok || !out) return { ok: false, text: refusal(out, res.status, 'They could not be read') };
             return { ok: true, text: JSON.stringify({ automations: (out.triggers || []).map((t) => ({ id: t.id, tool: t.tool, tool_name: t.tool_name, kind: t.kind, says: t.says, enabled: t.enabled,
-                next_run_at: t.next_run_at, last_run_at: t.last_run_at, last_state: t.last_state, runs: t.runs, page: t.page })), count: out.count || 0 }) };
+                next_run_at: t.next_run_at, last_run_at: t.last_run_at, last_state: t.last_state, runs: t.runs,
+                // The same version status as /make and GET /api/v1/me/triggers (made/triggers.js versionStatus): stale null is
+                // "could not tell", never "fine".
+                version_state: t.version_state || 'unknown', stale: t.stale === true ? true : t.stale === false ? false : null, tool_version: t.tool_version ?? null, tool_version_now: t.tool_version_now ?? null, page: t.page })), count: out.count || 0 }) };
         } catch { return { ok: false, text: 'Reading them took too long. Try again.' }; }
     }
 

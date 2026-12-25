@@ -635,7 +635,7 @@ const MODES = {
     webhook: ['Create Bin'],
     color: ['Convert'],
     opengraph: ['Preview'],
-    read: ['Markdown', 'Text'],
+    read: ['Markdown', 'Plain text'],
     jsminify: ['Minify', 'Minify + mangle', 'Whitespace only'],
     jsformat: ['Beautify'],
     cssminify: ['Minify'],

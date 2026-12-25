@@ -8,7 +8,8 @@
 //   POST   /api/v1/made-tools            make one (201); signed in
 //   POST   /api/v1/made-tools/draft      { description, kind? } → { draft, body }: a model writes the make form's fields
 //                                        (and a code tool's run(input)), as the person (their allowance pays); body is the
-//                                        tool as POST / takes it. Nothing is saved (§AD.12 (d), Describe it)
+//                                        tool as POST / takes it, with a short name the person does not use yet.
+//                                        Nothing is saved (§AD.12 (d), Describe it)
 //   GET    /api/v1/made-tools/:id        one tool: public and unlisted to anyone, private to its owner (else 404)
 //   PATCH  /api/v1/made-tools/:id        change it (the next version); its owner
 //   DELETE /api/v1/made-tools/:id        delete it (204); its owner
@@ -16,8 +17,14 @@
 //   GET    /api/v1/made-tools/:id/code    a code tool's entry (tool.js) for a runner; its sha256 is code.sha256
 //   GET    /api/v1/made-tools/:id/triggers         its triggers (made/triggers.js, §AD.12 (g)); its owner
 //   POST   /api/v1/made-tools/:id/triggers         { kind: link|schedule, every?, at?, input? } (201; a link's URL once)
-//   PATCH  /api/v1/made-tools/:id/triggers/:tid    { enabled?, notify? }; DELETE …/:tid (204); its owner
-//   GET|POST /hooks/<mth_…>                         a link trigger: the tool runs as its owner (mounted by index.js)
+//   PATCH  /api/v1/made-tools/:id/triggers/:tid    { enabled?, notify?, tool_version? }; DELETE …/:tid (204); its owner.
+//                                        A trigger whose tool changed since it was set, or set before 0022, turns on
+//                                        only with tool_version: the version its owner was shown, while the tool is still
+//                                        at it (409 tools.trigger.tool_changed|version_unconfirmed|version_moved otherwise)
+//   GET|POST /hooks/<mth_…>                         a link trigger: the tool runs as its owner (mounted by index.js); a
+//                                        link not bound to its tool's version now pauses and answers 409
+// Each trigger listed carries version_state, stale and tool_version_now (made/triggers.js versionStatus): the same on
+// every surface.
 //   POST   /api/v1/made-tools/:id/run    { input } → tools.run@1; signed in (the run is paid from the caller's own
 //                                        allowance, Vibes or keys). A code tool answers 501 tools.made.code_not_ready
 //                                        until Link nodes run them (§AD.7 step 4).
@@ -39,6 +46,7 @@
 
 const express = require('express');
 const { Invalid } = require('./store');
+const { versionOf, versionStatus, runsNow } = require('./triggers');
 
 const SUBJECT = /^usr_[0-9A-HJKMNP-TV-Z]{26}$/;
 const MADE_ID = /^mtl_[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -147,6 +155,18 @@ function createMadeToolRoutes({ store, runner, models = null, verify, verifyServ
         return problem(res, 500, 'tools.made.failed', 'Something went wrong with that tool');
     };
 
+    /** A draft's body with a short name the person does not use yet, so making it as it is (the command line, MCP)
+     *  does not stop at "you already have a tool called …": the make page picks another the same way on a 409. A list
+     *  that does not answer leaves the name as it is (making it can still answer 409). */
+    async function withFreeSlug(sub, body) {
+        const { freshSlug } = require('../../public/js/made-body');
+        let used;
+        try { used = new Set((await store.listMine(sub)).map((x) => x.slug)); } catch { return body; }
+        let slug = body.slug;
+        for (let i = 0; used.has(slug) && i < 5; i++) slug = freshSlug(body.slug);
+        return { ...body, slug };
+    }
+
     r.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
     r.get('/', async (req, res) => {
@@ -178,7 +198,7 @@ function createMadeToolRoutes({ store, runner, models = null, verify, verifyServ
             const { draftTool, bodyFromDraft } = require('./prompt');
             const out = await draftTool(runner, description, { subject: p.sub, kind: req.body && req.body.kind === 'code' ? 'code' : 'prompt' });
             // The same tool as POST / takes it (private), for an agent or a command line that makes it next.
-            res.json({ ...out, body: bodyFromDraft(out.draft) });
+            res.json({ ...out, body: await withFreeSlug(p.sub, bodyFromDraft(out.draft)) });
         } catch (err) { send(res, err); }
     });
 
@@ -208,7 +228,7 @@ function createMadeToolRoutes({ store, runner, models = null, verify, verifyServ
             }
             const out = await convertVal(val, { getVal });
             const { bodyFromDraft } = require('./prompt');
-            res.json({ ...out, body: { ...bodyFromDraft(out.draft), net: out.net } });
+            res.json({ ...out, body: await withFreeSlug(p.sub, { ...bodyFromDraft(out.draft), net: out.net }) });
         } catch (err) { send(res, err); }
     });
 
@@ -222,7 +242,7 @@ function createMadeToolRoutes({ store, runner, models = null, verify, verifyServ
             const { convertPipedream } = require('./import-pipedream');
             const out = convertPipedream({ code: b.code, name: String(b.name || 'pipedream-step').replace(/[^A-Za-z0-9 _-]/g, '').slice(0, 64) || 'pipedream-step' });
             const { bodyFromDraft } = require('./prompt');
-            res.json({ ...out, body: { ...bodyFromDraft(out.draft), net: out.net } });
+            res.json({ ...out, body: await withFreeSlug(p.sub, { ...bodyFromDraft(out.draft), net: out.net }) });
         } catch (err) { send(res, err); }
     });
 
@@ -404,7 +424,8 @@ function createMadeToolRoutes({ store, runner, models = null, verify, verifyServ
                 const own = await ownTool(req, res);
                 if (!own) return;
                 const why = require('./triggers').refusal(own.tool, { codeRuns });
-                res.json({ tool: { id: own.tool.id, name: own.tool.name, kind: own.tool.kind, input: own.tool.input }, triggers: await triggers.list(own.tool.id, own.p.sub), ...(why ? { unsupported: why } : {}) });
+                const list = (await triggers.list(own.tool.id, own.p.sub)).map((t) => ({ ...t, ...versionStatus(t, own.tool) }));
+                res.json({ tool: { id: own.tool.id, name: own.tool.name, kind: own.tool.kind, input: own.tool.input, version: versionOf(own.tool) }, triggers: list, ...(why ? { unsupported: why } : {}) });
             } catch (err) { triggerSend(res, err); }
         });
         router.post('/:id/triggers', express.json({ limit: '32kb' }), async (req, res) => {
@@ -420,9 +441,9 @@ function createMadeToolRoutes({ store, runner, models = null, verify, verifyServ
                 const own = await ownTool(req, res);
                 if (!own) return;
                 const b = req.body || {};
-                const t = await triggers.change(req.params.tid, own.p.sub, { ...(b.enabled !== undefined ? { enabled: !!b.enabled } : {}), ...(b.notify !== undefined ? { notify: !!b.notify } : {}) });
+                const t = await triggers.change(req.params.tid, own.p.sub, { ...(b.enabled !== undefined ? { enabled: !!b.enabled } : {}), ...(b.notify !== undefined ? { notify: !!b.notify } : {}), ...(b.tool_version !== undefined ? { tool_version: b.tool_version } : {}) }, { version: versionOf(own.tool), toolId: own.tool.id });
                 if (!t || t.tool !== own.tool.id) return problem(res, 404, 'tools.trigger.not_found', 'This tool has no trigger with that id');
-                res.json(t);
+                res.json({ ...t, ...versionStatus(t, own.tool) });
             } catch (err) { triggerSend(res, err); }
         });
         router.delete('/:id/triggers/:tid', async (req, res) => {
@@ -455,14 +476,18 @@ function createMadeToolRoutes({ store, runner, models = null, verify, verifyServ
             const p = await person(req, res, { write: true });
             if (!p) return;
             const list = await triggers.listOwner(p.sub);
-            const names = new Map();
+            // Each tool as its owner may run it: null when gone or not theirs, undefined when it could not be read (unknown).
+            const tools = new Map();
             await Promise.all([...new Set(list.map((t) => t.tool))].map(async (id) => {
-                if (MADE_ID.test(id)) { const row = await store.get(id).catch(() => null); names.set(id, row && row.owner_subject === p.sub ? { name: row.name, kind: 'made' } : null); }
-                else { const t = catalogueTool(id); names.set(id, t ? { name: t.name, kind: 'catalogue' } : null); }
+                if (MADE_ID.test(id)) {
+                    let row;
+                    try { row = await store.get(id); } catch { tools.set(id, undefined); return; }
+                    tools.set(id, row && row.owner_subject === p.sub ? store.present(row) : null);
+                } else tools.set(id, catalogueTool(id));
             }));
             res.json({ triggers: list.map((t) => {
-                const n = names.get(t.tool);
-                return { ...t, tool_name: n ? n.name : null, tool_kind: n ? n.kind : null, page: `${origin}/make#${MADE_ID.test(t.tool) ? t.tool : `automate=${t.tool}`}` };
+                const tool = tools.get(t.tool);
+                return { ...t, tool_name: tool ? tool.name : null, tool_kind: tool ? (tool.kind === 'catalogue' ? 'catalogue' : 'made') : null, ...versionStatus(t, tool), page: `${origin}/make#${MADE_ID.test(t.tool) ? t.tool : `automate=${t.tool}`}` };
             }), count: list.length });
         } catch (err) { send(res, err); }
     };
@@ -482,6 +507,15 @@ function createMadeToolRoutes({ store, runner, models = null, verify, verifyServ
             if (!triggers.allowLink(trig.id)) return problem(res, 429, 'tools.trigger.too_many', 'This link ran 30 times this minute: try again shortly');
             const found = await triggerTool(trig);
             if (!found) return problem(res, 404, 'tools.trigger.not_found', 'No trigger has that link');
+            if (!runsNow(trig, found.tool)) {
+                // Not a version its owner said yes to: it pauses (unless they changed it since this read) and runs nothing.
+                const status = versionStatus(trig, found.tool);
+                const code = status.version_state === 'changed' ? 'tools.trigger.tool_changed' : 'tools.trigger.version_unconfirmed';
+                const out = await triggers.pauseStale(trig, found.tool);
+                if (out.skip) return problem(res, 409, code, 'Its owner just changed this link: try again');
+                await triggers.record(trig.id, out).catch(() => {});
+                return problem(res, 409, code, out.error.detail);
+            }
             const tool = found.tool;
             const b = req.body;
             const json = b && typeof b === 'object' && !Array.isArray(b) && Object.keys(b).length ? b : null;
@@ -516,6 +550,9 @@ function createMadeToolRoutes({ store, runner, models = null, verify, verifyServ
             await triggers.setEnabled(trig.id, trig.owner_subject, false).catch(() => {});
             return { state: 'failed', error: { detail: 'The tool is gone, so this schedule is paused' } };
         }
+        // Its owner saved a new version since they set it, or it was set before triggers kept versions: it never runs a
+        // version they did not say yes to.
+        if (!runsNow(trig, found.tool)) return triggers.pauseStale(trig, found.tool);
         const out = await runAny(found.tool, trig.input || {}, { subject: trig.owner_subject, signal: AbortSignal.timeout(120_000), codeText: found.codeText });
         return out.body || { state: 'failed', error: { detail: out.refused.detail } };
     };
