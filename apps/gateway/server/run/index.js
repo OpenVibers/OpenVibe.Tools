@@ -140,6 +140,12 @@ function createGatewayRun(o) {
         return fromRoute(await cap.done);
     }
 
+    /** The satellite port a job tool's run is forwarded to, or null (not a satellite's, or its port is unknown). */
+    function portOf(d) {
+        if (kind(d) !== 'satellite') return null;
+        return o.ports()[internal(d.id).satellite] || null;
+    }
+
     const api = createRunApi({
         guard: o.guard, contracts: o.contracts,
         snapshot: () => o.toolRegistry.snapshot(),
@@ -170,11 +176,12 @@ function createGatewayRun(o) {
         // Open Graph throttles its own target inside the route; the net routes' throttle is a router
         // middleware, which a run does not pass through, so it is applied here.
         targetOf: (d, input) => (internal(d.id).app === 'net' && d.egress ? (input.target || null) : null),
+        // Whether proxy() takes d now (a dry run asks, so its answer matches the real run's: 404 while the port is unknown).
+        proxies: (d) => !!portOf(d),
         proxy(d, req, res) {
-            if (kind(d) !== 'satellite') return false;
-            const s = internal(d.id);
-            const port = o.ports()[s.satellite];
+            const port = portOf(d);
             if (!port) return false;
+            const s = internal(d.id);
             forward(req, res, {
                 port,
                 onJson: (body) => { const id = body && body.job && body.job.id; if (id) o.jobIndex.set(id, s.satellite); },

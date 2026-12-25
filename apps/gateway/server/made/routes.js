@@ -27,7 +27,8 @@
 // every surface.
 //   POST   /api/v1/made-tools/:id/run    { input } → tools.run@1; signed in (the run is paid from the caller's own
 //                                        allowance, Vibes or keys). A code tool answers 501 tools.made.code_not_ready
-//                                        until Link nodes run them (§AD.7 step 4).
+//                                        until Link nodes run them (§AD.7 step 4). No dry run: any ?dry_run is refused
+//                                        501 tools.run.dry_run_off and nothing runs (plan card 88).
 //
 // One tool system (the owner, 11-15: "all existing tools use the same universal shared modular system that users can make
 // tools with"): a made tool is also at every catalogue tool's address, and every tool takes triggers.
@@ -47,6 +48,7 @@
 const express = require('express');
 const { Invalid } = require('./store');
 const { versionOf, versionStatus, runsNow } = require('./triggers');
+const { asksDryRun } = require('../../../_shared/tools/run');
 
 const SUBJECT = /^usr_[0-9A-HJKMNP-TV-Z]{26}$/;
 const MADE_ID = /^mtl_[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -382,6 +384,12 @@ function createMadeToolRoutes({ store, runner, models = null, verify, verifyServ
         : res.json(out.body));
 
     async function runRoute(req, res) {
+        // A made tool has no dry run: a run here is a real one (chain steps charged, a model or code run), so any request
+        // that names dry_run, whatever its value and whether the run API's dry runs are on, is refused, never run.
+        // Read from the raw URL too (asksDryRun): req.query keeps only the first 1000 parameters.
+        if (asksDryRun(req)) {
+            return problem(res, 501, 'tools.run.dry_run_off', 'A tool people made has no dry run, so nothing ran. Send the request without dry_run to run the tool.');
+        }
         try {
             const p = await person(req, res);
             if (!p) return;
