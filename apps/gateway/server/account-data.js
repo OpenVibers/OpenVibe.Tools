@@ -25,8 +25,9 @@ const { createAccountData, TOPICS } = require('openvibe-sdk/account-data');
 
 // The tables this service answers for. The person's tool jobs are erased together with the rows that hang under
 // them (the job's event log, its references), so they are not in the table map: the map deletes the job first and
-// those rows would stay behind. The guard (openvibe-sdk/account-data's uncovered) needs the table named, so it is
-// in GUARDED below.
+// those rows would stay behind. The guard (openvibe-sdk/account-data's uncovered) needs the table named with the
+// owner columns that code finds a person's rows by (extraExport and extraErase go by tool_jobs.owner), so it is in
+// GUARDED below.
 const TABLES = [
     // The tools they made (made/store.js): their own content, exported and deleted with the account.
     { table: 'made_tools', subject: 'owner_subject', file: 'made-tools.json' },
@@ -34,7 +35,7 @@ const TABLES = [
     { table: 'made_tool_triggers', subject: 'owner_subject', file: 'made-tool-triggers.json',
         columns: ['id', 'tool_id', 'kind', 'token_hint', 'every_minutes', 'at_minute', 'input', 'enabled', 'notify', 'next_run_at', 'last_run_at', 'last_state', 'last_result', 'runs', 'tool_version', 'created_at', 'updated_at'] },
 ];
-const GUARDED = ['tool_jobs'];
+const GUARDED = [{ table: 'tool_jobs', handles: ['owner'] }];
 
 // What of a job is the person's to read back: the job, its input, its files and its result.
 const JOB_COLUMNS = ['id', 'app', 'type', 'state', 'tool', 'project_id', 'input_json', 'files_json', 'result_json', 'created_at', 'updated_at', 'finished_at'];
