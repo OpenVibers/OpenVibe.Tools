@@ -22,8 +22,11 @@ Additive (the owner, 12-25: the page flashes blue, then teal):
   the mode the loader gives the theme, without a season; under Auto in the other mode the loader paints the theme's
   built-in half, so a record showing that very half (Forest's Meadow on a light device) is painted as it. A link's theme
   and display count only when theme-loader.js can write them: a built-in it knows or a custom theme, and each only when
-  this site's storage takes the write (the boot sets the room aside in a probe key, `ov~`, and clears it): with storage
-  full the loader keeps this site's records, and so does the boot. Under Auto, colours painted in the other half than
+  this site's storage takes the write: with storage full the loader keeps this site's records, and so does the boot.
+  The boot measures each write as theme-loader.js makes it (the display record readDisplay() and the link's values make,
+  its zone checked with the loader's own zoneOk(); a built-in's variables by id, read from the pinned loader) and sets
+  that room aside in a one-letter probe key that the storage does not hold, then removes it. It never writes, nor
+  removes, a key it did not create, and probes nothing unless a link's date is newer than this site's. Under Auto, colours painted in the other half than
   the device's are not painted, nor this site's Auto colours in the other mode than its theme once the loader takes a
   link's newer manual display. When look-boot paints nothing or a record that is not a whole one (`ov_paint` missing, broken or holding a
   part of the tokens), the theme picked here (`ov_theme`) is painted over it, as the old script did, `<html>`'s

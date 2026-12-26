@@ -10,8 +10,8 @@ const { measure, check, format } = require('openvibe-shared/perf-budget');
 const { startApp } = require('../../_shared/test/spawn');
 
 const BUDGETS = {
-    htmlRawKB: 229,       // 227 measured 2026-12-26 with the look settled in the head before the first paint; 206 with all 184 crawlable tool rows; room for populated ranking rows
-    htmlBrotliKB: 30,      // 29.8 measured 2026-12-26 with the boot checking a link's look fits this site's storage; 29.3 before; 26.5 with the complete category ItemLists
+    htmlRawKB: 231,       // 230.2 measured 2026-12-26 with the boot measuring a link's exact writes (each built-in's size, the display's options and zone test; 228.3 before); 227 measured 2026-12-26 with the look settled in the head before the first paint; 206 with all 184 crawlable tool rows; room for populated ranking rows
+    htmlBrotliKB: 31,      // 30.5 measured 2026-12-26 with the boot measuring a link's exact writes; 29.8 measured 2026-12-26 with the boot checking a link's look fits this site's storage; 29.3 before; 26.5 with the complete category ItemLists
     jsFiles: 6,           // 5
     jsRawKB: 388.5,      // 2026-11-10: openvibe-shared 4.197.0 (the menu's row of places, the You tab's row, the Sign in mark, the tooltip); 387: measured 386.5 KB raw with openvibe-shared 4.190.0 (2026-11-10: the site name's dropdown, the footer's online strip, the balances pill); 370.3: measured 370.2 KB raw with openvibe-shared 4.186.0 (2026-11-10: the mark's Working and Thinking states, the Dock and the menu as one sheet, bare controls styled by the loader); 369.4: measured 369.2 with Shared 4.184.0; server-nav hydration marker and atomic replacement, 2026-11-10
     jsBrotliKB: 93,       // 93: measured 92.7 KB brotli with openvibe-shared 4.190.0 (2026-11-10: the site name's dropdown, the footer's online strip, the balances pill); 88.8: measured 88.7 KB brotli with openvibe-shared 4.186.0 (2026-11-10: the mark's Working and Thinking states, the Dock and the menu as one sheet, bare controls styled by the loader); 88.5: measured 88.4 with Shared 4.184.0; server-nav hydration marker and atomic replacement, 2026-11-10

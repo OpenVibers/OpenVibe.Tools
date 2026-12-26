@@ -44,9 +44,9 @@ const SAFE = /^(#[0-9a-f]{3,8}|rgba?\([0-9.,\s%]+\)|[0-9.,\s]+|light|dark|(-?[0-
 /**
  * theme-loader.js's light and dark halves, read from the loader beside the app's pinned look-boot, as look-boot reads its
  * KEYS there: pairs "dark:light,…" (PAIRS with MODES), base its DEFAULT_ID. A look-boot not loaded from a file: none.
- * And the most a link's adoption writes (adoptLook): theme, the longest built-in's variables (THEME_ROWS over the default's,
- * as THEMES is built), and display, the longest ov_display record (every DISPLAY_OPTS key at its longest value, a 40-letter
- * zone, a 13-digit date). 0 when unread.
+ * And what a link's adoption writes (adoptLook), so the boot measures each write as it will be: themes, the length of each
+ * built-in's variables (THEME_ROWS over the default's, as THEMES is built), by id; display, readDisplay()'s defaults, the
+ * values DISPLAY_OPTS allows and the loader's zoneOk() (an IANA zone it takes for tz). null when unread.
  */
 const _halves = new WeakMap();
 function halves(lookBoot) {
@@ -63,30 +63,38 @@ function halves(lookBoot) {
             out = { pairs: pairs.map((k) => `${k}:${PAIRS[k]}`).join(','), base: base || 'vibe' };
         }
     } catch { /* the loader's tables unread: no halves, so a link's other half is not taken for its theme */ }
-    out.theme = 0; out.display = 0;
+    out.themes = null; out.display = null;
     try {
         const mod = Object.values(require.cache).find((m) => m && m.exports === lookBoot);
         const src = fs.readFileSync(path.join(path.dirname(mod.filename), 'theme-loader.js'), 'utf8');
         const literal = (re) => JSON.parse(src.match(re)[1].replace(/'/g, '"').replace(/([{,]\s*)([a-z]+):/g, '$1"$2":').replace(/,(\s*\})$/, '$1'));
-        const rows = literal(/const THEME_ROWS = (\{[\s\S]*?\n {4}\});/), base = rows[out.base] || [];
+        const rows = literal(/const THEME_ROWS = (\{[\s\S]*?\n {4}\});/), base = rows[out.base] || [], themes = {};
         for (const id of Object.keys(rows)) {
             const vars = {};
             lookBoot.KEYS.forEach((k, i) => { const v = rows[id][i] || base[i]; if (v) vars[k] = v; });
-            out.theme = Math.max(out.theme, JSON.stringify(vars).length);
+            themes[id] = JSON.stringify(vars).length;
         }
-        const opts = literal(/DISPLAY_OPTS = (\{[^}]+\});/), longest = {};
-        for (const k of Object.keys(opts)) longest[k] = k === 'tz' ? 'x'.repeat(40) : opts[k].reduce((a, b) => (String(b).length > a.length ? String(b) : a), '');
-        out.display = JSON.stringify({ ...longest, at: 9999999999999 }).length;
-    } catch { out.theme = 0; out.display = 0; /* unread: the boot uses its own bounds */ }
+        const opts = literal(/DISPLAY_OPTS = (\{[^}]+\});/), defaults = literal(/function readDisplay\(\) \{\s*const out = (\{[^}]+\});/);
+        const zone = src.match(/\n {4}(function zoneOk\(z\) \{[^\n]*\})\n/)[1];
+        if (!Object.values(opts).every((v) => Array.isArray(v) && v.every((x) => typeof x === 'string'))) throw new Error('DISPLAY_OPTS');
+        if (!Object.values(defaults).every((x) => typeof x === 'string')) throw new Error('readDisplay');
+        // readDisplay()'s defaults, when they are each option's first value in DISPLAY_OPTS' order (as they are): 0, the boot
+        // takes them from opts (the page's bytes are budgeted).
+        const firsts = JSON.stringify(Object.fromEntries(Object.entries(opts).map(([k, v]) => [k, v[0]])));
+        out.themes = themes; out.display = { opts, defaults: JSON.stringify(defaults) === firsts ? 0 : defaults, zone };
+    } catch { out.themes = null; out.display = null; /* unread: the boot uses its own bounds */ }
     _halves.set(lookBoot, out);
     return out;
 }
 
 /** The Tools boot around the pinned look-boot (lookBoot.BOOT, its token order lookBoot.KEYS). Plain ES5, inline. */
 function bootScript(lookBoot) {
-    const { pairs, base, theme, display } = halves(lookBoot);
+    const { pairs, base, themes, display } = halves(lookBoot);
     return '(function(){var d=document,e=d.documentElement,s=null,K=' + JSON.stringify(lookBoot.KEYS) + ',L=null,R=null,p=null,t=null,D=null,'
-        + 'H={},Q={},Z=' + JSON.stringify(base) + ',TW=' + theme + ',DW=' + (display || 400) + ',W=0,ok=' + SAFE + ',md=function(x){return x==="light"||x==="dark"?x:""};'
+        + 'H={},Q={},Z=' + JSON.stringify(base) + ',TV=' + JSON.stringify(themes) + ',DO=' + JSON.stringify(display && display.opts) + ',DF=' + JSON.stringify(display ? display.defaults : null)
+        + ',W=0,PK="",ok=' + SAFE + ',md=function(x){return x==="light"||x==="dark"?x:""};'
+        // theme-loader.js's own test of a zone (tz), copied from the pinned loader.
+        + (display ? display.zone : 'function zoneOk(){return false}')
         // theme-loader.js's light and dark halves of each built-in, both ways (H.daylight: "violet-hour"), and their modes
         // (Q.daylight: "light").
         + 'try{for(var g=' + JSON.stringify(pairs) + '.split(","),j=0,f;j<g.length;j++){f=g[j].split(":");if(f.length===2){H[f[0]]=f[1];H[f[1]]=f[0];Q[f[0]]="dark";Q[f[1]]="light"}}}catch(x){}'
@@ -94,10 +102,18 @@ function bootScript(lookBoot) {
         + 'function get(k){try{return JSON.parse(s.getItem(k)||"null")}catch(x){return null}}'
         + 'function at(o){return o&&Number(o.at)>0?Number(o.at):0}'
         // Whether this site's storage takes a write of n characters to key k after the ones already taken (W), as
-        // theme-loader.js's writes land or fail (quota, private mode): what the write adds is set aside in a probe key
-        // ("ov~") and kept there until gone() clears it. A write that adds nothing is taken.
-        + 'function fit(k,n){var w=0;try{var o=s.getItem(k);w=o===null?k.length+n:n-o.length;W+=w;if(W>0)s.setItem("ov~",Array(Math.max(W-3,0)+1).join("x"));return true}catch(x){W-=w;return false}}'
-        + 'function gone(){try{s.removeItem("ov~")}catch(x){}}'
+        // theme-loader.js's writes land or fail (quota, private mode): what the writes add, W, is set aside in a probe key
+        // and kept there until gone() clears it. The probe key is one character (a key and its value count to the quota,
+        // so W characters are exactly a one-letter key and W-1 letters), the first printable one from "~" down that this
+        // site's storage does not hold: the boot creates it and removes only it, never a key it found. A write that adds
+        // nothing is taken.
+        + 'function fit(k,n){var w=0;try{var o=s.getItem(k);w=o===null?k.length+n:n-o.length;W+=w;'
+        + 'if(W>0){for(var i=126;!PK&&i>32;i--)if(s.getItem(String.fromCharCode(i))===null)PK=String.fromCharCode(i);if(!PK)throw 0;s.setItem(PK,Array(W).join("x"))}else if(PK)s.removeItem(PK);return true}catch(x){W-=w;return false}}'
+        + 'function gone(){try{if(PK)s.removeItem(PK)}catch(x){}PK=""}'
+        // The display record adoptLook writes (setItem ov_display): readDisplay() (its defaults, this site's values
+        // okDisplay() takes), the link's values it takes over them, and the link's date; its length. Unread: a bound.
+        + 'function okd(k,v){return DO.hasOwnProperty(k)&&(DO[k].indexOf(String(v))>=0||k==="tz"&&zoneOk(v))}'
+        + 'function dw(ld,da){if(!DO||DF===null)return 400;var r={},o=D||{},k;for(k in DF||DO)r[k]=DF?DF[k]:DO[k][0];for(k in DO)if(okd(k,o[k]))r[k]=String(o[k]);for(k in DO)if(okd(k,ld[k]))r[k]=String(ld[k]);r.at=da;return JSON.stringify(r).length}'
         + 'p=get("ov_paint");t=get("ov_theme");D=get("ov_display");if(!(p&&Array.isArray(p.k)))p=null;'
         // The link look-boot would read (?ov_look= after an OpenVibe page, as it tests it), so this boot knows what it paints.
         + 'try{var m=/[?&]ov_look=([^&#]+)/.exec(location.search);'
@@ -122,10 +138,12 @@ function bootScript(lookBoot) {
         // What adoptLook writes, in its order, each only when this site's storage takes it (a write it cannot make is
         // dropped, and the loader paints what storage still holds): the link's newer display, then the theme picked
         // later there, a built-in (THEMES) or a custom theme with more than 8 colours, as cacheLocally() writes it.
-        + 'gone();var n=Date.now(),c=function(v){v=Number(v)||0;return v>n+6e4?n:v},ta=c(L.ta),tn=ta>at(t),'
-        + 'dl=!!ld&&c(L.da)>at(D)&&fit("ov_display",DW),'
-        + 'ad=tn&&typeof L.t==="string"&&/^[a-z0-9][a-z0-9-]{0,63}$/.test(L.t)&&(L.c?nk>8:!TW||H.hasOwnProperty(L.t)),'
-        + 'tw=ad&&fit("ov_theme",L.c?JSON.stringify({id:L.t,slug:L.t,variables:vv,at:ta,custom:true}).length:JSON.stringify({id:L.t,slug:L.t,variables:0,at:ta}).length-1+(TW||1e3));gone();'
+        // Nothing is written, probed or removed unless a date is newer than this site's; the probe is gone before anything
+        // else runs (and when anything here throws: the catch below).
+        + 'var n=Date.now(),c=function(v){v=Number(v)||0;return v>n+6e4?n:v},ta=c(L.ta),tn=ta>at(t),'
+        + 'dl=!!ld&&c(L.da)>at(D)&&fit("ov_display",dw(ld,c(L.da))),'
+        + 'ad=tn&&typeof L.t==="string"&&/^[a-z0-9][a-z0-9-]{0,63}$/.test(L.t)&&(L.c?nk>8:!TV||TV.hasOwnProperty(L.t)),'
+        + 'tw=ad&&fit("ov_theme",L.c?JSON.stringify({id:L.t,slug:L.t,variables:vv,at:ta,custom:true}).length:JSON.stringify({id:L.t,slug:L.t,variables:0,at:ta}).length-1+(TV?TV[L.t]:1e3));gone();'
         // A built-in not written still shows when this site keeps no theme of its own (resolveAndApply: the ov_theme_id
         // cookie cacheLocally() set); a custom one does not (the cookie names it, not its colours).
         + 'var tv=!!t&&(!!t.variables&&typeof t.variables==="object"||H.hasOwnProperty(t.id||t.slug)),tl=tw||ad&&!L.c&&!tv,'
@@ -144,7 +162,7 @@ function bootScript(lookBoot) {
         // This site's colours, painted under its Auto, when the loader keeps this site's theme and takes the link's newer
         // manual display: manual paints the theme as it is, so colours in the other mode than the theme's are not shown.
         + 'if(C===p&&p&&(!tl||same)&&o.scheme==="auto"&&!(M&&M.scheme==="auto")){var tm=t?md(t.variables&&typeof t.variables==="object"?t.variables["--color-scheme"]:""):md(Q[Z]),'
-        + 'h=md(p.a&&typeof p.a==="object"?p.a["data-theme-mode"]:"")||md(p.k[K.indexOf("--color-scheme")]);if(tm&&h&&h!==tm)C=null}}}}catch(x){C=V=L?L.p:p}'
+        + 'h=md(p.a&&typeof p.a==="object"?p.a["data-theme-mode"]:"")||md(p.k[K.indexOf("--color-scheme")]);if(tm&&h&&h!==tm)C=null}}}}catch(x){gone();C=V=L?L.p:p}'
         // Auto paints the device's light or dark half: colours painted in the other half are not what the loader shows.
         // A custom theme taken from the link is in the mode theme-loader.js gives it (modeOf): its built-in's, else its own.
         // In the other mode the loader paints the built-in half instead (halfFor, otherHalf: the theme's pair in the

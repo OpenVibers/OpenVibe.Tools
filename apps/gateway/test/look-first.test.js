@@ -21,6 +21,9 @@
 // previewed, since theme-loader.js takes that record for the custom theme's variables.
 // From the review of e9170c41: a link's look counts only when theme-loader.js can write it to this site's storage (full:
 // this site's own), and under Auto a custom theme's record showing the built-in half the loader paints is painted.
+// From the review of c18500e1: a display or built-in write that fits is taken (the boot measured the longest one there could
+// be), checked against the pinned theme-loader.js itself on the same storage; and the boot's probe never touches a key it
+// did not create (a stale link erased a value this site kept under ov~).
 const assert = require('assert');
 const fs = require('fs');
 const http = require('http');
@@ -83,6 +86,31 @@ function boot(store, { search = '', referrer = '', device = '', quota = Infinity
     Object.defineProperty(out, 'text', { value: attrs['data-ov-text'] || '' });
     Object.defineProperty(out, 'scheme', { value: document.documentElement.style.colorScheme || '' });
     return Object.defineProperty(out, 'background', { value: document.documentElement.style.background || '' });
+}
+/**
+ * The pinned theme-loader.js (beside Img's look-boot) run once on a bare page with the same storage, link and quota as
+ * boot(): what its storage holds afterwards, as adoptLook wrote it (no timer runs, so no ov_paint is written).
+ */
+const LOADER = fs.readFileSync(path.join(path.dirname(require.resolve('openvibe-shared/look-boot', { paths: [path.join(APPS, 'img')] })), 'theme-loader.js'), 'utf8');
+function loader(store, { search = '', referrer = '', device = '', quota = Infinity } = {}) {
+    const data = { ...store }, has = (k) => Object.prototype.hasOwnProperty.call(data, k);
+    const size = () => Object.keys(data).reduce((n, k) => n + k.length + String(data[k]).length, 0), most = quota === 'full' ? size() : quota;
+    const localStorage = {
+        getItem: (k) => (has(k) ? data[k] : null),
+        setItem: (k, v) => {
+            if (size() - (has(k) ? k.length + String(data[k]).length : 0) + k.length + String(v).length > most) throw new Error('QuotaExceededError');
+            data[k] = String(v);
+        },
+        removeItem: (k) => { delete data[k]; },
+    };
+    const el = () => ({ style: { setProperty() {}, removeProperty() {}, getPropertyValue() { return ''; } }, setAttribute() {}, removeAttribute() {}, getAttribute() { return null; }, appendChild() {}, querySelector() { return null; }, querySelectorAll() { return []; } });
+    const document = { documentElement: el(), head: null, body: null, referrer, readyState: 'complete', cookie: '', addEventListener() {}, createElement: el, querySelector() { return null; }, querySelectorAll() { return []; }, getElementById() { return null; } };
+    const context = { document, localStorage, location: { search, href: `https://img.openvibe.tools/${search}`, pathname: '/', hash: '' }, history: { replaceState() {} }, navigator: {},
+        matchMedia: (q) => ({ matches: q === '(prefers-color-scheme: dark)' && device === 'dark', addEventListener() {} }), setTimeout: () => 0, clearTimeout() {}, CustomEvent: function CustomEvent() {},
+        URL, Intl, atob: (b) => Buffer.from(b, 'base64').toString('binary'), btoa: (b) => Buffer.from(b, 'binary').toString('base64') };
+    context.window = context; context.dispatchEvent = () => {}; context.addEventListener = () => {};
+    vm.runInContext(LOADER, vm.createContext(context));
+    return data;
 }
 /** The inline scripts of a page's <head>, in order (no src, no type other than JavaScript). */
 const headScripts = (html) => [...String(html).slice(0, String(html).search(/<\/head>/i)).matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
@@ -264,7 +292,7 @@ function headPaints(name, html) {
         assert.deepStrictEqual(boot(imgManual, { ...forestDracula, quota: 'full' }), { accent: '#7a4ddb', bg: '#ffffff', theme: 'daylight', referrer: from.referrer }, 'storage full, a link\'s newer custom Forest: the Daylight theme-loader.js keeps');
         assert.deepStrictEqual(Object.keys(boot.left).sort(), Object.keys(imgManual).sort(), 'storage full: the probe leaves nothing behind');
         assert.strictEqual(boot(imgManual, forestDracula).bg, '#282a36', 'storage with room, the same link: the colours adoptLook writes for the custom Forest');
-        assert.ok(!('ov~' in boot.left), 'storage with room: the probe leaves nothing behind');
+        assert.deepStrictEqual(boot.left, imgManual, 'storage with room: the probe leaves nothing behind');
         // Room for less than the custom theme: the same as full. Room for exactly the write: taken.
         const need = JSON.stringify({ id: 'forest', slug: 'forest', variables: Object.fromEntries(KEYS.map((k, i) => [k, dracula.k[i]])), at: 4000, custom: true }).length - imgManual.ov_theme.length;
         const used = Object.keys(imgManual).reduce((n, k) => n + k.length + imgManual[k].length, 0);
@@ -299,6 +327,47 @@ function headPaints(name, html) {
         // A custom theme without a pair takes its mode from its colours: light ones on a light device are painted as it.
         const tealLight = { ...link(4000, 1000, 'my-teal', 1, { scheme: 'auto' }, full('#0f766e', '#f0fdfa', 'light', 'vibe')), device: 'light' };
         assert.deepStrictEqual([boot(imgAuto, tealLight).bg, boot(imgAuto, tealLight).theme], ['#f0fdfa', 'my-teal'], 'a light device, a light custom theme without a pair: its colours, as itself');
+
+        // The review of c18500e1, point 2. A dark device; Daylight saved on Img under Auto, its display the whole record
+        // theme-loader.js writes, painted in its dark half; two characters of storage free. A link from a site with an older
+        // Forest pick and a newer manual display: auto to manual is two characters more, so the loader writes it and paints
+        // Daylight as it is, white. The boot measures that very record, not the longest display record there could be.
+        const room = (store, n) => Object.keys(store).reduce((m, k) => m + k.length + store[k].length, 0) + n;
+        const wholeAuto = loader({}, { ...link(0, 3000, 'vibe', 0, { scheme: 'auto' }) }).ov_display;
+        const imgWhole = { ...tools, ov_display: wholeAuto };
+        assert.ok(wholeAuto.length > 100 && JSON.parse(wholeAuto).scheme === 'auto', `the loader writes a whole display record (${wholeAuto})`);
+        for (const [free, scheme, bg] of [[2, 'manual', '#ffffff'], [1, 'auto', '#0d0d0f']]) {
+            const opts = { ...TOOLS_FOREST.opts, quota: room(imgWhole, free) };
+            assert.strictEqual(JSON.parse(loader(imgWhole, opts).ov_display).scheme, scheme, `${free} free: theme-loader.js leaves the display ${scheme}`);
+            assert.strictEqual(boot(imgWhole, opts).bg, bg, `${free} free, a link's newer manual display: ${bg}, what theme-loader.js paints`);
+            assert.deepStrictEqual(boot.left, imgWhole, `${free} free: the probe leaves nothing behind`);
+        }
+        // The record holds a zone the loader takes (a 30-letter one) and drops one it does not: measured as it writes them.
+        for (const tz of ['America/Argentina/Buenos_Aires', 'Not/A_Zone']) {
+            const opts = { ...link(500, 4000, 'forest', 0, { scheme: 'manual', tz }, forestPaint), device: 'dark' };
+            const need = loader(imgWhole, opts).ov_display.length - wholeAuto.length;
+            assert.strictEqual(JSON.parse(loader(imgWhole, { ...opts, quota: room(imgWhole, need) }).ov_display).scheme, 'manual', `tz ${tz}: room for exactly the loader's write`);
+            assert.strictEqual(boot(imgWhole, { ...opts, quota: room(imgWhole, need) }).bg, '#ffffff', `tz ${tz}, room for exactly the display's write: Daylight as it is`);
+            assert.strictEqual(boot(imgWhole, { ...opts, quota: room(imgWhole, need - 1) }).bg, '#0d0d0f', `tz ${tz}, one character short: this site's Auto`);
+        }
+        // The same cause for a built-in: a newer Ocean Deep link on Img's manual Daylight, room for exactly its write.
+        const ocean = { ...link(4000, 1000, 'ocean-deep', 0, { scheme: 'manual' }, full('#00bcd4', '#0a1215', 'dark', 'ocean-deep')), device: 'dark' };
+        const oceanNeed = loader(imgManual, ocean).ov_theme.length - imgManual.ov_theme.length;
+        assert.strictEqual(JSON.parse(loader(imgManual, { ...ocean, quota: room(imgManual, oceanNeed) }).ov_theme).id, 'ocean-deep', 'room for exactly the built-in: theme-loader.js writes it');
+        assert.strictEqual(boot(imgManual, { ...ocean, quota: room(imgManual, oceanNeed) }).bg, '#0a1215', 'room for exactly the built-in\'s write: the link\'s Ocean Deep');
+        assert.strictEqual(JSON.parse(loader(imgManual, { ...ocean, quota: room(imgManual, oceanNeed - 1) }).ov_theme).id, 'daylight', 'one character short: theme-loader.js keeps Daylight');
+        assert.strictEqual(boot(imgManual, { ...ocean, quota: room(imgManual, oceanNeed - 1) }).bg, '#ffffff', 'one character short of the built-in\'s write: Daylight');
+
+        // Point 3. Img keeps its own values under ov~ and ~ (the keys a probe could take). A link with both dates older
+        // than Img's writes, probes and removes nothing; a newer one probes in a key Img does not hold and removes only it.
+        const kept = { ...imgManual, 'ov~': 'saved', '~': 'mine' };
+        boot(kept, { ...link(500, 500, 'forest', 1, { scheme: 'manual' }, dracula), device: 'dark' });
+        assert.deepStrictEqual(boot.left, kept, 'a stale link: this site\'s storage as it was, ov~ included');
+        const keptNeed = JSON.stringify({ id: 'forest', slug: 'forest', variables: Object.fromEntries(KEYS.map((k, i) => [k, dracula.k[i]])), at: 4000, custom: true }).length - kept.ov_theme.length;
+        assert.strictEqual(boot(kept, { ...forestDracula, quota: room(kept, keptNeed) }).bg, '#282a36', 'ov~ and ~ held here, room for exactly the custom theme\'s write: the link\'s');
+        assert.deepStrictEqual(boot.left, kept, 'a newer link: this site\'s storage as it was, ov~ and ~ included');
+        assert.strictEqual(boot(kept, { ...forestDracula, quota: room(kept, keptNeed - 1) }).bg, '#ffffff', 'ov~ and ~ held here, one character short: Daylight');
+        assert.deepStrictEqual(boot.left, kept, 'one character short: this site\'s storage as it was');
     }
 
     // The helper: once even when asked twice; anything that is not a page comes back as it was.
