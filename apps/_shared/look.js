@@ -15,9 +15,11 @@
 //   link when the loader keeps its theme (or the same built-in theme, or the default on both sides) and the display
 //   behind them (its Auto and seasonal switches); when the two sides differ in both, the theme decides. The text size
 //   and the other display marks come from the side whose display the loader keeps. The link's colours count only when
-//   its record shows the theme the link names (a theme previewed there without saving does not: the loader paints the
-//   saved one);
-// - under Auto, colours painted in the other half than the device's (the device changed since) are not painted;
+//   its record shows the theme the link names, or under Auto the other half theme-loader.js pairs with it (a theme
+//   previewed there without saving does not: the loader paints the saved one);
+// - under Auto, colours painted in the other half than the device's (the device changed since) are not painted; this
+//   site's colours painted under its Auto are not painted either when the loader takes a link's newer manual display and
+//   they are in the other mode than this site's theme (manual paints the theme as it is);
 // - when look-boot paints nothing (no ov_paint yet, a season that is over, a record left out above) or paints a record
 //   that is not a whole one (missing, malformed, a part of the tokens), the theme the visitor picked here (ov_theme) is
 //   painted, as the old script did.
@@ -33,9 +35,37 @@ const path = require('path');
 const OLD = /(?:<!-- Critical theme bootstrap \(ov-theme-boot\)[\s\S]*?-->\s*)?<script>\s*\(function\(\)\{try\{var (?:raw|r)=localStorage\.getItem\('ov_theme'\)[\s\S]*?<\/script>[ \t]*\r?\n?/g;
 const HEAD = /<head(?:\s[^>]*)?>(?:\s*<meta charset=[^>]*>)?/i;
 
+/**
+ * theme-loader.js's light and dark halves, read from the loader beside the app's pinned look-boot, as look-boot reads its
+ * KEYS there: pairs "dark:light,…" (PAIRS with MODES), base its DEFAULT_ID. A look-boot not loaded from a file: none.
+ */
+const _halves = new WeakMap();
+function halves(lookBoot) {
+    if (_halves.has(lookBoot)) return _halves.get(lookBoot);
+    let out = { pairs: '', base: 'vibe' };
+    try {
+        const mod = Object.values(require.cache).find((m) => m && m.exports === lookBoot);
+        const src = mod ? fs.readFileSync(path.join(path.dirname(mod.filename), 'theme-loader.js'), 'utf8') : '';
+        const read = (name) => JSON.parse(src.match(new RegExp(`const ${name} = (\\{[^}]+\\});`))[1].replace(/'/g, '"'));
+        if (src) {
+            const PAIRS = read('PAIRS'), MODES = read('MODES'), id = /^[a-z0-9-]+$/;
+            const pairs = Object.keys(PAIRS).filter((k) => id.test(k) && id.test(PAIRS[k]) && MODES[k] === 'dark' && MODES[PAIRS[k]] === 'light' && PAIRS[PAIRS[k]] === k);
+            const base = (src.match(/const DEFAULT_ID = '([a-z0-9-]+)';/) || [])[1];
+            out = { pairs: pairs.map((k) => `${k}:${PAIRS[k]}`).join(','), base: base || 'vibe' };
+        }
+    } catch { /* the loader's tables unread: no halves, so a link's other half is not taken for its theme */ }
+    _halves.set(lookBoot, out);
+    return out;
+}
+
 /** The Tools boot around the pinned look-boot (lookBoot.BOOT, its token order lookBoot.KEYS). Plain ES5, inline. */
 function bootScript(lookBoot) {
-    return '(function(){var d=document,e=d.documentElement,s=null,K=' + JSON.stringify(lookBoot.KEYS) + ',L=null,R=null,p=null,t=null,D=null;'
+    const { pairs, base } = halves(lookBoot);
+    return '(function(){var d=document,e=d.documentElement,s=null,K=' + JSON.stringify(lookBoot.KEYS) + ',L=null,R=null,p=null,t=null,D=null,'
+        + 'H={},Q={},Z=' + JSON.stringify(base) + ',md=function(x){return x==="light"||x==="dark"?x:""};'
+        // theme-loader.js's light and dark halves of each built-in, both ways (H.daylight: "violet-hour"), and their modes
+        // (Q.daylight: "light").
+        + 'try{for(var g=' + JSON.stringify(pairs) + '.split(","),j=0,f;j<g.length;j++){f=g[j].split(":");if(f.length===2){H[f[0]]=f[1];H[f[1]]=f[0];Q[f[0]]="dark";Q[f[1]]="light"}}}catch(x){}'
         + 'try{s=localStorage}catch(x){}'
         + 'function get(k){try{return JSON.parse(s.getItem(k)||"null")}catch(x){return null}}'
         + 'function at(o){return o&&Number(o.at)>0?Number(o.at):0}'
@@ -53,11 +83,11 @@ function bootScript(lookBoot) {
         // The link's colours are those of the theme it names (L.t) only when its record shows that theme: the link names
         // the saved theme, but its record is what that tab painted, a theme previewed without saving (?ov-try=) too. The
         // record names it (data-theme), or a season stands in (a preview drops that mark), or that tab follows the device
-        // and painted the theme's other half (another light or dark mode than this site's saved copy of the theme).
-        + 'var pa=P.a&&typeof P.a==="object"?P.a:{},th=pa["data-theme"],md=function(x){return x==="light"||x==="dark"?x:""},'
-        + 'tv=t&&t.id===L.t&&t.variables&&typeof t.variables==="object"?md(t.variables["--color-scheme"]):"",'
-        + 'pm=md(pa["data-theme-mode"])||md(P.k[K.indexOf("--color-scheme")]),'
-        + 'own=!th||th===L.t||!!pa["data-ov-season"]||!!ld&&ld.scheme==="auto"&&(!tv||!pm||pm!==tv);'
+        // and painted the theme's other half: the one theme-loader.js pairs with it (PAIRS, H), or for a theme without a
+        // pair the default's half in the record's mode. Any other theme there is a preview.
+        + 'var pa=P.a&&typeof P.a==="object"?P.a:{},th=pa["data-theme"],pm=md(pa["data-theme-mode"])||md(P.k[K.indexOf("--color-scheme")]),'
+        + 'hf=typeof L.t==="string"&&H.hasOwnProperty(L.t)?H[L.t]:pm==="light"?H[Z]:Z,'
+        + 'own=!th||th===L.t||!!pa["data-ov-season"]||!!ld&&ld.scheme==="auto"&&th===hf;'
         + 'if(!p&&!(t&&t.variables)){C=own?P:null;V=P}else{var n=Date.now(),c=function(v){v=Number(v)||0;return v>n+6e4?n:v};'
         + 'var tl=c(L.ta)>at(t),dl=!!ld&&c(L.da)>at(D),o=D||{},q=ld||o;'
         // The same theme on both sides: a built-in of the same name, or neither side picked one (the default on both).
@@ -65,7 +95,11 @@ function bootScript(lookBoot) {
         + 'var eq=(o.scheme==="auto")===(q.scheme==="auto")&&(o.seasonal==="off")===(q.seasonal==="off");'
         // The link's colours when the loader keeps its theme and the display behind them; the theme decides when the
         // two sides differ in both. The link's text size and marks when the loader takes its display.
-        + 'C=(same?dl||eq:tl)&&own?P:p;if(dl){V=P;M=ld}}}}catch(x){C=V=L?L.p:p}'
+        + 'C=(same?dl||eq:tl)&&own?P:p;if(dl){V=P;M=ld}'
+        // This site's colours, painted under its Auto, when the loader keeps this site's theme and takes the link's newer
+        // manual display: manual paints the theme as it is, so colours in the other mode than the theme's are not shown.
+        + 'if(C===p&&p&&(!tl||same)&&o.scheme==="auto"&&!(M&&M.scheme==="auto")){var tm=t?md(t.variables&&typeof t.variables==="object"?t.variables["--color-scheme"]:""):md(Q[Z]),'
+        + 'h=md(p.a&&typeof p.a==="object"?p.a["data-theme-mode"]:"")||md(p.k[K.indexOf("--color-scheme")]);if(tm&&h&&h!==tm)C=null}}}}catch(x){C=V=L?L.p:p}'
         // Auto paints the device's light or dark half: colours painted in the other half are not what the loader shows.
         + 'try{if(C&&M&&M.scheme==="auto"){var h=(C.a&&C.a["data-theme-mode"])||C.k[K.indexOf("--color-scheme")];'
         + 'if((h==="light"||h==="dark")&&h!==(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"))C=null}}catch(x){}'

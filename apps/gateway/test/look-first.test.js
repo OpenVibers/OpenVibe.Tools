@@ -14,6 +14,9 @@
 // From the review of 2a21554e: on the gateway's home shell app-icon's ov_theme script ran after the boot and painted the
 // picked theme's own variables over its choice (Daylight under Auto on a dark device: white over the dark half). Every
 // inline script in a rendered page's <head>, run in order, must paint what the boot alone paints.
+// From the review of 163f2b4f: this site's colours painted under Auto are not kept when the loader takes a link's newer
+// manual display and they are in the other mode than this site's theme (the gateway's home too); and a record that
+// follows the device is a theme's other half only when it is the half theme-loader.js pairs with it.
 const assert = require('assert');
 const fs = require('fs');
 const http = require('http');
@@ -77,6 +80,8 @@ const STORES = (KEYS) => {
         ['Daylight, nothing painted yet', { ov_theme: daylight }, { device: 'dark' }],
     ];
 };
+// The review of 163f2b4f, point 3 (set in the guards below): a link the gateway's home must answer with Daylight as it is.
+const TOOLS_FOREST = { store: null, opts: null };
 const painted = (r) => JSON.stringify({ ...r, scale: r.scale, scheme: r.scheme, background: r.background });
 const headBad = [];
 /** Every inline script of the page's <head>, run in order, paints what the Tools boot alone paints. */
@@ -187,6 +192,30 @@ function headPaints(name, html) {
         // A season standing in for the default look (a preview drops data-ov-season): the link's colours.
         const winter = { ...half('#5eead4', '#0a1a2a', 'dark', 'frost'), a: { 'data-theme': 'frost', 'data-ov-season': 'winter' } };
         assert.strictEqual(boot(qr, link(0, 2000, 'vibe', 0, { text: '100' }, winter)).bg, '#0a1a2a', 'the season on the default look: the link\'s colours');
+
+        // The review of 163f2b4f, point 3. Daylight saved here under Auto, painted in its dark half on a dark device. A link
+        // from a site with an older Forest pick and a newer manual display: the loader keeps Daylight and takes manual, so
+        // it paints Daylight as it is (white), not the dark half this site painted under Auto. The gateway's home runs the
+        // same boot (asserted on its whole <head> below).
+        const tools = { ...img, ov_display: JSON.stringify({ scheme: 'auto', at: 3000 }) };
+        const forestPaint = half('#4ade80', '#0f1a14', 'dark', 'forest');
+        TOOLS_FOREST.store = tools;
+        TOOLS_FOREST.opts = { ...link(500, 4000, 'forest', 0, { scheme: 'manual' }, forestPaint), device: 'dark' };
+        assert.deepStrictEqual(boot(tools, TOOLS_FOREST.opts), { accent: '#7a4ddb', bg: '#ffffff', theme: 'daylight', referrer: from.referrer }, 'Auto here in the dark half, a link\'s newer manual display: this site\'s Daylight as it is');
+        // This site's Auto record already in the theme's own mode (a light device): its colours, which manual paints too.
+        const lightHere = { ...tools, ov_paint: JSON.stringify(half('#7a4ddb', '#fafafa', 'light', 'daylight')) };
+        assert.strictEqual(boot(lightHere, { ...TOOLS_FOREST.opts, device: 'light' }).bg, '#fafafa', 'Auto here in the theme\'s own mode, a link\'s newer manual display: this site\'s colours');
+        assert.strictEqual(boot(tools, { device: 'dark' }).bg, '#0d0d0f', 'no link: this site\'s Auto record on a dark device');
+
+        // Point 5. Daylight under Auto on both sides; the other tab, on a dark device, previewed Forest (dark). Forest is not
+        // Daylight's dark half (theme-loader.js pairs Daylight with Violet Hour): not its colours, here or with nothing kept.
+        const forestTry = { ...link(1000, 4000, 'daylight', 0, { scheme: 'auto' }, forestPaint), device: 'dark' };
+        assert.deepStrictEqual(boot(auto, forestTry), { accent: '#7a4ddb', bg: '#ffffff', theme: 'daylight', referrer: from.referrer }, 'Auto, a dark preview of another theme: not taken for Daylight\'s dark half');
+        assert.strictEqual(boot({}, forestTry).bg, '', 'nothing kept here, Auto, a dark preview of another theme: not its colours');
+        assert.strictEqual(boot({}, { ...link(1000, 4000, 'daylight', 0, { scheme: 'auto' }, preview), device: 'dark' }).bg, '#0d0d0f', 'nothing kept here, Auto, Daylight\'s dark half: the link\'s');
+        // A theme without a pair (a custom one) follows the device with the default's half: that record is its other half.
+        const custom = { ...link(1000, 4000, 'my-teal', 1, { scheme: 'auto' }, half('#8b5cf6', '#0b0b12', 'dark', 'vibe')), device: 'dark' };
+        assert.strictEqual(boot({}, custom).bg, '#0b0b12', 'a custom theme under Auto on a dark device: the default\'s dark half, the link\'s');
     }
 
     // The helper: once even when asked twice; anything that is not a page comes back as it was.
@@ -205,7 +234,11 @@ function headPaints(name, html) {
     try {
         for (const p of ['/', '/all-tools', '/search?q=png', '/developers']) {
             const r = await fetch(`http://127.0.0.1:${srv.address().port}${p}`);
-            check(`gateway ${p}`, 'gateway', await r.text());
+            const html = await r.text();
+            check(`gateway ${p}`, 'gateway', html);
+            // Every inline script of its <head>, in order: Daylight as it is, the colours theme-loader.js paints.
+            const got = boot(TOOLS_FOREST.store, TOOLS_FOREST.opts, headScripts(html));
+            if (got.bg !== '#ffffff' || got.accent !== '#7a4ddb') bad.push(`gateway ${p}, Auto here in the dark half, a link's newer manual display: painted ${got.accent} on ${got.bg}, not Daylight's #7a4ddb on #ffffff`);
         }
     } finally { srv.close(); }
     const { renderTool } = require('../server/seo/render');

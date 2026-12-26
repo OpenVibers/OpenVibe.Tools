@@ -16,8 +16,10 @@ Additive (the owner, 12-25: the page flashes blue, then teal):
   the colours of the side whose theme and display (Auto, seasonal) the loader keeps, the same built-in theme or the
   default on both sides counting as either, the theme deciding when the sides differ in both; the text size and display
   marks of the side whose display it keeps. A link's colours count only when its record shows the theme the link names
-  (or a season, or that theme's other half under Auto): a theme previewed there without saving is not painted. Under Auto, colours painted in the other half than the device's are not
-  painted. When look-boot paints nothing or a record that is not a whole one (`ov_paint` missing, broken or holding a
+  (or a season, or under Auto that theme's other half, the one theme-loader.js pairs with it, read from the pinned
+  loader): a theme previewed there without saving is not painted. Under Auto, colours painted in the other half than
+  the device's are not painted, nor this site's Auto colours in the other mode than its theme once the loader takes a
+  link's newer manual display. When look-boot paints nothing or a record that is not a whole one (`ov_paint` missing, broken or holding a
   part of the tokens), the theme picked here (`ov_theme`) is painted over it, as the old script did, `<html>`'s
   background, colour and colour scheme included. `lookFirst` also drops the same `ov_theme` script from openvibe-shared's
   app-icon head tags (the gateway's home shell goes through `lookFirst`): run after the boot, it painted the picked
