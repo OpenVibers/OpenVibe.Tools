@@ -13,6 +13,8 @@
 const crypto = require('crypto');
 const frame = require('openvibe-shared/frame');
 const ovServe = require('openvibe-shared/serve');
+// The look this browser last painted here, before the first paint (openvibe-shared/look-boot; theme-loader.js is deferred).
+const lookBoot = require('openvibe-shared/look-boot');
 const social = require('openvibe-shared/social');
 const express = require('express');
 const seo = require('openvibe-shared/seo');
@@ -279,7 +281,7 @@ function shell({ head, body, families, agent = false }) {
     // Every icon on the page once, as a sprite; the markup above only references them.
     const NETWORK = networkLinks();
     const spriteSvg = icons.sprite([..._used, ...NETWORK.map(n => n[0])]); _used = new Set();
-    return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">${lookBoot.tag()}<meta name="viewport" content="width=device-width,initial-scale=1">
 ${head}
 ${appIcon.headTags({ site: 'tools', iconBase: '/assets' })}
 ${seo.feedLinkTags({ rss: '/feed.xml', atom: '/feed.atom', json: '/feed.json', title: 'OpenVibe.Tools — new and updated tools' })}

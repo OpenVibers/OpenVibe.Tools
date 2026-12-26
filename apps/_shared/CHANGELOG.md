@@ -4,6 +4,15 @@ The Tools apps' shared runtime. Each app declares the range it needs as `"openvi
 its `package.json`, and refuses to boot when this checkout does not satisfy it (`version.js`). A
 breaking change bumps the major and every app's range in the same commit.
 
+## 1.4.0 — 2026-12-25
+
+Additive (the owner, 12-25: the page flashes blue, then teal):
+
+- `look.js`: `lookFirst(html, lookBoot)` puts openvibe-shared/look-boot first in a page's `<head>` (after a leading
+  `<meta charset>`), once, and drops the pages' old inline script that painted only a theme the visitor picked
+  (`ov_theme`). The app passes its own pinned `openvibe-shared/look-boot`; anything that is not a page passes untouched.
+  Every app's html renderer uses it (the gateway's home shell writes the tag itself).
+
 ## 1.3.0 — 2026-12-21
 
 Additive (plan card 88, PRODUCT-03):

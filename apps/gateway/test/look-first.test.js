@@ -1,0 +1,79 @@
+'use strict';
+// Every html page a Tools app renders starts its <head> with openvibe-shared/look-boot, once, from the app's own pin,
+// before any stylesheet, and no longer carries the pages' old script that knew only a picked theme (ov_theme; the one in
+// openvibe-shared's app-icon head tags is the library's). The real-Chrome check of the colours is
+// look-first-paint-chrome.test.js; this one walks every renderer, with or without Chrome.
+const assert = require('assert');
+const fs = require('fs');
+const http = require('http');
+const path = require('path');
+const express = require('express');
+
+const APPS = path.join(__dirname, '..', '..');
+const SATELLITES = ['img', 'audio', 'docs', 'text', 'yt', 'maps', 'food'];
+const missing = SATELLITES.filter((a) => !fs.existsSync(path.join(APPS, a, 'node_modules', 'openvibe-shared')));
+if (missing.length) { console.log(`look-first: skipped (${missing.join(', ')} not installed)`); process.exit(0); }
+
+const { lookFirst } = require('../../_shared/look');
+const bootOf = (app) => require(require.resolve('openvibe-shared/look-boot', { paths: [path.join(APPS, app)] })).BOOT;
+const OLD = /var raw=localStorage\.getItem\('ov_theme'\)/;
+const bad = [];
+let pages = 0;
+function check(name, app, html) {
+    pages++;
+    const BOOT = bootOf(app);
+    const head = String(html).slice(0, String(html).search(/<\/head>/i));
+    const at = head.indexOf(BOOT), css = head.search(/<link[^>]+rel="stylesheet"|<style/i);
+    const times = String(html).split(BOOT).length - 1;
+    if (times !== 1) bad.push(`${name}: look-boot ${times} times`);
+    else if (css >= 0 && at > css) bad.push(`${name}: look-boot after a stylesheet`);
+    else if (!/^<head[^>]*>(\s*<meta charset=[^>]*>)?<script>$/i.test(head.slice(head.search(/<head[\s>]/i), at))) bad.push(`${name}: look-boot is not first in <head>`);
+    if (OLD.test(head)) bad.push(`${name}: the old ov_theme script is still there`);
+}
+
+(async () => {
+    // The helper: once even when asked twice; anything that is not a page comes back as it was.
+    const lb = require('openvibe-shared/look-boot');
+    const page = fs.readFileSync(path.join(APPS, 'gateway', 'public', 'net.html'), 'utf8');
+    assert.ok(OLD.test(page), 'the old script is in the file this test reads');
+    assert.strictEqual(lookFirst(lookFirst(page, lb), lb), lookFirst(page, lb), 'twice is once');
+    assert.strictEqual(lookFirst('{"ok":true}', lb), '{"ok":true}', 'not a page');
+    assert.strictEqual(lookFirst(Buffer.from('x'), lb).toString(), 'x', 'a buffer passes untouched');
+
+    // The gateway: the home, the A to Z list, search and the developers page (pages/site.js), and the net., dev. and codes pages.
+    const app = express();
+    app.use(require('../server/pages/site').createSiteRouter());
+    const srv = http.createServer(app);
+    await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
+    try {
+        for (const p of ['/', '/all-tools', '/search?q=png', '/developers']) {
+            const r = await fetch(`http://127.0.0.1:${srv.address().port}${p}`);
+            check(`gateway ${p}`, 'gateway', await r.text());
+        }
+    } finally { srv.close(); }
+    const { renderTool } = require('../server/seo/render');
+    for (const [file, sub] of [['net.html', 'dns'], ['net.html', 'net'], ['dev.html', 'dev'], ['dev.html', 'json'], ['codes.html', 'qr']]) {
+        check(`gateway ${sub}`, 'gateway', renderTool(path.join(APPS, 'gateway', 'public', file), sub, null));
+    }
+
+    // The satellites, each through its own renderer.
+    for (const a of ['img', 'audio', 'docs']) check(a, a, require(`../../${a}/server/seo`).renderIndex({}, `${a}.openvibe.tools`, `${a}.openvibe.tools`));
+    check('yt', 'yt', require('../../yt/server/seo').renderIndex('yt.openvibe.tools'));
+    for (const a of ['maps', 'food']) {
+        const f = require(`../../${a}/server/frame`);
+        check(`${a} (cached)`, a, f.renderIndex());
+        check(`${a} (fresh)`, a, f.renderFrame());
+        check(`${a} (custom domain)`, a, f.renderIndex(`${a}.example.org`));
+    }
+    const text = require('../../text/server/seo');
+    const { HOSTNAME_MAP } = require('../../text/server/hosts');
+    const files = [...new Set(Object.values(HOSTNAME_MAP))];
+    for (const file of files) {
+        const host = Object.keys(HOSTNAME_MAP).find((h) => HOSTNAME_MAP[h] === file);
+        check(`text ${file}`, 'text', text.renderPage(file, host, HOSTNAME_MAP));
+    }
+    assert.ok(files.length >= 30, `the text pages: ${files.length}`);
+
+    assert.deepStrictEqual(bad, [], bad.join('\n'));
+    console.log(`look-first: ${pages} pages over the gateway and ${SATELLITES.length} satellites start with look-boot, once, before any stylesheet`);
+})().catch((e) => { console.error(e); process.exit(1); });
