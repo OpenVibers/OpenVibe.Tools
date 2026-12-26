@@ -19,7 +19,11 @@ Additive (the owner, 12-25: the page flashes blue, then teal):
   (or a season, or under Auto that theme's other half, the one theme-loader.js pairs with it, read from the pinned
   loader): a theme previewed there without saving is not painted. A link's custom theme is the exception: theme-loader.js
   takes the link's record itself for that theme's variables (more than 8 colour values), so those colours are painted, in
-  the mode the loader gives the theme, without a season. Under Auto, colours painted in the other half than
+  the mode the loader gives the theme, without a season; under Auto in the other mode the loader paints the theme's
+  built-in half, so a record showing that very half (Forest's Meadow on a light device) is painted as it. A link's theme
+  and display count only when theme-loader.js can write them: a built-in it knows or a custom theme, and each only when
+  this site's storage takes the write (the boot sets the room aside in a probe key, `ov~`, and clears it): with storage
+  full the loader keeps this site's records, and so does the boot. Under Auto, colours painted in the other half than
   the device's are not painted, nor this site's Auto colours in the other mode than its theme once the loader takes a
   link's newer manual display. When look-boot paints nothing or a record that is not a whole one (`ov_paint` missing, broken or holding a
   part of the tokens), the theme picked here (`ov_theme`) is painted over it, as the old script did, `<html>`'s

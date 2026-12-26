@@ -19,6 +19,8 @@
 // follows the device is a theme's other half only when it is the half theme-loader.js pairs with it.
 // From the review of 39dc2af5: a link's newer custom theme paints the colours its record carries, whatever that tab
 // previewed, since theme-loader.js takes that record for the custom theme's variables.
+// From the review of e9170c41: a link's look counts only when theme-loader.js can write it to this site's storage (full:
+// this site's own), and under Auto a custom theme's record showing the built-in half the loader paints is painted.
 const assert = require('assert');
 const fs = require('fs');
 const http = require('http');
@@ -51,12 +53,26 @@ function check(name, app, html) {
     headPaints(name, html);
 }
 
-/** The Tools boot run in a bare page: what it paints on <html>, and the referrer the page sees afterwards. */
-function boot(store, { search = '', referrer = '', device = '' } = {}, scripts = [lookTag(lookBootOf('img')).replace(/^<script>|<\/script>$/g, '')]) {
+/**
+ * The Tools boot run in a bare page: what it paints on <html>, and the referrer the page sees afterwards. The page's
+ * storage holds a copy of store; quota: the most it holds (key and value lengths, as browsers count them), 'full' for
+ * what store already holds. What it holds after the run: boot.left.
+ */
+function boot(store, { search = '', referrer = '', device = '', quota = Infinity } = {}, scripts = [lookTag(lookBootOf('img')).replace(/^<script>|<\/script>$/g, '')]) {
     const props = {}, attrs = {};
     const document = Object.create({ get referrer() { return referrer; } });
     document.documentElement = { style: { setProperty: (k, v) => { props[k] = v; }, getPropertyValue: (k) => props[k] || '' }, setAttribute: (k, v) => { attrs[k] = v; }, getAttribute: (k) => attrs[k] || null };
-    const localStorage = { getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null) };
+    const data = { ...store }, has = (k) => Object.prototype.hasOwnProperty.call(data, k);
+    const size = () => Object.keys(data).reduce((n, k) => n + k.length + String(data[k]).length, 0), most = quota === 'full' ? size() : quota;
+    const localStorage = {
+        getItem: (k) => (has(k) ? data[k] : null),
+        setItem: (k, v) => {
+            if (size() - (has(k) ? k.length + String(data[k]).length : 0) + k.length + String(v).length > most) throw new Error('QuotaExceededError');
+            data[k] = String(v);
+        },
+        removeItem: (k) => { delete data[k]; },
+    };
+    boot.left = data;
     const media = device ? { matchMedia: (q) => ({ matches: q === '(prefers-color-scheme: dark)' && device === 'dark' }) } : {};
     const context = vm.createContext({ document, localStorage, location: { search }, URL, Date, JSON, atob: (b) => Buffer.from(b, 'base64').toString('binary'), ...media });
     // A page's other inline scripts may need what this bare page lacks: each one that throws is left out, as a browser would.
@@ -123,11 +139,13 @@ function headPaints(name, html) {
         // 2. A link's look from an OpenVibe page: painted only when theme-loader.js keeps it (newer), else this site's own.
         const from = { referrer: 'https://openvibe.network/' };
         const here = { ov_paint: paint('#0000ff', '#000011'), ov_theme: JSON.stringify({ id: 'blue', variables: { '--accent': '#0000ff' }, at: 2000 }), ov_display: JSON.stringify({ at: 2000 }) };
-        const link = (ta, da, t = 'teal', c = 0, d = undefined, p = JSON.parse(paint('#00aaaa', '#001111'))) => ({ ...from, search: `?q=1&ov_look=${token({ v: 1, ta, da, t, c, d, p })}` });
+        // The link's theme a built-in theme-loader.js knows (THEMES): a non-custom theme it does not know, it does not adopt.
+        const link = (ta, da, t = 'ocean-deep', c = 0, d = undefined, p = JSON.parse(paint('#00aaaa', '#001111'))) => ({ ...from, search: `?q=1&ov_look=${token({ v: 1, ta, da, t, c, d, p })}` });
         assert.deepStrictEqual(boot(here, link(1000, 1000)), { accent: '#0000ff', bg: '#000011', theme: '', referrer: from.referrer }, 'an older link: this site\'s own, the referrer as it was');
         assert.strictEqual(boot(here, link(2000, 2000)).accent, '#0000ff', 'a link as old as this site\'s look: this site\'s own');
         assert.strictEqual(boot(here, link(1000, 3000)).accent, '#0000ff', 'an older theme with a newer display: this site\'s theme');
         assert.strictEqual(boot(here, link(3000, 0)).accent, '#00aaaa', 'a newer theme: the link\'s');
+        assert.strictEqual(boot(here, link(3000, 0, 'teal')).accent, '#0000ff', 'a newer theme theme-loader.js does not know (not a built-in, not custom): this site\'s, as the loader keeps it');
         // theme-loader.js adopts a link's theme only when picked strictly later, so the same date keeps this site's theme.
         assert.strictEqual(boot(here, link(2000, 3000)).accent, '#0000ff', 'another theme picked at the same time, a newer display: this site\'s theme');
         // The same built-in theme on both sides (review of cd28d113, point 3): the newer display is what the loader paints.
@@ -169,9 +187,9 @@ function headPaints(name, html) {
         assert.strictEqual(boot(qr).scale, '1.25', 'no link: this site\'s 125%');
         // The theme from one side, the display from the other: this site's theme picked later, the text reset there later.
         const picks = { ...qr, ov_theme: JSON.stringify({ id: 'blue', variables: { '--accent': '#0000ff' }, at: 3000 }), ov_paint: JSON.stringify({ ...scaled('1.25'), k: JSON.parse(paint('#0000ff', '#000011')).k }) };
-        const r = boot(picks, link(1000, 2000, 'teal', 0, { text: '100' }, scaled('')));
+        const r = boot(picks, link(1000, 2000, 'ocean-deep', 0, { text: '100' }, scaled('')));
         assert.deepStrictEqual([r.accent, r.scale, r.text], ['#0000ff', '', ''], 'this site\'s theme, the link\'s newer display');
-        const r2 = boot(picks, link(4000, 500, 'teal', 0, { text: '100' }, scaled('')));
+        const r2 = boot(picks, link(4000, 500, 'ocean-deep', 0, { text: '100' }, scaled('')));
         assert.deepStrictEqual([r2.accent, r2.scale, r2.text], ['#2dd4bf', '1.25', '125'], 'the link\'s newer theme, this site\'s newer display');
 
         // The review of 2d623932, point 3. Daylight saved on manual on both sites; on the site with the older settings,
@@ -236,6 +254,51 @@ function headPaints(name, html) {
         const seasonal = { ...full('#5eead4', '#0a1a2a', 'dark', 'frost', { 'data-ov-season': 'winter' }), u: 1 };
         const r3 = boot({}, { ...link(1000, 4000, 'my-teal', 1, { scheme: 'auto' }, seasonal), device: 'dark' });
         assert.deepStrictEqual([r3.bg, r3.theme], ['#0a1a2a', 'my-teal'], 'a custom theme painted under a season that is over: its colours, as the custom theme');
+
+        // The review of e9170c41, point 3. Daylight saved on Img on manual, its storage readable but full. A link from a tab
+        // previewing Dracula, its custom Forest picked later: theme-loader.js (adoptLook) cannot write that custom theme
+        // (cacheLocally's write is refused) and paints Daylight from storage. The first paint is Daylight, not Dracula.
+        const dracula = full('#bd93f9', '#282a36', 'dark', 'dracula', { 'data-ov-trying': 'dracula' });
+        const imgManual = { ...manual, ov_theme: JSON.stringify({ id: 'daylight', variables: { '--accent': '#7a4ddb', '--bg-primary': '#ffffff', '--color-scheme': 'light' }, at: 1000 }) };
+        const forestDracula = { ...link(4000, 1000, 'forest', 1, { scheme: 'manual' }, dracula), device: 'dark' };
+        assert.deepStrictEqual(boot(imgManual, { ...forestDracula, quota: 'full' }), { accent: '#7a4ddb', bg: '#ffffff', theme: 'daylight', referrer: from.referrer }, 'storage full, a link\'s newer custom Forest: the Daylight theme-loader.js keeps');
+        assert.deepStrictEqual(Object.keys(boot.left).sort(), Object.keys(imgManual).sort(), 'storage full: the probe leaves nothing behind');
+        assert.strictEqual(boot(imgManual, forestDracula).bg, '#282a36', 'storage with room, the same link: the colours adoptLook writes for the custom Forest');
+        assert.ok(!('ov~' in boot.left), 'storage with room: the probe leaves nothing behind');
+        // Room for less than the custom theme: the same as full. Room for exactly the write: taken.
+        const need = JSON.stringify({ id: 'forest', slug: 'forest', variables: Object.fromEntries(KEYS.map((k, i) => [k, dracula.k[i]])), at: 4000, custom: true }).length - imgManual.ov_theme.length;
+        const used = Object.keys(imgManual).reduce((n, k) => n + k.length + imgManual[k].length, 0);
+        assert.strictEqual(boot(imgManual, { ...forestDracula, quota: used + need - 1 }).bg, '#ffffff', 'one character short of the custom theme\'s write: Daylight');
+        assert.strictEqual(boot(imgManual, { ...forestDracula, quota: used + need }).bg, '#282a36', 'room for the custom theme\'s write exactly: the link\'s');
+        // The same cause for a built-in and for the display: a newer Dracula link on a full storage keeps Daylight; with no
+        // theme kept here the loader shows it all the same (the ov_theme_id cookie cacheLocally sets), so its colours.
+        const draculaLink = { ...link(4000, 1000, 'dracula', 0, { scheme: 'manual' }, full('#bd93f9', '#282a36', 'dark', 'dracula')), device: 'dark' };
+        assert.strictEqual(boot(imgManual, { ...draculaLink, quota: 'full' }).bg, '#ffffff', 'storage full, a newer built-in Dracula: the Daylight kept here');
+        assert.strictEqual(boot(imgManual, draculaLink).bg, '#282a36', 'storage with room, a newer built-in Dracula: the link\'s');
+        const noTheme = { ov_paint: imgManual.ov_paint, ov_display: imgManual.ov_display };
+        assert.strictEqual(boot(noTheme, { ...draculaLink, quota: 'full' }).bg, '#282a36', 'storage full, no theme kept here, a newer built-in: the link\'s (the cookie)');
+        assert.strictEqual(boot(noTheme, { ...forestDracula, quota: 'full' }).bg, '', 'storage full, no theme kept here, a newer custom theme: not its colours');
+        const bigger = link(500, 4000, 'daylight', 0, { scheme: 'manual', text: '125' }, { ...half('#7a4ddb', '#ffffff', 'light', 'daylight'), ts: '1.25', a: { 'data-theme': 'daylight', 'data-ov-text': '125' } });
+        assert.strictEqual(boot(imgManual, bigger).scale, '1.25', 'a newer display at 125%: the link\'s text size');
+        assert.strictEqual(boot(imgManual, { ...bigger, quota: 'full' }).scale, '', 'storage full, a newer display: this site\'s text size, as the loader keeps it');
+        assert.strictEqual(boot(imgManual, { ...bigger, quota: 'full' }).text, '', 'storage full, a newer display: no 125% mark');
+
+        // The review of e9170c41, point 4. A light device; Daylight saved on Img on Auto. A link's newer custom Forest, from
+        // a tab on Auto that showed Forest's light half, Meadow. theme-loader.js adopts the custom Forest (dark) and, Auto on
+        // a light device, paints its light half, the built-in Meadow: the colours that record carries.
+        const meadow = full('#2f855a', '#f2f8f0', 'light', 'meadow');
+        const imgAuto = { ...imgManual, ov_display: JSON.stringify({ scheme: 'auto', at: 3000 }) };
+        const forestMeadow = { ...link(4000, 1000, 'forest', 1, { scheme: 'auto' }, meadow), device: 'light' };
+        assert.deepStrictEqual(boot(imgAuto, forestMeadow), { accent: '#2f855a', bg: '#f2f8f0', theme: 'meadow', referrer: from.referrer }, 'a light device, a link\'s newer custom Forest shown as Meadow: Meadow, as theme-loader.js paints it');
+        assert.strictEqual(boot(imgAuto, forestMeadow).scheme, 'light', 'Meadow\'s colour scheme');
+        // Another light record (a Cloud preview) is not Forest's light half: not its colours.
+        const cloudTry = { ...link(4000, 1000, 'forest', 1, { scheme: 'auto' }, full('#1d4ed8', '#f4f7fb', 'light', 'cloud', { 'data-ov-trying': 'cloud' })), device: 'light' };
+        assert.notStrictEqual(boot(imgAuto, cloudTry).bg, '#f4f7fb', 'a light device, a custom Forest carrying a Cloud preview: not the preview\'s colours');
+        // A dark record of the custom Forest on that light device is not Meadow either: not its colours.
+        assert.notStrictEqual(boot(imgAuto, { ...link(4000, 1000, 'forest', 1, { scheme: 'auto' }, full('#4ade80', '#0f1a14', 'dark', 'forest')), device: 'light' }).bg, '#0f1a14', 'a light device, a custom Forest painted dark: not those colours');
+        // A custom theme without a pair takes its mode from its colours: light ones on a light device are painted as it.
+        const tealLight = { ...link(4000, 1000, 'my-teal', 1, { scheme: 'auto' }, full('#0f766e', '#f0fdfa', 'light', 'vibe')), device: 'light' };
+        assert.deepStrictEqual([boot(imgAuto, tealLight).bg, boot(imgAuto, tealLight).theme], ['#f0fdfa', 'my-teal'], 'a light device, a light custom theme without a pair: its colours, as itself');
     }
 
     // The helper: once even when asked twice; anything that is not a page comes back as it was.
