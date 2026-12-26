@@ -620,7 +620,7 @@ The full OAuth round-trip needs OpenVibe.Network running on port 4000
 - theme-loader.js loads late (deferred), so every page an app sends starts
   its `<head>` with `openvibe-shared/look-boot`: it paints the look this
   browser last painted on the site before the first frame, else the theme
-  picked here, and a link's look only when it is newer
+  picked here, and a link's look only when theme-loader.js will show it
   (`apps/_shared/look.js`, `lookFirst`; the raw `.html` files and the
   render-failure fallbacks too, `lookPages`/`sendPage`). Tests:
   `look-first.test.js` and `look-first-paint-chrome.test.js` in

@@ -5,6 +5,8 @@
 // look-first-paint-chrome.test.js; this one walks every renderer, with or without Chrome, and, from the review of
 // 0175c02c: the raw .html files each app serves (express.static) and the renderers' fallback after a render failure go
 // out the same way, and the boot's two guards hold (a picked theme without ov_paint; a link older than this site's look).
+// From the review of cd28d113: a part of a record (ov_paint {"k":["#ffffff"]}) still paints the picked theme, and with the
+// same theme on both sides a link's newer display wins over its older theme pick, as theme-loader.js merges them.
 const assert = require('assert');
 const fs = require('fs');
 const http = require('http');
@@ -44,7 +46,8 @@ function boot(store, { search = '', referrer = '' } = {}) {
     const localStorage = { getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null) };
     const src = lookTag(lookBootOf('img')).replace(/^<script>|<\/script>$/g, '');
     vm.runInNewContext(src, { document, localStorage, location: { search }, URL, Date, JSON, atob: (b) => Buffer.from(b, 'base64').toString('binary') });
-    return { accent: props['--accent'] || '', bg: props['--bg-primary'] || '', theme: attrs['data-theme'] || '', referrer: document.referrer };
+    const out = { accent: props['--accent'] || '', bg: props['--bg-primary'] || '', theme: attrs['data-theme'] || '', referrer: document.referrer };
+    return Object.defineProperty(out, 'background', { value: document.documentElement.style.background || '' });   // <html>'s own, not compared
 }
 
 (async () => {
@@ -59,17 +62,30 @@ function boot(store, { search = '', referrer = '' } = {}) {
             assert.deepStrictEqual(boot(store), { accent: '#7a4ddb', bg: '#ffffff', theme: 'daylight', referrer: '' }, `a picked theme with ${why}`);
         }
         // ov_paint is what it paints when it is there; nothing kept: nothing painted, the stylesheet's own.
+        // A part of a record (review of cd28d113, point 2): the picked theme over it, the background included.
+        for (const [why, k] of [['the background alone', ['#ffffff']], ['another background alone', ['#000000']], ['every token but one', KEYS.slice(1).map(() => '#123456')]]) {
+            const r = boot({ ov_theme: picked, ov_paint: JSON.stringify({ k, a: {} }) });
+            assert.deepStrictEqual(r, { accent: '#7a4ddb', bg: '#ffffff', theme: 'daylight', referrer: '' }, `a picked theme with ov_paint holding ${why}`);
+            assert.strictEqual(r.background, '#ffffff', `<html>'s background with ov_paint holding ${why}`);
+        }
         assert.strictEqual(boot({ ov_theme: picked, ov_paint: paint('#0000ff', '#000011') }).accent, '#0000ff', 'ov_paint first');
+        assert.strictEqual(boot({ ov_theme: picked, ov_paint: paint('#0000ff', '#000011') }).background, '#000011', 'a whole ov_paint: its background');
         assert.deepStrictEqual(boot({}), { accent: '', bg: '', theme: '', referrer: '' }, 'nothing kept');
         // 2. A link's look from an OpenVibe page: painted only when theme-loader.js keeps it (newer), else this site's own.
         const from = { referrer: 'https://openvibe.network/' };
         const here = { ov_paint: paint('#0000ff', '#000011'), ov_theme: JSON.stringify({ id: 'blue', variables: { '--accent': '#0000ff' }, at: 2000 }), ov_display: JSON.stringify({ at: 2000 }) };
-        const link = (ta, da) => ({ ...from, search: `?q=1&ov_look=${token({ v: 1, ta, da, t: 'teal', p: JSON.parse(paint('#00aaaa', '#001111')) })}` });
+        const link = (ta, da, t = 'teal', c = 0) => ({ ...from, search: `?q=1&ov_look=${token({ v: 1, ta, da, t, c, p: JSON.parse(paint('#00aaaa', '#001111')) })}` });
         assert.deepStrictEqual(boot(here, link(1000, 1000)), { accent: '#0000ff', bg: '#000011', theme: '', referrer: from.referrer }, 'an older link: this site\'s own, the referrer as it was');
         assert.strictEqual(boot(here, link(2000, 2000)).accent, '#0000ff', 'a link as old as this site\'s look: this site\'s own');
         assert.strictEqual(boot(here, link(1000, 3000)).accent, '#0000ff', 'an older theme with a newer display: this site\'s theme');
         assert.strictEqual(boot(here, link(3000, 0)).accent, '#00aaaa', 'a newer theme: the link\'s');
-        assert.strictEqual(boot(here, link(2000, 3000)).accent, '#00aaaa', 'the same theme, a newer display: the link\'s');
+        // theme-loader.js adopts a link's theme only when picked strictly later, so the same date keeps this site's theme.
+        assert.strictEqual(boot(here, link(2000, 3000)).accent, '#0000ff', 'another theme picked at the same time, a newer display: this site\'s theme');
+        // The same built-in theme on both sides (review of cd28d113, point 3): the newer display is what the loader paints.
+        assert.strictEqual(boot(here, link(1000, 3000, 'blue')).accent, '#00aaaa', 'the same theme picked earlier there, a newer display: the link\'s');
+        assert.strictEqual(boot(here, link(2000, 3000, 'blue')).accent, '#00aaaa', 'the same theme, a newer display: the link\'s');
+        assert.strictEqual(boot(here, link(3000, 1000, 'blue')).accent, '#0000ff', 'the same theme picked later there, an older display: this site\'s');
+        assert.strictEqual(boot(here, link(1000, 3000, 'blue', 1)).accent, '#0000ff', 'a custom theme of the same name picked earlier: this site\'s');
         assert.strictEqual(boot({}, link(0, 0)).accent, '#00aaaa', 'nothing kept here: the link\'s');
         assert.strictEqual(boot(here, { ...from, search: '?ov_look=%%%' }).accent, '#0000ff', 'a broken link: this site\'s own');
         assert.strictEqual(boot(here, { search: link(3000, 0).search, referrer: 'https://example.org/' }).accent, '#0000ff', 'not after an OpenVibe page: this site\'s own');

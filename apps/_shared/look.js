@@ -10,10 +10,12 @@
 //
 // lookFirst() drops the old ov_theme script and puts the Tools boot first in <head> (after a leading <meta charset>),
 // once. The Tools boot is the pinned look-boot with two guards around it, so it paints what theme-loader.js will keep:
-// - a link's look (?ov_look= from another OpenVibe page) is painted only when it is newer than this site's own (its theme
-//   picked later, or the same theme and its display changed later), as theme-loader.js adopts it; else this site's own;
-// - when look-boot paints nothing (no ov_paint yet, a malformed one, a season that is over), the theme the visitor
-//   picked here (ov_theme) is painted, as the old script did.
+// - a link's look (?ov_look= from another OpenVibe page) is painted only when theme-loader.js will show it: its theme
+//   picked later than this site's, or, the same built-in theme on both sides, its display changed later (the loader
+//   takes the newer theme and the newer display each on its own); else this site's own;
+// - when look-boot paints nothing (no ov_paint yet, a season that is over) or paints a record that is not a whole one
+//   (missing, malformed, a part of the tokens), the theme the visitor picked here (ov_theme) is painted, as the old
+//   script did.
 // The app passes its own look-boot: this package has no dependencies.
 
 const fs = require('fs');
@@ -24,24 +26,32 @@ const HEAD = /<head(?:\s[^>]*)?>(?:\s*<meta charset=[^>]*>)?/i;
 
 /** The Tools boot around the pinned look-boot (lookBoot.BOOT, its token order lookBoot.KEYS). Plain ES5, inline. */
 function bootScript(lookBoot) {
-    return '(function(){var d=document,e=d.documentElement,s=null,K=' + JSON.stringify(lookBoot.KEYS) + ',own=0;'
+    return '(function(){var d=document,e=d.documentElement,s=null,K=' + JSON.stringify(lookBoot.KEYS) + ',own=0,L=null,R=null,p=null,t=null;'
         + 'try{s=localStorage}catch(x){}'
         + 'function get(k){try{return JSON.parse(s.getItem(k)||"null")}catch(x){return null}}'
         + 'function at(k){var o=get(k);return o&&Number(o.at)>0?Number(o.at):0}'
-        // A link's look against this site's own: theme-loader.js keeps the link's theme only when it was picked later.
-        + 'try{var m=/[?&]ov_look=([^&#]+)/.exec(location.search),p=get("ov_paint"),t=get("ov_theme");'
-        + 'if(m&&d.referrer&&((p&&p.k)||(t&&t.variables))){var L=null,n=Date.now(),c=function(v){v=Number(v)||0;return v>n+6e4?n:v};'
-        + 'try{L=JSON.parse(atob(decodeURIComponent(m[1]).replace(/-/g,"+").replace(/_/g,"/")))}catch(x){}'
-        + 'var lt=L?c(L.ta):0,ld=L?c(L.da):0,ta=at("ov_theme"),da=at("ov_display");'
-        + 'own=!(L&&L.v===1&&lt>=ta&&(lt>ta||ld>da))}}catch(x){}'
+        + 'p=get("ov_paint");t=get("ov_theme");'
+        // The link look-boot would read (?ov_look= after an OpenVibe page, as it tests it), so this boot knows what it paints.
+        + 'try{var m=/[?&]ov_look=([^&#]+)/.exec(location.search);'
+        + 'if(m&&d.referrer&&/(^|\\.)(openvibe\\.[a-z]{2,12}|openre\\.stream)$/i.test(new URL(d.referrer).hostname)&&m[1].length<4000){'
+        + 'L=JSON.parse(atob(decodeURIComponent(m[1]).replace(/-/g,"+").replace(/_/g,"/")));if(!(L&&L.v===1&&L.p))L=null}}catch(x){L=null}'
+        // A link's look against this site's own, as theme-loader.js merges them: the theme from the side picked later, the
+        // display from the side changed later. The same built-in theme on both sides: the display decides the colours.
+        + 'try{if(L&&((p&&p.k)||(t&&t.variables))){var n=Date.now(),c=function(v){v=Number(v)||0;return v>n+6e4?n:v};'
+        + 'var same=!!(t&&typeof t.id==="string"&&t.id===L.t&&!t.custom&&!L.c);'
+        + 'own=!(same?c(L.da)>at("ov_display"):c(L.ta)>at("ov_theme"))}}catch(x){}'
         // look-boot reads a link only after an OpenVibe page: without the referrer it paints this site's own look.
         + 'if(own)try{Object.defineProperty(d,"referrer",{value:"",configurable:true})}catch(x){own=0}'
+        + 'R=L&&!own?L.p:p;'
         + 'try{' + lookBoot.BOOT + '}finally{if(own)try{delete d.referrer}catch(x){}}'
-        // Nothing painted: the theme picked here, as the old ov_theme script did.
-        + 'try{for(var i=0;i<K.length;i++)if(e.style.getPropertyValue(K[i]))return;'
-        + 'var T=get("ov_theme"),v=T&&T.variables;if(!v||typeof v!=="object")return;'
+        // The theme picked here, as the old ov_theme script painted it, when look-boot painted nothing or its record is
+        // not a whole one (theme-loader.js writes every token, painted or empty): a part of a look is not left standing.
+        + 'try{var w=R&&Array.isArray(R.k)&&R.k.length===K.length;'
+        + 'if(w)for(var i=0;i<K.length;i++)if(e.style.getPropertyValue(K[i]))return;'
+        + 'var v=t&&t.variables;if(!v||typeof v!=="object")return;'
         + 'for(var k in v)if(k.charAt(0)==="-"&&k.charAt(1)==="-")e.style.setProperty(k,String(v[k]));'
-        + 'if(typeof T.id==="string"&&/^[a-z0-9-]{1,40}$/.test(T.id))e.setAttribute("data-theme",T.id)}catch(x){}})();';
+        + 'if(!w){if(v["--bg-primary"])e.style.background=String(v["--bg-primary"]);if(v["--text-primary"])e.style.color=String(v["--text-primary"])}'
+        + 'if(typeof t.id==="string"&&/^[a-z0-9-]{1,40}$/.test(t.id))e.setAttribute("data-theme",t.id)}catch(x){}})();';
 }
 
 const _scripts = new WeakMap();
