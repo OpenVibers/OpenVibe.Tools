@@ -4,6 +4,39 @@ The Tools apps' shared runtime. Each app declares the range it needs as `"openvi
 its `package.json`, and refuses to boot when this checkout does not satisfy it (`version.js`). A
 breaking change bumps the major and every app's range in the same commit.
 
+## 1.4.0 — 2026-12-25
+
+Additive (the owner, 12-25: the page flashes blue, then teal):
+
+- `look.js`: `lookFirst(html, lookBoot)` puts openvibe-shared/look-boot first in a page's `<head>` (after a leading
+  `<meta charset>`), once, and drops the pages' old inline script that painted only a theme the visitor picked
+  (`ov_theme`). The app passes its own pinned `openvibe-shared/look-boot`; anything that is not a page passes untouched.
+  Every app's html renderer uses it (the gateway's home shell writes the tag itself, `lookTag(lookBoot)`).
+- The tag is the pinned look-boot with guards, so it paints what theme-loader.js will show: with a link (`?ov_look=`),
+  the colours of the side whose theme and display (Auto, seasonal) the loader keeps, the same built-in theme or the
+  default on both sides counting as either, the theme deciding when the sides differ in both; the text size and display
+  marks of the side whose display it keeps. A link's colours count only when its record shows the theme the link names
+  (or a season, or under Auto that theme's other half, the one theme-loader.js pairs with it, read from the pinned
+  loader): a theme previewed there without saving is not painted. A link's custom theme is the exception: theme-loader.js
+  takes the link's record itself for that theme's variables (more than 8 colour values), so those colours are painted, in
+  the mode the loader gives the theme, without a season; under Auto in the other mode the loader paints the theme's
+  built-in half, so a record showing that very half (Forest's Meadow on a light device) is painted as it. A link's theme
+  and display count only when theme-loader.js can write them: a built-in it knows or a custom theme, and each only when
+  this site's storage takes the write: with storage full the loader keeps this site's records, and so does the boot.
+  The boot measures each write as theme-loader.js makes it (the display record readDisplay() and the link's values make,
+  its zone checked with the loader's own zoneOk(); a built-in's variables by id, read from the pinned loader) and sets
+  that room aside in a one-letter probe key that the storage does not hold, then removes it. It never writes, nor
+  removes, a key it did not create, and probes nothing unless a link's date is newer than this site's. Under Auto, colours painted in the other half than
+  the device's are not painted, nor this site's Auto colours in the other mode than its theme once the loader takes a
+  link's newer manual display. When look-boot paints nothing or a record that is not a whole one (`ov_paint` missing, broken or holding a
+  part of the tokens), the theme picked here (`ov_theme`) is painted over it, as the old script did, `<html>`'s
+  background, colour and colour scheme included. `lookFirst` also drops the same `ov_theme` script from openvibe-shared's
+  app-icon head tags (the gateway's home shell goes through `lookFirst`): run after the boot, it painted the picked
+  theme's own variables over the look the boot chose.
+- `lookPages(dir, lookBoot, { extensions, cacheControl })`: middleware in front of `express.static`, so the raw `.html`
+  files (`/index.html`, `/net.html`…) go out through `lookFirst` too; `sendPage(res, file, lookBoot)` for a renderer's
+  fallback after a render failure. Every app mounts it.
+
 ## 1.3.0 — 2026-12-21
 
 Additive (plan card 88, PRODUCT-03):

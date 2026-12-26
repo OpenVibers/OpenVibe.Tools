@@ -617,6 +617,14 @@ The full OAuth round-trip needs OpenVibe.Network running on port 4000
 - Browser pages load the shared files (theme-loader, navbar, …) from their
   own app's pinned copy at `/shared/` (`apps/_shared/release.js`,
   `openvibe-shared/serve`), not from openvibe.network.
+- theme-loader.js loads late (deferred), so every page an app sends starts
+  its `<head>` with `openvibe-shared/look-boot`: it paints the look this
+  browser last painted on the site before the first frame, else the theme
+  picked here, and of a link's look what theme-loader.js will show of it
+  (`apps/_shared/look.js`, `lookFirst`; the raw `.html` files and the
+  render-failure fallbacks too, `lookPages`/`sendPage`). Tests:
+  `look-first.test.js` and `look-first-paint-chrome.test.js` in
+  `apps/gateway/test`.
 
 ## Security
 

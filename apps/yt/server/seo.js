@@ -14,6 +14,8 @@ const fs = require('fs');
 const path = require('path');
 const { canonicalHostFor, requestHost, isLocalHost } = require('../../_shared/host-role');
 const serve = require('openvibe-shared/serve');
+const { lookFirst } = require('../../_shared/look');
+const lookBoot = require('openvibe-shared/look-boot');
 const { frameFor } = require('./frame');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
@@ -134,7 +136,7 @@ function baseHtml() {
 
 function renderIndex(canonicalHost) {
     if (process.env.NODE_ENV !== 'development' && _cache.has(canonicalHost)) return _cache.get(canonicalHost);
-    const out = baseHtml()
+    const out = lookFirst(baseHtml(), lookBoot)
         .replace('<!--OV:HEAD-->', headTags(canonicalHost))
         .replace('<!--OV:CONTENT-->', contentBlock())
         // The frame itself: the head, the box, the answer slot, the family, the folds and "People also use".

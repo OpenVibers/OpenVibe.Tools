@@ -133,6 +133,8 @@ app.get('/js/tool-frame.js', (_req, res) => {
 });
 
 // ── Static files ───────────────────────────────────────────
+// The .html files go out with the look first in <head>, not raw (apps/_shared/look.js; express.static would send the old script).
+app.use(require('../../_shared/look').lookPages(path.join(__dirname, '..', 'public'), require('openvibe-shared/look-boot'), { extensions: true, cacheControl: 'public, max-age=3600' }));
 app.use(express.static(path.join(__dirname, '..', 'public'), {
   maxAge: '1h',
   extensions: ['html'],

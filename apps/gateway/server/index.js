@@ -526,7 +526,7 @@ function sendTool(req, res, file) {
         return res.send(renderTool(file, subdomainOf(req), req.ovHost && req.ovHost.canonicalHost, req.query));
     } catch (err) {
         console.error('[SEO] render failed:', err.message);
-        return res.sendFile(file);
+        return require('../../_shared/look').sendPage(res, file, require('openvibe-shared/look-boot'));
     }
 }
 
@@ -636,6 +636,8 @@ require('openvibe-shared/agent-layer').mount(app, {
     descriptor: require('./agent-descriptor'),
     render: require('./pages/agent-pages').createAgentPages({ opens: toolOpens }).renderPublicPage,
 });
+// The .html files go out with the look first in <head>, not raw (apps/_shared/look.js; express.static would send the old script).
+app.use(require('../../_shared/look').lookPages(path.join(__dirname, '..', 'public'), require('openvibe-shared/look-boot')));
 app.use(express.static(path.join(__dirname, '..', 'public'), {
     setHeaders(res, filePath) {
         if (filePath.endsWith('.js') || filePath.endsWith('.css')) {

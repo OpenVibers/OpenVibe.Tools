@@ -20,6 +20,8 @@ const path = require('path');
 const kit = require('openvibe-shared/kit');
 const serve = require('openvibe-shared/serve');
 const frame = require('../../_shared/frame')({ kit, serve });
+const { lookFirst } = require('../../_shared/look');
+const lookBoot = require('openvibe-shared/look-boot');
 const { canonicalHostFor, restampHead } = require('../../_shared/host-role');
 const { SPECS } = require('../../maps/server/descriptors');
 
@@ -109,7 +111,7 @@ let _parts = null;
 /** The page's own parts, read once: the box and the answer. */
 function parts() {
     if (_parts) return _parts;
-    const html = fs.readFileSync(FILE, 'utf8');
+    const html = lookFirst(fs.readFileSync(FILE, 'utf8'), lookBoot);
     _parts = {
         box: pick(html, /<!--OVK:BOX-->([\s\S]*?)<!--\/OVK:BOX-->/),
         answer: pick(html, /<!--OVK:ANSWER-->([\s\S]*?)<!--\/OVK:ANSWER-->/),
