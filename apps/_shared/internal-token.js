@@ -70,4 +70,4 @@ function requireInternalAccess(o = {}) {
     };
 }
 
-module.exports = { checkAccess, requireInternalAccess, ANALYTICS_CAPABILITY };
+module.exports = { checkAccess, requireInternalAccess, loopbackOnly, ANALYTICS_CAPABILITY };

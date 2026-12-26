@@ -86,6 +86,12 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-gw-internal-'));
         r = await get();
         assert.strictEqual(r.status, 401, JSON.stringify(await r.json()));
 
+        // 9. The other loopback-only address, a job's placement on somebody's own computer: it answers (it threw "loopbackOnly
+        // is not a function" on every call, so every such job ran on the shared host), and only from this machine.
+        const dispatch = (headers = {}) => fetch(`${gw.base}/api/internal/workers/dispatch`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: '{"job_id":"nope"}' });
+        assert.strictEqual((await dispatch()).status, 400, 'a job id that is none');
+        assert.strictEqual((await dispatch({ 'X-Forwarded-For': '203.0.113.5' })).status, 404, 'not through the proxy');
+
         console.log('gateway internal analytics: token (tools.analytics.read) opens and is forwarded, 403 without it, 401 for wrong audience/sandbox/bad Bearer, the key alone is 401, proxied refused');
     } finally {
         if (gw) await gw.kill();
