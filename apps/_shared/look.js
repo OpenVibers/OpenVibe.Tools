@@ -16,7 +16,8 @@
 //   behind them (its Auto and seasonal switches); when the two sides differ in both, the theme decides. The text size
 //   and the other display marks come from the side whose display the loader keeps. The link's colours count only when
 //   its record shows the theme the link names, or under Auto the other half theme-loader.js pairs with it (a theme
-//   previewed there without saving does not: the loader paints the saved one);
+//   previewed there without saving does not: the loader paints the saved one). A custom theme is the exception: the
+//   loader takes the link's record itself for its variables, so those colours are painted, in the theme's mode;
 // - under Auto, colours painted in the other half than the device's (the device changed since) are not painted; this
 //   site's colours painted under its Auto are not painted either when the loader takes a link's newer manual display and
 //   they are in the other mode than this site's theme (manual paints the theme as it is);
@@ -34,6 +35,8 @@ const path = require('path');
 // dark device, Daylight's white over its dark half; a link's newer theme). The Tools boot paints that theme when it must.
 const OLD = /(?:<!-- Critical theme bootstrap \(ov-theme-boot\)[\s\S]*?-->\s*)?<script>\s*\(function\(\)\{try\{var (?:raw|r)=localStorage\.getItem\('ov_theme'\)[\s\S]*?<\/script>[ \t]*\r?\n?/g;
 const HEAD = /<head(?:\s[^>]*)?>(?:\s*<meta charset=[^>]*>)?/i;
+// The colour values look-boot and theme-loader.js pass (SAFE_VALUE), the same in both.
+const SAFE = /^(#[0-9a-f]{3,8}|rgba?\([0-9.,\s%]+\)|[0-9.,\s]+|light|dark|(-?[0-9.]+(px)?\s+){2,4}rgba?\([0-9.,\s%]+\))$/i;
 
 /**
  * theme-loader.js's light and dark halves, read from the loader beside the app's pinned look-boot, as look-boot reads its
@@ -62,7 +65,7 @@ function halves(lookBoot) {
 function bootScript(lookBoot) {
     const { pairs, base } = halves(lookBoot);
     return '(function(){var d=document,e=d.documentElement,s=null,K=' + JSON.stringify(lookBoot.KEYS) + ',L=null,R=null,p=null,t=null,D=null,'
-        + 'H={},Q={},Z=' + JSON.stringify(base) + ',md=function(x){return x==="light"||x==="dark"?x:""};'
+        + 'H={},Q={},Z=' + JSON.stringify(base) + ',ok=' + SAFE + ',md=function(x){return x==="light"||x==="dark"?x:""};'
         // theme-loader.js's light and dark halves of each built-in, both ways (H.daylight: "violet-hour"), and their modes
         // (Q.daylight: "light").
         + 'try{for(var g=' + JSON.stringify(pairs) + '.split(","),j=0,f;j<g.length;j++){f=g[j].split(":");if(f.length===2){H[f[0]]=f[1];H[f[1]]=f[0];Q[f[0]]="dark";Q[f[1]]="light"}}}catch(x){}'
@@ -87,7 +90,11 @@ function bootScript(lookBoot) {
         // pair the default's half in the record's mode. Any other theme there is a preview.
         + 'var pa=P.a&&typeof P.a==="object"?P.a:{},th=pa["data-theme"],pm=md(pa["data-theme-mode"])||md(P.k[K.indexOf("--color-scheme")]),'
         + 'hf=typeof L.t==="string"&&H.hasOwnProperty(L.t)?H[L.t]:pm==="light"?H[Z]:Z,'
-        + 'own=!th||th===L.t||!!pa["data-ov-season"]||!!ld&&ld.scheme==="auto"&&th===hf;'
+        // A custom theme is another matter: theme-loader.js (adoptLook) takes the link's record itself for its variables,
+        // the colour values look-boot would pass (more than 8, or it keeps this site's theme), whatever that tab showed.
+        + 'nk=0;for(var i=0;i<K.length;i++)if(ok.test(String(P.k[i]||"")))nk++;'
+        + 'var cu=!!L.c&&!!s&&typeof L.t==="string"&&/^[a-z0-9][a-z0-9-]{0,63}$/.test(L.t)&&nk>8,'
+        + 'own=L.c?cu:!th||th===L.t||!!pa["data-ov-season"]||!!ld&&ld.scheme==="auto"&&th===hf;'
         + 'if(!p&&!(t&&t.variables)){C=own?P:null;V=P}else{var n=Date.now(),c=function(v){v=Number(v)||0;return v>n+6e4?n:v};'
         + 'var tl=c(L.ta)>at(t),dl=!!ld&&c(L.da)>at(D),o=D||{},q=ld||o;'
         // The same theme on both sides: a built-in of the same name, or neither side picked one (the default on both).
@@ -101,11 +108,14 @@ function bootScript(lookBoot) {
         + 'if(C===p&&p&&(!tl||same)&&o.scheme==="auto"&&!(M&&M.scheme==="auto")){var tm=t?md(t.variables&&typeof t.variables==="object"?t.variables["--color-scheme"]:""):md(Q[Z]),'
         + 'h=md(p.a&&typeof p.a==="object"?p.a["data-theme-mode"]:"")||md(p.k[K.indexOf("--color-scheme")]);if(tm&&h&&h!==tm)C=null}}}}catch(x){C=V=L?L.p:p}'
         // Auto paints the device's light or dark half: colours painted in the other half are not what the loader shows.
-        + 'try{if(C&&M&&M.scheme==="auto"){var h=(C.a&&C.a["data-theme-mode"])||C.k[K.indexOf("--color-scheme")];'
+        // A custom theme taken from the link is in the mode theme-loader.js gives it (modeOf): its built-in's, else its own.
+        + 'var cv=!!(L&&C&&C===L.p&&cu);'
+        + 'try{if(C&&M&&M.scheme==="auto"){var h=cv?Q[L.t]||(C.k[K.indexOf("--color-scheme")]==="light"?"light":"dark"):(C.a&&C.a["data-theme-mode"])||C.k[K.indexOf("--color-scheme")];'
         + 'if((h==="light"||h==="dark")&&h!==(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"))C=null}}catch(x){}'
         + 'try{var a={},y=C&&C.a&&typeof C.a==="object"?C.a:{},z=V&&V.a&&typeof V.a==="object"?V.a:{},r=/^data-(theme|ov-season)/;'
-        + 'for(var j in y)if(r.test(j))a[j]=y[j];for(j in z)if(!r.test(j))a[j]=z[j];'
-        + 'R=C||V?{k:C&&Array.isArray(C.k)?C.k:[],a:a,ts:V?V.ts:"",u:C?C.u:0}:null}catch(x){R=null}'
+        // That custom theme painted as itself, without a season (theme-loader.js seasons only the default).
+        + 'for(var j in y)if(r.test(j)&&!(cv&&j==="data-ov-season"))a[j]=y[j];if(cv)a["data-theme"]=L.t;for(j in z)if(!r.test(j))a[j]=z[j];'
+        + 'R=C||V?{k:C&&Array.isArray(C.k)?C.k:[],a:a,ts:V?V.ts:"",u:C&&!cv?C.u:0}:null}catch(x){R=null}'
         // look-boot paints R: its own colour checks, the season's end, the canvas. It reads no link and no storage of its own.
         + '(function(localStorage,location){' + lookBoot.BOOT + '})({getItem:function(k){return k==="ov_paint"?JSON.stringify(R):null}},{search:""});'
         // The theme picked here, as the old ov_theme script painted it, when look-boot painted nothing or its record is

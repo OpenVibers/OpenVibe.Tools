@@ -17,6 +17,8 @@
 // From the review of 163f2b4f: this site's colours painted under Auto are not kept when the loader takes a link's newer
 // manual display and they are in the other mode than this site's theme (the gateway's home too); and a record that
 // follows the device is a theme's other half only when it is the half theme-loader.js pairs with it.
+// From the review of 39dc2af5: a link's newer custom theme paints the colours its record carries, whatever that tab
+// previewed, since theme-loader.js takes that record for the custom theme's variables.
 const assert = require('assert');
 const fs = require('fs');
 const http = require('http');
@@ -214,8 +216,26 @@ function headPaints(name, html) {
         assert.strictEqual(boot({}, forestTry).bg, '', 'nothing kept here, Auto, a dark preview of another theme: not its colours');
         assert.strictEqual(boot({}, { ...link(1000, 4000, 'daylight', 0, { scheme: 'auto' }, preview), device: 'dark' }).bg, '#0d0d0f', 'nothing kept here, Auto, Daylight\'s dark half: the link\'s');
         // A theme without a pair (a custom one) follows the device with the default's half: that record is its other half.
-        const custom = { ...link(1000, 4000, 'my-teal', 1, { scheme: 'auto' }, half('#8b5cf6', '#0b0b12', 'dark', 'vibe')), device: 'dark' };
+        // A link's custom theme is its record itself (theme-loader.js adoptLook: the record's colour values, more than 8 of
+        // them, become the theme's variables), so the record is a whole one, as theme-loader.js writes it.
+        const full = (accent, bg, mode, id, more = {}) => ({ k: KEYS.map((k) => ({ '--accent': accent, '--bg-primary': bg, '--color-scheme': mode }[k] || '#808080')), a: { 'data-theme': id, 'data-theme-mode': mode, ...more } });
+        const custom = { ...link(1000, 4000, 'my-teal', 1, { scheme: 'auto' }, full('#8b5cf6', '#0b0b12', 'dark', 'vibe')), device: 'dark' };
         assert.strictEqual(boot({}, custom).bg, '#0b0b12', 'a custom theme under Auto on a dark device: the default\'s dark half, the link\'s');
+        assert.strictEqual(boot({}, { ...link(1000, 4000, 'my-teal', 1, { scheme: 'auto' }, half('#8b5cf6', '#0b0b12', 'dark', 'vibe')), device: 'dark' }).bg, '', 'a custom theme\'s record with too few colours: theme-loader.js does not take it, nor does the boot');
+
+        // The review of 39dc2af5, point 3. Daylight saved on Img under Auto, painted in its dark half on a dark device. On
+        // another site a customised Forest saved later, on Auto, with Daylight previewed (?ov-try=: that tab paints Daylight
+        // as it is). theme-loader.js on Img takes the link's custom Forest with the record's colours for its variables and,
+        // Forest being dark like the device, paints them: white. Not Img's Violet Hour.
+        const daylightTry = full('#7a4ddb', '#ffffff', 'light', 'daylight', { 'data-ov-trying': 'daylight' });
+        const customForest = { ...link(4000, 1000, 'forest', 1, { scheme: 'auto' }, daylightTry), device: 'dark' };
+        assert.deepStrictEqual(boot(img, customForest), { accent: '#7a4ddb', bg: '#ffffff', theme: 'forest', referrer: from.referrer }, 'a link\'s newer custom Forest carrying a Daylight preview: the colours theme-loader.js adopts for it');
+        assert.strictEqual(boot(img, { ...link(500, 1000, 'forest', 1, { scheme: 'auto' }, daylightTry), device: 'dark' }).bg, '#0d0d0f', 'the same custom Forest picked earlier there: Img\'s own Violet Hour');
+        // A custom theme that tab painted as the default's half under a season: the loader adopts those colours as the
+        // custom theme's own (no season on a custom theme), so a season since over does not stop them.
+        const seasonal = { ...full('#5eead4', '#0a1a2a', 'dark', 'frost', { 'data-ov-season': 'winter' }), u: 1 };
+        const r3 = boot({}, { ...link(1000, 4000, 'my-teal', 1, { scheme: 'auto' }, seasonal), device: 'dark' });
+        assert.deepStrictEqual([r3.bg, r3.theme], ['#0a1a2a', 'my-teal'], 'a custom theme painted under a season that is over: its colours, as the custom theme');
     }
 
     // The helper: once even when asked twice; anything that is not a page comes back as it was.
