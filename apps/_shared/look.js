@@ -14,7 +14,9 @@
 //   from the side picked later, the display from the side changed later, each on its own. The colours come from the
 //   link when the loader keeps its theme (or the same built-in theme, or the default on both sides) and the display
 //   behind them (its Auto and seasonal switches); when the two sides differ in both, the theme decides. The text size
-//   and the other display marks come from the side whose display the loader keeps;
+//   and the other display marks come from the side whose display the loader keeps. The link's colours count only when
+//   its record shows the theme the link names (a theme previewed there without saving does not: the loader paints the
+//   saved one);
 // - under Auto, colours painted in the other half than the device's (the device changed since) are not painted;
 // - when look-boot paints nothing (no ov_paint yet, a season that is over, a record left out above) or paints a record
 //   that is not a whole one (missing, malformed, a part of the tokens), the theme the visitor picked here (ov_theme) is
@@ -44,15 +46,23 @@ function bootScript(lookBoot) {
         // display from the side changed later, each on its own. The colours follow the theme, and the display's Auto and
         // seasonal switches; the text size and the other display marks follow the display alone.
         + 'var C=p,V=p,M=D;'
-        + 'try{if(L){var P=L.p;'
-        + 'if(!p&&!(t&&t.variables))C=V=P;else{var n=Date.now(),c=function(v){v=Number(v)||0;return v>n+6e4?n:v};'
-        + 'var tl=c(L.ta)>at(t),ld=L.d&&typeof L.d==="object"?L.d:null,dl=!!ld&&c(L.da)>at(D),o=D||{},q=ld||o;'
+        + 'try{if(L){var P=L.p,ld=L.d&&typeof L.d==="object"?L.d:null;'
+        // The link's colours are those of the theme it names (L.t) only when its record shows that theme: the link names
+        // the saved theme, but its record is what that tab painted, a theme previewed without saving (?ov-try=) too. The
+        // record names it (data-theme), or a season stands in (a preview drops that mark), or that tab follows the device
+        // and painted the theme's other half (another light or dark mode than this site's saved copy of the theme).
+        + 'var pa=P.a&&typeof P.a==="object"?P.a:{},th=pa["data-theme"],md=function(x){return x==="light"||x==="dark"?x:""},'
+        + 'tv=t&&t.id===L.t&&t.variables&&typeof t.variables==="object"?md(t.variables["--color-scheme"]):"",'
+        + 'pm=md(pa["data-theme-mode"])||md(P.k[K.indexOf("--color-scheme")]),'
+        + 'own=!th||th===L.t||!!pa["data-ov-season"]||!!ld&&ld.scheme==="auto"&&(!tv||!pm||pm!==tv);'
+        + 'if(!p&&!(t&&t.variables)){C=own?P:null;V=P}else{var n=Date.now(),c=function(v){v=Number(v)||0;return v>n+6e4?n:v};'
+        + 'var tl=c(L.ta)>at(t),dl=!!ld&&c(L.da)>at(D),o=D||{},q=ld||o;'
         // The same theme on both sides: a built-in of the same name, or neither side picked one (the default on both).
         + 'var same=!L.c&&(t?typeof t.id==="string"&&t.id===L.t&&!t.custom:!(c(L.ta)>0));'
         + 'var eq=(o.scheme==="auto")===(q.scheme==="auto")&&(o.seasonal==="off")===(q.seasonal==="off");'
         // The link's colours when the loader keeps its theme and the display behind them; the theme decides when the
         // two sides differ in both. The link's text size and marks when the loader takes its display.
-        + 'C=(same?dl||eq:tl)?P:p;if(dl){V=P;M=ld}}}}catch(x){C=V=L?L.p:p}'
+        + 'C=(same?dl||eq:tl)&&own?P:p;if(dl){V=P;M=ld}}}}catch(x){C=V=L?L.p:p}'
         // Auto paints the device's light or dark half: colours painted in the other half are not what the loader shows.
         + 'try{if(C&&M&&M.scheme==="auto"){var h=(C.a&&C.a["data-theme-mode"])||C.k[K.indexOf("--color-scheme")];'
         + 'if((h==="light"||h==="dark")&&h!==(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"))C=null}}catch(x){}'

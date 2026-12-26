@@ -15,7 +15,8 @@ Additive (the owner, 12-25: the page flashes blue, then teal):
 - The tag is the pinned look-boot with guards, so it paints what theme-loader.js will show: with a link (`?ov_look=`),
   the colours of the side whose theme and display (Auto, seasonal) the loader keeps, the same built-in theme or the
   default on both sides counting as either, the theme deciding when the sides differ in both; the text size and display
-  marks of the side whose display it keeps. Under Auto, colours painted in the other half than the device's are not
+  marks of the side whose display it keeps. A link's colours count only when its record shows the theme the link names
+  (or a season, or that theme's other half under Auto): a theme previewed there without saving is not painted. Under Auto, colours painted in the other half than the device's are not
   painted. When look-boot paints nothing or a record that is not a whole one (`ov_paint` missing, broken or holding a
   part of the tokens), the theme picked here (`ov_theme`) is painted over it, as the old script did.
 - `lookPages(dir, lookBoot, { extensions, cacheControl })`: middleware in front of `express.static`, so the raw `.html`

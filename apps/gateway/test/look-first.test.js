@@ -132,6 +132,27 @@ function boot(store, { search = '', referrer = '', device = '' } = {}) {
         assert.deepStrictEqual([r.accent, r.scale, r.text], ['#0000ff', '', ''], 'this site\'s theme, the link\'s newer display');
         const r2 = boot(picks, link(4000, 500, 'teal', 0, { text: '100' }, scaled('')));
         assert.deepStrictEqual([r2.accent, r2.scale, r2.text], ['#2dd4bf', '1.25', '125'], 'the link\'s newer theme, this site\'s newer display');
+
+        // The review of 2d623932, point 3. Daylight saved on manual on both sites; on the site with the older settings,
+        // Violet Hour previewed without saving (?ov-try=). Its link names the saved Daylight (theme-loader.js lookToken:
+        // t is the theme shown, not the one tried) but carries what that tab painted, the preview (data-theme violet-hour).
+        // The loader on Img keeps Daylight: the first paint is Img's own Daylight, not the preview's colours.
+        const manual = { ...img, ov_display: JSON.stringify({ scheme: 'manual', at: 3000 }), ov_paint: JSON.stringify(half('#7a4ddb', '#ffffff', 'light', 'daylight')) };
+        const preview = half('#b9a2ff', '#0d0d0f', 'dark', 'violet-hour');
+        const tried = link(1000, 1000, 'daylight', 0, { scheme: 'manual' }, preview);
+        assert.deepStrictEqual(boot(manual, { ...tried, device: 'light' }), { accent: '#7a4ddb', bg: '#ffffff', theme: 'daylight', referrer: from.referrer }, 'a link carrying a preview of another theme: this site\'s saved Daylight');
+        assert.strictEqual(boot(manual, link(1000, 4000, 'daylight', 0, { scheme: 'manual' }, preview)).bg, '#ffffff', 'the preview with a newer display there: still not its colours');
+        assert.strictEqual(boot(manual, link(4000, 1000, 'daylight', 0, { scheme: 'manual' }, preview)).bg, '#ffffff', 'the preview with Daylight picked later there: still not its colours');
+        assert.strictEqual(boot({}, tried).bg, '', 'nothing kept here, a link carrying a preview: not its colours');
+        assert.strictEqual(boot(manual, link(1000, 4000, 'daylight', 0, { scheme: 'manual' }, half('#7a4ddb', '#fafafa', 'light', 'daylight'))).bg, '#fafafa', 'the link painting the theme it names: its colours');
+        // Following the device on both sides: a preview in the device's own mode (Cloud, light) is not Daylight's other
+        // half, so not painted; Daylight's dark half (Violet Hour) painted for a dark device is, as before.
+        const auto = { ...manual, ov_display: JSON.stringify({ scheme: 'auto', at: 3000 }) };
+        assert.strictEqual(boot(auto, { ...link(1000, 4000, 'daylight', 0, { scheme: 'auto' }, half('#1d4ed8', '#f4f7fb', 'light', 'cloud')), device: 'light' }).bg, '#ffffff', 'Auto, a preview in the same mode: this site\'s Daylight');
+        assert.strictEqual(boot(auto, { ...link(1000, 4000, 'daylight', 0, { scheme: 'auto' }, preview), device: 'dark' }).bg, '#0d0d0f', 'Auto, Daylight\'s dark half for a dark device: the link\'s');
+        // A season standing in for the default look (a preview drops data-ov-season): the link's colours.
+        const winter = { ...half('#5eead4', '#0a1a2a', 'dark', 'frost'), a: { 'data-theme': 'frost', 'data-ov-season': 'winter' } };
+        assert.strictEqual(boot(qr, link(0, 2000, 'vibe', 0, { text: '100' }, winter)).bg, '#0a1a2a', 'the season on the default look: the link\'s colours');
     }
 
     // The helper: once even when asked twice; anything that is not a page comes back as it was.
