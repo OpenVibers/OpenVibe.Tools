@@ -50,6 +50,7 @@ const ev = (id, type, payload) => ({ event_id: id, event_type: type, source: 'ne
             exempt: {
                 account_data_events: 'the ledger of requests itself: which export and deletion Tools applied',
                 analytics_events: 'the tracker\'s own rows: its user_id is a local counter, not a subject, and the rows are not keyed by a person',
+                token_revocations: 'the sign-out-everywhere cutoff (a subject id and timestamps, nothing else): kept on a deletion, as Live keeps it, because erasing it would let the person\'s tokens issued before the cutoff verify again until they expire',
             },
         });
         assert.deepStrictEqual(missing, [], `a table with a person column is neither covered nor exempted: ${missing.join(', ')}`);

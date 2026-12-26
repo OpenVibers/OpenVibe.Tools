@@ -13,6 +13,9 @@
  * - the analytics (analytics_events): the tracker's own rows. Its user_id is a local counter, not a subject, and
  *   the rows are not keyed by a person (the guard's exemption says so);
  * - the guard's abuse log (guard_abuse): an address hash and a service principal, never a person.
+ * - the sign-out-everywhere cutoffs (token_revocations.subject_id, ./revocation-events.js): a security record, a
+ *   subject id and timestamps only. It stays on a deletion (as Live keeps its own): erasing it would let the
+ *   person's tokens issued before the cutoff verify again until they expire (the guard's exemption says so);
  * - the tools they made (made_tools.owner_subject): their own content, so it goes in their export and goes with the
  *   account. Its run count is everyone's runs, never who ran it.
  *
