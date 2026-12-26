@@ -17,7 +17,7 @@ const fs = require('fs');
 const path = require('path');
 const serve = require('openvibe-shared/serve');
 const { canonicalHostFor, ownHost } = require('../../_shared/host-role');
-const { lookFirst } = require('../../_shared/look');
+const { lookFirst, sendPage } = require('../../_shared/look');
 const lookBoot = require('openvibe-shared/look-boot');
 const { DOMAIN_MAP } = require('./domain-map');
 const { frameFor } = require('./frame');
@@ -118,7 +118,7 @@ function sendIndex(req, res) {
         return res.send(renderIndex(req.ctx || {}, host, canonicalHostFor(req, host)));
     } catch (err) {
         console.error('[SEO] render failed:', err.message);
-        return res.sendFile(path.join(PUBLIC, 'index.html'));
+        return sendPage(res, path.join(PUBLIC, 'index.html'), lookBoot);
     }
 }
 

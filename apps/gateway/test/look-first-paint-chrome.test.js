@@ -7,6 +7,9 @@
 // --accent and --bg-primary on <html> as the finished first visit: on the default look, on a picked light theme, and on
 // "follow the device" with the device on light. The clock is mid-December in both visits, so the default look is the
 // winter season's (not the stylesheets' own colours) on any day the test runs.
+// Two more, from the review of 0175c02c: a picked theme whose ov_paint is gone or broken still paints the picked theme
+// (the old script did); and a link from a tab with an older theme (?ov_look=, from an OpenVibe page) does not paint its
+// look over this site's newer pick, which theme-loader.js keeps.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -46,16 +49,27 @@ const READ = `(() => { const s = getComputedStyle(document.documentElement);
   return { accent: s.getPropertyValue('--accent').trim(), bg: s.getPropertyValue('--bg-primary').trim(), paint: !!localStorage.getItem('ov_paint') }; })()`;
 const PICKED = require('openvibe-shared/builtin-themes').BUILTIN_THEMES.find((t) => t.id === 'daylight');
 const set = (key, value) => `localStorage.setItem(${JSON.stringify(key)}, ${JSON.stringify(JSON.stringify(value))})`;
+const OTHER = require('openvibe-shared/builtin-themes').BUILTIN_THEMES.find((t) => t.id !== PICKED.id && t.variables['--accent'] && t.variables['--accent'] !== PICKED.variables['--accent']);
+const KEYS = require('openvibe-shared/look-boot').KEYS;
+// A link from a tab whose theme (OTHER) was picked long before this site's: theme-loader.js keeps this site's.
+const OLDER_LINK = Buffer.from(JSON.stringify({ v: 1, d: {}, da: 1, t: OTHER.id, c: 0, ta: 1, p: { k: KEYS.map((k) => OTHER.variables[k] || ''), a: { 'data-theme': OTHER.id }, ts: '', u: 0, at: 1 } }))
+    .toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const FROM_OPENVIBE = `Object.defineProperty(Document.prototype, 'referrer', { configurable: true, get() { return 'https://openvibe.network/'; } });`;
+const PICK = set('ov_theme', { id: PICKED.id, variables: PICKED.variables });
 const LOOKS = {
     default: { scheme: 'dark', before: null },
-    picked: { scheme: 'dark', before: set('ov_theme', { id: PICKED.id, variables: PICKED.variables }) },
+    picked: { scheme: 'dark', before: PICK },
     device: { scheme: 'light', before: set('ov_display', { scheme: 'auto' }) },
+    'picked, ov_paint gone': { scheme: 'dark', before: PICK, then: `localStorage.removeItem('ov_paint')` },
+    'picked, ov_paint broken': { scheme: 'dark', before: PICK, then: `localStorage.setItem('ov_paint', '{"k":')` },
+    'picked, a link from an older tab': { scheme: 'dark', before: set('ov_theme', { id: PICKED.id, variables: PICKED.variables, at: Date.parse('2026-12-15T12:00:00Z') }), query: `?ov_look=${OLDER_LINK}`, referrer: true },
 };
 
-async function visit(browser, context, url, { scheme, block, before }) {
+async function visit(browser, context, url, { scheme, block, before, referrer = false }) {
     const p = await h.openPage(browser, context, { width: 1280, block });
     try {
         await p.send('Page.addScriptToEvaluateOnNewDocument', { source: CLOCK });
+        if (referrer) await p.send('Page.addScriptToEvaluateOnNewDocument', { source: FROM_OPENVIBE });
         await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
         if (before) { await p.goto(url, { maxMs: 8000 }); await p.evaluate(before); }
         await p.goto(url, { maxMs: 8000 });
@@ -73,12 +87,12 @@ async function visit(browser, context, url, { scheme, block, before }) {
     const browser = await h.launch({ tmpDir: tmp });
     try {
         const wrong = [], flat = [], finished = {};
-        for (const [look, { scheme, before }] of Object.entries(LOOKS)) {
+        for (const [look, { scheme, before, then, query = '', referrer }] of Object.entries(LOOKS)) {
             for (const k of Object.keys(PAGES)) {
                 const url = `http://127.0.0.1:${servers[k].address().port}/`;
                 const context = await browser.newContext();   // a browser of its own: nothing kept from another page
                 const first = await visit(browser, context, url, { scheme, before, block: OUTSIDE });
-                const second = await visit(browser, context, url, { scheme, block: [...OUTSIDE, ...SCRIPTS] });
+                const second = await visit(browser, context, url + query, { scheme, before: then, referrer, block: [...OUTSIDE, ...SCRIPTS] });
                 const cold = await visit(browser, await browser.newContext(), url, { scheme, block: [...OUTSIDE, ...SCRIPTS] });
                 const tag = `${k} ${look}`;
                 assert.ok(first.accent && first.bg && first.paint, `${tag}: the first visit finished with a look and kept it (${JSON.stringify(first)})`);
@@ -93,7 +107,7 @@ async function visit(browser, context, url, { scheme, block, before }) {
         assert.deepStrictEqual(wrong, [], `the second visit, scripts held back, paints another look:\n${wrong.join('\n')}`);
         assert.deepStrictEqual(flat, [], `the stylesheet alone already paints the finished look, so these prove nothing: ${flat.join(', ')}`);
         assert.strictEqual(new Set(Object.values(finished).map((s) => [...s].join())).size, 3, `three different looks were tried: ${JSON.stringify(Object.fromEntries(Object.entries(finished).map(([k, v]) => [k, [...v]])))}`);
-        console.log(`look-first-paint: home, img and text on the default look, a picked light theme and a light device: the second visit, scripts held back, paints the finished --accent and --bg-primary`);
+        console.log(`look-first-paint: home, img and text on ${Object.keys(LOOKS).join('; ')}: the second visit, scripts held back, paints the finished --accent and --bg-primary`);
     } finally {
         await browser.close();
         for (const s of Object.values(servers)) s.close();

@@ -11,7 +11,13 @@ Additive (the owner, 12-25: the page flashes blue, then teal):
 - `look.js`: `lookFirst(html, lookBoot)` puts openvibe-shared/look-boot first in a page's `<head>` (after a leading
   `<meta charset>`), once, and drops the pages' old inline script that painted only a theme the visitor picked
   (`ov_theme`). The app passes its own pinned `openvibe-shared/look-boot`; anything that is not a page passes untouched.
-  Every app's html renderer uses it (the gateway's home shell writes the tag itself).
+  Every app's html renderer uses it (the gateway's home shell writes the tag itself, `lookTag(lookBoot)`).
+- The tag is the pinned look-boot with two guards: a link's look (`?ov_look=`) is painted only when it is newer than this
+  site's own, as theme-loader.js keeps it (else this site's `ov_paint`); and when look-boot paints nothing (`ov_paint`
+  missing or broken), the theme picked here (`ov_theme`) is painted, as the old script did.
+- `lookPages(dir, lookBoot, { extensions, cacheControl })`: middleware in front of `express.static`, so the raw `.html`
+  files (`/index.html`, `/net.html`…) go out through `lookFirst` too; `sendPage(res, file, lookBoot)` for a renderer's
+  fallback after a render failure. Every app mounts it.
 
 ## 1.3.0 — 2026-12-21
 

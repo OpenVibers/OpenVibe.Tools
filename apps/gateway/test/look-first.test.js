@@ -2,7 +2,9 @@
 // Every html page a Tools app renders starts its <head> with openvibe-shared/look-boot, once, from the app's own pin,
 // before any stylesheet, and no longer carries the pages' old script that knew only a picked theme (ov_theme; the one in
 // openvibe-shared's app-icon head tags is the library's). The real-Chrome check of the colours is
-// look-first-paint-chrome.test.js; this one walks every renderer, with or without Chrome.
+// look-first-paint-chrome.test.js; this one walks every renderer, with or without Chrome, and, from the review of
+// 0175c02c: the raw .html files each app serves (express.static) and the renderers' fallback after a render failure go
+// out the same way, and the boot's two guards hold (a picked theme without ov_paint; a link older than this site's look).
 const assert = require('assert');
 const fs = require('fs');
 const http = require('http');
@@ -14,24 +16,65 @@ const SATELLITES = ['img', 'audio', 'docs', 'text', 'yt', 'maps', 'food'];
 const missing = SATELLITES.filter((a) => !fs.existsSync(path.join(APPS, a, 'node_modules', 'openvibe-shared')));
 if (missing.length) { console.log(`look-first: skipped (${missing.join(', ')} not installed)`); process.exit(0); }
 
-const { lookFirst } = require('../../_shared/look');
-const bootOf = (app) => require(require.resolve('openvibe-shared/look-boot', { paths: [path.join(APPS, app)] })).BOOT;
+const vm = require('vm');
+const { lookFirst, lookTag, lookPages } = require('../../_shared/look');
+const lookBootOf = (app) => require(require.resolve('openvibe-shared/look-boot', { paths: [path.join(APPS, app)] }));
+const bootOf = (app) => lookBootOf(app).BOOT;
 const OLD = /var raw=localStorage\.getItem\('ov_theme'\)/;
 const bad = [];
 let pages = 0;
 function check(name, app, html) {
     pages++;
-    const BOOT = bootOf(app);
+    const BOOT = bootOf(app), TAG = lookTag(lookBootOf(app));
     const head = String(html).slice(0, String(html).search(/<\/head>/i));
-    const at = head.indexOf(BOOT), css = head.search(/<link[^>]+rel="stylesheet"|<style/i);
+    const at = head.indexOf(TAG), css = head.search(/<link[^>]+rel="stylesheet"|<style/i);
     const times = String(html).split(BOOT).length - 1;
     if (times !== 1) bad.push(`${name}: look-boot ${times} times`);
+    else if (at < 0) bad.push(`${name}: look-boot without the Tools guards (apps/_shared/look.js lookTag)`);
     else if (css >= 0 && at > css) bad.push(`${name}: look-boot after a stylesheet`);
-    else if (!/^<head[^>]*>(\s*<meta charset=[^>]*>)?<script>$/i.test(head.slice(head.search(/<head[\s>]/i), at))) bad.push(`${name}: look-boot is not first in <head>`);
+    else if (!/^<head[^>]*>(\s*<meta charset=[^>]*>)?$/i.test(head.slice(head.search(/<head[\s>]/i), at))) bad.push(`${name}: look-boot is not first in <head>`);
     if (OLD.test(head)) bad.push(`${name}: the old ov_theme script is still there`);
 }
 
+/** The Tools boot run in a bare page: what it paints on <html>, and the referrer the page sees afterwards. */
+function boot(store, { search = '', referrer = '' } = {}) {
+    const props = {}, attrs = {};
+    const document = Object.create({ get referrer() { return referrer; } });
+    document.documentElement = { style: { setProperty: (k, v) => { props[k] = v; }, getPropertyValue: (k) => props[k] || '' }, setAttribute: (k, v) => { attrs[k] = v; } };
+    const localStorage = { getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null) };
+    const src = lookTag(lookBootOf('img')).replace(/^<script>|<\/script>$/g, '');
+    vm.runInNewContext(src, { document, localStorage, location: { search }, URL, Date, JSON, atob: (b) => Buffer.from(b, 'base64').toString('binary') });
+    return { accent: props['--accent'] || '', bg: props['--bg-primary'] || '', theme: attrs['data-theme'] || '', referrer: document.referrer };
+}
+
 (async () => {
+    // The boot's guards (the review of 0175c02c, points 1 and 2), with or without Chrome.
+    {
+        const KEYS = lookBootOf('img').KEYS;
+        const paint = (accent, bg) => JSON.stringify({ k: KEYS.map((k) => ({ '--accent': accent, '--bg-primary': bg }[k] || '')), a: {} });
+        const token = (L) => Buffer.from(JSON.stringify(L)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        const picked = JSON.stringify({ id: 'daylight', variables: { '--accent': '#7a4ddb', '--bg-primary': '#ffffff' }, at: 2000 });
+        // 1. A picked theme, ov_paint missing or broken: the picked theme, as the old ov_theme script painted it.
+        for (const [why, store] of [['no ov_paint', { ov_theme: picked }], ['a broken ov_paint', { ov_theme: picked, ov_paint: '{"k":' }], ['an empty ov_paint', { ov_theme: picked, ov_paint: '{}' }]]) {
+            assert.deepStrictEqual(boot(store), { accent: '#7a4ddb', bg: '#ffffff', theme: 'daylight', referrer: '' }, `a picked theme with ${why}`);
+        }
+        // ov_paint is what it paints when it is there; nothing kept: nothing painted, the stylesheet's own.
+        assert.strictEqual(boot({ ov_theme: picked, ov_paint: paint('#0000ff', '#000011') }).accent, '#0000ff', 'ov_paint first');
+        assert.deepStrictEqual(boot({}), { accent: '', bg: '', theme: '', referrer: '' }, 'nothing kept');
+        // 2. A link's look from an OpenVibe page: painted only when theme-loader.js keeps it (newer), else this site's own.
+        const from = { referrer: 'https://openvibe.network/' };
+        const here = { ov_paint: paint('#0000ff', '#000011'), ov_theme: JSON.stringify({ id: 'blue', variables: { '--accent': '#0000ff' }, at: 2000 }), ov_display: JSON.stringify({ at: 2000 }) };
+        const link = (ta, da) => ({ ...from, search: `?q=1&ov_look=${token({ v: 1, ta, da, t: 'teal', p: JSON.parse(paint('#00aaaa', '#001111')) })}` });
+        assert.deepStrictEqual(boot(here, link(1000, 1000)), { accent: '#0000ff', bg: '#000011', theme: '', referrer: from.referrer }, 'an older link: this site\'s own, the referrer as it was');
+        assert.strictEqual(boot(here, link(2000, 2000)).accent, '#0000ff', 'a link as old as this site\'s look: this site\'s own');
+        assert.strictEqual(boot(here, link(1000, 3000)).accent, '#0000ff', 'an older theme with a newer display: this site\'s theme');
+        assert.strictEqual(boot(here, link(3000, 0)).accent, '#00aaaa', 'a newer theme: the link\'s');
+        assert.strictEqual(boot(here, link(2000, 3000)).accent, '#00aaaa', 'the same theme, a newer display: the link\'s');
+        assert.strictEqual(boot({}, link(0, 0)).accent, '#00aaaa', 'nothing kept here: the link\'s');
+        assert.strictEqual(boot(here, { ...from, search: '?ov_look=%%%' }).accent, '#0000ff', 'a broken link: this site\'s own');
+        assert.strictEqual(boot(here, { search: link(3000, 0).search, referrer: 'https://example.org/' }).accent, '#0000ff', 'not after an OpenVibe page: this site\'s own');
+    }
+
     // The helper: once even when asked twice; anything that is not a page comes back as it was.
     const lb = require('openvibe-shared/look-boot');
     const page = fs.readFileSync(path.join(APPS, 'gateway', 'public', 'net.html'), 'utf8');
@@ -74,6 +117,51 @@ function check(name, app, html) {
     }
     assert.ok(files.length >= 30, `the text pages: ${files.length}`);
 
+    // The raw .html files (GET /index.html, /net.html…), each app as its server mounts them: lookPages() in front of
+    // express.static, never the raw file with the old script (the review of 0175c02c, point 4).
+    const RAW = { gateway: {}, img: {}, audio: {}, docs: {}, yt: {}, text: {}, maps: { extensions: true } };
+    for (const [a, opts] of Object.entries(RAW)) {
+        const src = fs.readFileSync(path.join(APPS, a, 'server', 'index.js'), 'utf8');
+        const mount = src.indexOf("lookPages(path.join(__dirname, '..', 'public'), require('openvibe-shared/look-boot')");
+        const stat = src.indexOf("express.static(path.join(__dirname, '..', 'public')");
+        if (mount < 0 || mount > stat) bad.push(`${a}: server/index.js does not mount lookPages() in front of its public files`);
+        const pub = path.join(APPS, a, 'public');
+        const raw = express();
+        raw.use(lookPages(pub, lookBootOf(a), opts));
+        raw.use(express.static(pub, { index: false, extensions: opts.extensions ? ['html'] : false }));
+        const s = http.createServer(raw);
+        await new Promise((ok) => s.listen(0, '127.0.0.1', ok));
+        try {
+            const htmls = fs.readdirSync(pub).filter((f) => f.endsWith('.html'));
+            assert.ok(htmls.length, `${a}: html files`);
+            for (const f of htmls) {
+                for (const u of opts.extensions ? [`/${f}`, `/${f.slice(0, -5)}`] : [`/${f}`]) {
+                    const r = await fetch(`http://127.0.0.1:${s.address().port}${u}`);
+                    assert.strictEqual(r.status, 200, `${a} ${u}`);
+                    check(`${a} raw ${u}`, a, await r.text());
+                }
+            }
+            assert.strictEqual((await fetch(`http://127.0.0.1:${s.address().port}/nope.html`)).status, 404, `${a}: an unknown page is still a 404`);
+        } finally { s.close(); }
+    }
+
+    // A render failure: img, audio and docs send the raw index.html, still with the look first.
+    for (const a of ['img', 'audio', 'docs']) {
+        const failing = express();
+        failing.use((req, _res, next) => { Object.defineProperty(req, 'ctx', { get() { throw new Error('render failure'); } }); next(); });
+        failing.get('/', require(`../../${a}/server/seo`).sendIndex);
+        const s = http.createServer(failing);
+        await new Promise((ok) => s.listen(0, '127.0.0.1', ok));
+        const err = console.error; console.error = () => {};
+        try {
+            const r = await fetch(`http://127.0.0.1:${s.address().port}/`);
+            assert.strictEqual(r.status, 200, `${a}: the fallback`);
+            const html = await r.text();
+            assert.ok(!/<link rel="canonical"/.test(html), `${a}: this is the fallback, not the rendered page`);
+            check(`${a} fallback`, a, html);
+        } finally { console.error = err; s.close(); }
+    }
+
     assert.deepStrictEqual(bad, [], bad.join('\n'));
-    console.log(`look-first: ${pages} pages over the gateway and ${SATELLITES.length} satellites start with look-boot, once, before any stylesheet`);
+    console.log(`look-first: ${pages} pages over the gateway and ${SATELLITES.length} satellites (rendered, raw and fallback) start with look-boot, once, before any stylesheet; its guards hold`);
 })().catch((e) => { console.error(e); process.exit(1); });

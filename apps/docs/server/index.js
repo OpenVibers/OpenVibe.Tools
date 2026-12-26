@@ -293,6 +293,8 @@ app.get('/api/internal/analytics/bots', internalAccess, async (req, res) => {
 // (the shared browser files come from this app's own pin at /shared: apps/_shared/release.js)
 
 // Public assets
+// The .html files go out with the look first in <head>, not raw (apps/_shared/look.js; express.static would send the old script).
+app.use(require('../../_shared/look').lookPages(path.join(__dirname, '..', 'public'), require('openvibe-shared/look-boot')));
 app.use(express.static(path.join(__dirname, '..', 'public'), {
     index: false, // '/' goes through the per-host SEO renderer below
     setHeaders(res, filePath) {
