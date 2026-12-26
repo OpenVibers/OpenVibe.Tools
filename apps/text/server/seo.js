@@ -19,6 +19,8 @@
 const fs = require('fs');
 const path = require('path');
 const { canonicalHostFor, ownHost } = require('../../_shared/host-role');
+const { lookFirst } = require('../../_shared/look');
+const lookBoot = require('openvibe-shared/look-boot');
 const { frameAround } = require('./frame');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
@@ -92,7 +94,7 @@ function renderPage(file, primaryHost, hostnameMap) {
         return !new RegExp(`(?:rel|property|name)=["']${m[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["']`, 'i').test(html);
     }).join('\n');
 
-    let out = html.replace(/<\/head>/i, `${wanted}\n</head>`);
+    let out = lookFirst(html, lookBoot).replace(/<\/head>/i, `${wanted}\n</head>`);
 
     // The shared tool frame around the page (openvibe-shared >= 4.57.1): the head, the box, the
     // answer slot, the family, the folds and "People also use". The page's own editor and its live

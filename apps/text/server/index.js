@@ -136,6 +136,8 @@ app.get('/api/health', (_req, res) => {
 });
 
 // ── Static assets (CSS/JS) ──────────────────────────────────
+// The .html files go out with the look first in <head>, not raw (apps/_shared/look.js; express.static would send the old script).
+app.use(require('../../_shared/look').lookPages(path.join(__dirname, '..', 'public'), require('openvibe-shared/look-boot')));
 app.use(express.static(path.join(__dirname, '..', 'public'), {
     index: false, // Disable auto index.html — hostname routing handles /
     setHeaders(res, filePath) {

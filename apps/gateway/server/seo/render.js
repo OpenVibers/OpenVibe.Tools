@@ -23,6 +23,9 @@ const { frameFor, isFramed, assets } = require('./frame');
 // A family's breadcrumb name and hub page (net.openvibe.tools, barcodes.openvibe.tools…).
 const familyOf = (rec) => { const f = FAMILY_MAP.get(rec.family) || {}; return { name: f.name || 'Tools', url: f.hub ? `https://${f.hub}.openvibe.tools` : SITE, plural: String(f.name || 'tools').toLowerCase() }; };
 const social = require('openvibe-shared/social');
+// The look before the first paint, first in <head> (openvibe-shared/look-boot via apps/_shared/look.js).
+const { lookFirst } = require('../../../_shared/look');
+const lookBoot = require('openvibe-shared/look-boot');
 
 const SITE = 'https://openvibe.tools';
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -30,7 +33,7 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '
 // Page HTML is read once and cached; a tiny LRU keeps rendered variants hot.
 const _base = new Map();
 function baseHtml(file) {
-    if (!_base.has(file)) _base.set(file, fs.readFileSync(file, 'utf8'));
+    if (!_base.has(file)) _base.set(file, lookFirst(fs.readFileSync(file, 'utf8'), lookBoot));
     return _base.get(file);
 }
 const _rendered = new Map();
