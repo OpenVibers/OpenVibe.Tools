@@ -27,7 +27,10 @@
 const fs = require('fs');
 const path = require('path');
 
-const OLD = /(?:<!-- Critical theme bootstrap \(ov-theme-boot\)[\s\S]*?-->\s*)?<script>\s*\(function\(\)\{try\{var raw=localStorage\.getItem\('ov_theme'\)[\s\S]*?<\/script>[ \t]*\r?\n?/g;
+// The pages' own script (var raw=…), and the same one in openvibe-shared's app-icon head tags (var r=…, the gateway's home
+// shell): run after the Tools boot, it painted the picked theme's own variables over what the boot chose (under Auto on a
+// dark device, Daylight's white over its dark half; a link's newer theme). The Tools boot paints that theme when it must.
+const OLD = /(?:<!-- Critical theme bootstrap \(ov-theme-boot\)[\s\S]*?-->\s*)?<script>\s*\(function\(\)\{try\{var (?:raw|r)=localStorage\.getItem\('ov_theme'\)[\s\S]*?<\/script>[ \t]*\r?\n?/g;
 const HEAD = /<head(?:\s[^>]*)?>(?:\s*<meta charset=[^>]*>)?/i;
 
 /** The Tools boot around the pinned look-boot (lookBoot.BOOT, its token order lookBoot.KEYS). Plain ES5, inline. */
@@ -77,12 +80,15 @@ function bootScript(lookBoot) {
         + 'if(w)for(var i=0;i<K.length;i++)if(e.style.getPropertyValue(K[i]))return;'
         + 'var v=t&&t.variables;if(!v||typeof v!=="object")return;'
         + 'for(var k in v)if(k.charAt(0)==="-"&&k.charAt(1)==="-")e.style.setProperty(k,String(v[k]));'
-        + 'if(!w){if(v["--bg-primary"])e.style.background=String(v["--bg-primary"]);if(v["--text-primary"])e.style.color=String(v["--text-primary"])}'
+        // <html>'s own background, colour and colour scheme too, as app-icon's script did (a page whose stylesheet sets
+        // html's background itself, the home shell's ov-critical, would keep its own under the theme's variables).
+        + 'if(v["--bg-primary"])e.style.background=String(v["--bg-primary"]);if(v["--text-primary"])e.style.color=String(v["--text-primary"]);'
+        + 'if(v["--color-scheme"]==="light"||v["--color-scheme"]==="dark")e.style.colorScheme=v["--color-scheme"];'
         + 'if(typeof t.id==="string"&&/^[a-z0-9-]{1,40}$/.test(t.id))e.setAttribute("data-theme",t.id)}catch(x){}})();';
 }
 
 const _scripts = new WeakMap();
-/** The <script> lookFirst() writes, for a page that builds its own <head> (the gateway's home shell). */
+/** The <script> lookFirst() writes (the tests read it). */
 function lookTag(lookBoot) {
     if (!_scripts.has(lookBoot)) _scripts.set(lookBoot, `<script>${bootScript(lookBoot)}</script>`);
     return _scripts.get(lookBoot);

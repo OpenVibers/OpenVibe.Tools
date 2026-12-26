@@ -15,6 +15,9 @@
 // tab is on manual Light) paints what theme-loader.js shows once it has adopted that display, though its theme pick is
 // older. A visit with a link is compared with the same link opened with every script running. These two run on Img (the
 // page of the review, whose stylesheet's accent is brown), to keep the file inside the runner's three minutes.
+// One more, from the review of 2a21554e: on the home shell, app-icon's own ov_theme script ran after the boot and painted
+// the picked theme's variables over its choice. Daylight following a dark device paints its dark half, not white. On the
+// home only (the one page with that script).
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -78,6 +81,7 @@ const LOOKS = {
         before: `${set('ov_theme', { id: PICKED.id, variables: PICKED.variables, at: NOW })};${set('ov_display', { scheme: 'auto', at: NOW - 86400000 })}`,
         link: { there: `${PICK};${set('ov_display', { scheme: 'manual' })}`, token: (p) => token({ v: 1, d: { scheme: 'manual' }, da: NOW - 3600000, t: PICKED.id, c: 0, ta: 1, p }) },
     },
+    'picked, following a dark device': { pages: ['home'], scheme: 'dark', before: `${PICK};${set('ov_display', { scheme: 'auto' })}` },
 };
 
 async function visit(browser, context, url, { scheme, block, before, referrer = false, read = READ }) {
@@ -133,7 +137,7 @@ async function visit(browser, context, url, { scheme, block, before, referrer = 
         }
         assert.deepStrictEqual(wrong, [], `the second visit, scripts held back, paints another look:\n${wrong.join('\n')}`);
         assert.deepStrictEqual(flat, [], `the stylesheet alone already paints the finished look, so these prove nothing: ${flat.join(', ')}`);
-        assert.strictEqual(new Set(Object.values(finished).map((s) => [...s].join())).size, 3, `three different looks were tried: ${JSON.stringify(Object.fromEntries(Object.entries(finished).map(([k, v]) => [k, [...v]])))}`);
+        assert.strictEqual(new Set(Object.values(finished).map((s) => [...s].join())).size, 4, `four different looks were tried: ${JSON.stringify(Object.fromEntries(Object.entries(finished).map(([k, v]) => [k, [...v]])))}`);
         console.log(`look-first-paint: ${Object.entries(LOOKS).map(([n, l]) => (l.pages ? `${n} (${l.pages.join(', ')})` : n)).join('; ')}, on home, img and text unless named: the second visit, scripts held back, paints the finished --accent and --bg-primary`);
     } finally {
         await browser.close();

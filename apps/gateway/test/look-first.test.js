@@ -1,7 +1,7 @@
 'use strict';
 // Every html page a Tools app renders starts its <head> with openvibe-shared/look-boot, once, from the app's own pin,
-// before any stylesheet, and no longer carries the pages' old script that knew only a picked theme (ov_theme; the one in
-// openvibe-shared's app-icon head tags is the library's). The real-Chrome check of the colours is
+// before any stylesheet, and no longer carries the pages' old script that knew only a picked theme (ov_theme), nor the
+// same script from openvibe-shared's app-icon head tags (the home shell). The real-Chrome check of the colours is
 // look-first-paint-chrome.test.js; this one walks every renderer, with or without Chrome, and, from the review of
 // 0175c02c: the raw .html files each app serves (express.static) and the renderers' fallback after a render failure go
 // out the same way, and the boot's two guards hold (a picked theme without ov_paint; a link older than this site's look).
@@ -11,6 +11,9 @@
 // this site's display is newer (this site's record was painted for a device mode that has since changed); a record painted
 // in the other half of an Auto display is not painted; and the text size follows the display the loader keeps, with
 // neither site's theme picked, or with the theme from one side and the display from the other.
+// From the review of 2a21554e: on the gateway's home shell app-icon's ov_theme script ran after the boot and painted the
+// picked theme's own variables over its choice (Daylight under Auto on a dark device: white over the dark half). Every
+// inline script in a rendered page's <head>, run in order, must paint what the boot alone paints.
 const assert = require('assert');
 const fs = require('fs');
 const http = require('http');
@@ -26,7 +29,7 @@ const vm = require('vm');
 const { lookFirst, lookTag, lookPages } = require('../../_shared/look');
 const lookBootOf = (app) => require(require.resolve('openvibe-shared/look-boot', { paths: [path.join(APPS, app)] }));
 const bootOf = (app) => lookBootOf(app).BOOT;
-const OLD = /var raw=localStorage\.getItem\('ov_theme'\)/;
+const OLD = /var (?:raw|r)=localStorage\.getItem\('ov_theme'\)/;
 const bad = [];
 let pages = 0;
 function check(name, app, html) {
@@ -40,22 +43,49 @@ function check(name, app, html) {
     else if (css >= 0 && at > css) bad.push(`${name}: look-boot after a stylesheet`);
     else if (!/^<head[^>]*>(\s*<meta charset=[^>]*>)?$/i.test(head.slice(head.search(/<head[\s>]/i), at))) bad.push(`${name}: look-boot is not first in <head>`);
     if (OLD.test(head)) bad.push(`${name}: the old ov_theme script is still there`);
+    headPaints(name, html);
 }
 
 /** The Tools boot run in a bare page: what it paints on <html>, and the referrer the page sees afterwards. */
-function boot(store, { search = '', referrer = '', device = '' } = {}) {
+function boot(store, { search = '', referrer = '', device = '' } = {}, scripts = [lookTag(lookBootOf('img')).replace(/^<script>|<\/script>$/g, '')]) {
     const props = {}, attrs = {};
     const document = Object.create({ get referrer() { return referrer; } });
-    document.documentElement = { style: { setProperty: (k, v) => { props[k] = v; }, getPropertyValue: (k) => props[k] || '' }, setAttribute: (k, v) => { attrs[k] = v; } };
+    document.documentElement = { style: { setProperty: (k, v) => { props[k] = v; }, getPropertyValue: (k) => props[k] || '' }, setAttribute: (k, v) => { attrs[k] = v; }, getAttribute: (k) => attrs[k] || null };
     const localStorage = { getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null) };
-    const src = lookTag(lookBootOf('img')).replace(/^<script>|<\/script>$/g, '');
     const media = device ? { matchMedia: (q) => ({ matches: q === '(prefers-color-scheme: dark)' && device === 'dark' }) } : {};
-    vm.runInNewContext(src, { document, localStorage, location: { search }, URL, Date, JSON, atob: (b) => Buffer.from(b, 'base64').toString('binary'), ...media });
+    const context = vm.createContext({ document, localStorage, location: { search }, URL, Date, JSON, atob: (b) => Buffer.from(b, 'base64').toString('binary'), ...media });
+    // A page's other inline scripts may need what this bare page lacks: each one that throws is left out, as a browser would.
+    for (const src of scripts) { try { vm.runInContext(src, context); } catch (e) { if (scripts.length === 1) throw e; } }
     const out = { accent: props['--accent'] || '', bg: props['--bg-primary'] || '', theme: attrs['data-theme'] || '', referrer: document.referrer };
-    // Not compared with the rest: <html>'s own background, the text size and the display marks.
+    // Not compared with the rest: <html>'s own background and colour scheme, the text size and the display marks.
     Object.defineProperty(out, 'scale', { value: props['--ov-text-scale'] || '' });
     Object.defineProperty(out, 'text', { value: attrs['data-ov-text'] || '' });
+    Object.defineProperty(out, 'scheme', { value: document.documentElement.style.colorScheme || '' });
     return Object.defineProperty(out, 'background', { value: document.documentElement.style.background || '' });
+}
+/** The inline scripts of a page's <head>, in order (no src, no type other than JavaScript). */
+const headScripts = (html) => [...String(html).slice(0, String(html).search(/<\/head>/i)).matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
+    .filter((m) => !/\ssrc=/i.test(m[1] || '') && !/\stype=(?!["']?(?:text\/javascript|module)["']?)/i.test(m[1] || '')).map((m) => m[2]);
+// What the head's scripts are run against (review of 2a21554e): Daylight picked here, Auto, painted in its dark half on a
+// dark device; the default look under a season; a picked light theme with nothing painted yet.
+const STORES = (KEYS) => {
+    const half = (accent, bg, mode, id) => JSON.stringify({ k: KEYS.map((k) => ({ '--accent': accent, '--bg-primary': bg, '--color-scheme': mode, '--text-primary': mode === 'dark' ? '#eeeeee' : '#111111' }[k] || '')), a: { 'data-theme': id, 'data-theme-mode': mode } });
+    const daylight = JSON.stringify({ id: 'daylight', variables: { '--accent': '#7a4ddb', '--bg-primary': '#ffffff', '--text-primary': '#111111', '--color-scheme': 'light' }, at: 1000 });
+    return [
+        ['Daylight under Auto on a dark device', { ov_theme: daylight, ov_display: JSON.stringify({ scheme: 'auto', at: 1000 }), ov_paint: half('#b9a2ff', '#0d0d0f', 'dark', 'violet-hour') }, { device: 'dark' }],
+        ['the default look', { ov_paint: half('#2dd4bf', '#0b1416', 'dark', 'frost') }, { device: 'dark' }],
+        ['Daylight, nothing painted yet', { ov_theme: daylight }, { device: 'dark' }],
+    ];
+};
+const painted = (r) => JSON.stringify({ ...r, scale: r.scale, scheme: r.scheme, background: r.background });
+const headBad = [];
+/** Every inline script of the page's <head>, run in order, paints what the Tools boot alone paints. */
+function headPaints(name, html) {
+    const scripts = headScripts(html);
+    for (const [why, store, opts] of STORES(lookBootOf('img').KEYS)) {
+        const alone = painted(boot(store, opts)), all = painted(boot(store, opts, scripts));
+        if (alone !== all) headBad.push(`${name}, ${why}: the boot paints ${alone}, the head's scripts in order ${all}`);
+    }
 }
 
 (async () => {
@@ -69,6 +99,10 @@ function boot(store, { search = '', referrer = '', device = '' } = {}) {
         for (const [why, store] of [['no ov_paint', { ov_theme: picked }], ['a broken ov_paint', { ov_theme: picked, ov_paint: '{"k":' }], ['an empty ov_paint', { ov_theme: picked, ov_paint: '{}' }]]) {
             assert.deepStrictEqual(boot(store), { accent: '#7a4ddb', bg: '#ffffff', theme: 'daylight', referrer: '' }, `a picked theme with ${why}`);
         }
+        // <html>'s own background and colour scheme too, as app-icon's script painted them on the home shell (whose
+        // ov-critical style sets html's background and color-scheme: dark itself).
+        const light = JSON.stringify({ id: 'daylight', variables: { '--accent': '#7a4ddb', '--bg-primary': '#ffffff', '--color-scheme': 'light' }, at: 2000 });
+        assert.deepStrictEqual([boot({ ov_theme: light }).background, boot({ ov_theme: light }).scheme], ['#ffffff', 'light'], 'a picked light theme, nothing painted: <html>\'s background and colour scheme');
         // ov_paint is what it paints when it is there; nothing kept: nothing painted, the stylesheet's own.
         // A part of a record (review of cd28d113, point 2): the picked theme over it, the background included.
         for (const [why, k] of [['the background alone', ['#ffffff']], ['another background alone', ['#000000']], ['every token but one', KEYS.slice(1).map(() => '#123456')]]) {
@@ -243,5 +277,6 @@ function boot(store, { search = '', referrer = '', device = '' } = {}) {
     }
 
     assert.deepStrictEqual(bad, [], bad.join('\n'));
+    assert.deepStrictEqual(headBad, [], `a later script in <head> paints over the boot:\n${headBad.join('\n')}`);
     console.log(`look-first: ${pages} pages over the gateway and ${SATELLITES.length} satellites (rendered, raw and fallback) start with look-boot, once, before any stylesheet; its guards hold`);
 })().catch((e) => { console.error(e); process.exit(1); });

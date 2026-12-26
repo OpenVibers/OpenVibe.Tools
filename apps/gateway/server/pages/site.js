@@ -16,7 +16,7 @@ const ovServe = require('openvibe-shared/serve');
 // The look this browser last painted here, before the first paint (openvibe-shared/look-boot through apps/_shared/look.js;
 // theme-loader.js is deferred).
 const lookBoot = require('openvibe-shared/look-boot');
-const { lookTag } = require('../../../_shared/look');
+const { lookFirst } = require('../../../_shared/look');
 const social = require('openvibe-shared/social');
 const express = require('express');
 const seo = require('openvibe-shared/seo');
@@ -283,7 +283,9 @@ function shell({ head, body, families, agent = false }) {
     // Every icon on the page once, as a sprite; the markup above only references them.
     const NETWORK = networkLinks();
     const spriteSvg = icons.sprite([..._used, ...NETWORK.map(n => n[0])]); _used = new Set();
-    return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">${lookTag(lookBoot)}<meta name="viewport" content="width=device-width,initial-scale=1">
+    // lookFirst: the Tools boot after <meta charset>, and app-icon's own ov_theme script (in headTags below) taken out: run
+    // after the boot, it painted the picked theme's variables over the look the boot chose.
+    return lookFirst(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 ${head}
 ${appIcon.headTags({ site: 'tools', iconBase: '/assets' })}
 ${seo.feedLinkTags({ rss: '/feed.xml', atom: '/feed.atom', json: '/feed.json', title: 'OpenVibe.Tools — new and updated tools' })}
@@ -301,7 +303,7 @@ ${foldBlock({
     })}
 </main>${frame.footer({ service: 'tools', variant: 'full', updates: '/updates', links: [{ heading: 'OpenVibe.Tools', items: [{ name: 'Tools API & developer docs', url: '/developers' }, { name: 'OpenAPI document', url: '/api/v1/openapi.json' }, { name: 'llms.txt', url: '/llms.txt' }] }, { heading: 'For AI agents & developers', items: [{ name: 'Agent manifest', url: '/.well-known/agent.json' }, { name: 'MCP servers', url: '/.well-known/mcp.json' }, { name: 'llms.txt', url: '/llms.txt' }, { name: 'OpenVibe for agents', url: 'https://openvibe.network/agents' }] }] })}
 <script src="${ovServe.url('navbar.js')}" defer></script><script src="${ovServe.url('footer.js')}" defer></script><script src="${ovServe.url('kit-web.js')}" defer></script><script src="/js/site.js" defer></script>
-</body></html>`;
+</body></html>`, lookBoot);
 }
 
 function head(o) {

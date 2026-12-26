@@ -18,7 +18,10 @@ Additive (the owner, 12-25: the page flashes blue, then teal):
   marks of the side whose display it keeps. A link's colours count only when its record shows the theme the link names
   (or a season, or that theme's other half under Auto): a theme previewed there without saving is not painted. Under Auto, colours painted in the other half than the device's are not
   painted. When look-boot paints nothing or a record that is not a whole one (`ov_paint` missing, broken or holding a
-  part of the tokens), the theme picked here (`ov_theme`) is painted over it, as the old script did.
+  part of the tokens), the theme picked here (`ov_theme`) is painted over it, as the old script did, `<html>`'s
+  background, colour and colour scheme included. `lookFirst` also drops the same `ov_theme` script from openvibe-shared's
+  app-icon head tags (the gateway's home shell goes through `lookFirst`): run after the boot, it painted the picked
+  theme's own variables over the look the boot chose.
 - `lookPages(dir, lookBoot, { extensions, cacheControl })`: middleware in front of `express.static`, so the raw `.html`
   files (`/index.html`, `/net.html`…) go out through `lookFirst` too; `sendPage(res, file, lookBoot)` for a renderer's
   fallback after a render failure. Every app mounts it.
