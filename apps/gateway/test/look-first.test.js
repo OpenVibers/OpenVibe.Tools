@@ -7,6 +7,10 @@
 // out the same way, and the boot's two guards hold (a picked theme without ov_paint; a link older than this site's look).
 // From the review of cd28d113: a part of a record (ov_paint {"k":["#ffffff"]}) still paints the picked theme, and with the
 // same theme on both sides a link's newer display wins over its older theme pick, as theme-loader.js merges them.
+// From the review of 195adb73: a link holding the theme and the display theme-loader.js keeps paints its colours, though
+// this site's display is newer (this site's record was painted for a device mode that has since changed); a record painted
+// in the other half of an Auto display is not painted; and the text size follows the display the loader keeps, with
+// neither site's theme picked, or with the theme from one side and the display from the other.
 const assert = require('assert');
 const fs = require('fs');
 const http = require('http');
@@ -39,15 +43,19 @@ function check(name, app, html) {
 }
 
 /** The Tools boot run in a bare page: what it paints on <html>, and the referrer the page sees afterwards. */
-function boot(store, { search = '', referrer = '' } = {}) {
+function boot(store, { search = '', referrer = '', device = '' } = {}) {
     const props = {}, attrs = {};
     const document = Object.create({ get referrer() { return referrer; } });
     document.documentElement = { style: { setProperty: (k, v) => { props[k] = v; }, getPropertyValue: (k) => props[k] || '' }, setAttribute: (k, v) => { attrs[k] = v; } };
     const localStorage = { getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null) };
     const src = lookTag(lookBootOf('img')).replace(/^<script>|<\/script>$/g, '');
-    vm.runInNewContext(src, { document, localStorage, location: { search }, URL, Date, JSON, atob: (b) => Buffer.from(b, 'base64').toString('binary') });
+    const media = device ? { matchMedia: (q) => ({ matches: q === '(prefers-color-scheme: dark)' && device === 'dark' }) } : {};
+    vm.runInNewContext(src, { document, localStorage, location: { search }, URL, Date, JSON, atob: (b) => Buffer.from(b, 'base64').toString('binary'), ...media });
     const out = { accent: props['--accent'] || '', bg: props['--bg-primary'] || '', theme: attrs['data-theme'] || '', referrer: document.referrer };
-    return Object.defineProperty(out, 'background', { value: document.documentElement.style.background || '' });   // <html>'s own, not compared
+    // Not compared with the rest: <html>'s own background, the text size and the display marks.
+    Object.defineProperty(out, 'scale', { value: props['--ov-text-scale'] || '' });
+    Object.defineProperty(out, 'text', { value: attrs['data-ov-text'] || '' });
+    return Object.defineProperty(out, 'background', { value: document.documentElement.style.background || '' });
 }
 
 (async () => {
@@ -74,7 +82,7 @@ function boot(store, { search = '', referrer = '' } = {}) {
         // 2. A link's look from an OpenVibe page: painted only when theme-loader.js keeps it (newer), else this site's own.
         const from = { referrer: 'https://openvibe.network/' };
         const here = { ov_paint: paint('#0000ff', '#000011'), ov_theme: JSON.stringify({ id: 'blue', variables: { '--accent': '#0000ff' }, at: 2000 }), ov_display: JSON.stringify({ at: 2000 }) };
-        const link = (ta, da, t = 'teal', c = 0) => ({ ...from, search: `?q=1&ov_look=${token({ v: 1, ta, da, t, c, p: JSON.parse(paint('#00aaaa', '#001111')) })}` });
+        const link = (ta, da, t = 'teal', c = 0, d = undefined, p = JSON.parse(paint('#00aaaa', '#001111'))) => ({ ...from, search: `?q=1&ov_look=${token({ v: 1, ta, da, t, c, d, p })}` });
         assert.deepStrictEqual(boot(here, link(1000, 1000)), { accent: '#0000ff', bg: '#000011', theme: '', referrer: from.referrer }, 'an older link: this site\'s own, the referrer as it was');
         assert.strictEqual(boot(here, link(2000, 2000)).accent, '#0000ff', 'a link as old as this site\'s look: this site\'s own');
         assert.strictEqual(boot(here, link(1000, 3000)).accent, '#0000ff', 'an older theme with a newer display: this site\'s theme');
@@ -84,11 +92,46 @@ function boot(store, { search = '', referrer = '' } = {}) {
         // The same built-in theme on both sides (review of cd28d113, point 3): the newer display is what the loader paints.
         assert.strictEqual(boot(here, link(1000, 3000, 'blue')).accent, '#00aaaa', 'the same theme picked earlier there, a newer display: the link\'s');
         assert.strictEqual(boot(here, link(2000, 3000, 'blue')).accent, '#00aaaa', 'the same theme, a newer display: the link\'s');
-        assert.strictEqual(boot(here, link(3000, 1000, 'blue')).accent, '#0000ff', 'the same theme picked later there, an older display: this site\'s');
+        // The same theme picked later there, its older display a different one (manual there, Auto here on a dark device):
+        // the loader keeps this site's display, whose colours this site painted.
+        const autoHere = { ...here, ov_display: JSON.stringify({ scheme: 'auto', at: 2000 }) };
+        assert.strictEqual(boot(autoHere, { ...link(3000, 1000, 'blue', 0, { scheme: 'manual' }), device: 'dark' }).accent, '#0000ff', 'the same theme picked later there, an older display: this site\'s');
         assert.strictEqual(boot(here, link(1000, 3000, 'blue', 1)).accent, '#0000ff', 'a custom theme of the same name picked earlier: this site\'s');
         assert.strictEqual(boot({}, link(0, 0)).accent, '#00aaaa', 'nothing kept here: the link\'s');
         assert.strictEqual(boot(here, { ...from, search: '?ov_look=%%%' }).accent, '#0000ff', 'a broken link: this site\'s own');
         assert.strictEqual(boot(here, { search: link(3000, 0).search, referrer: 'https://example.org/' }).accent, '#0000ff', 'not after an OpenVibe page: this site\'s own');
+
+        // The review of 195adb73, point 3. Img painted Daylight in its dark half (Auto, a dark device); the device is on
+        // light now. A link from a site where Daylight was picked later and Auto turned on earlier: the loader keeps
+        // Daylight and Auto, so it paints Daylight's light half, as the link painted it at the click.
+        const half = (accent, bg, mode, id) => ({ k: KEYS.map((k) => ({ '--accent': accent, '--bg-primary': bg, '--color-scheme': mode }[k] || '')), a: { 'data-theme': id, 'data-theme-mode': mode } });
+        const daylight = JSON.stringify({ id: 'daylight', variables: { '--accent': '#7a4ddb', '--bg-primary': '#ffffff', '--color-scheme': 'light' }, at: 1000 });
+        const img = { ov_theme: daylight, ov_display: JSON.stringify({ scheme: 'auto', at: 3000 }), ov_paint: JSON.stringify(half('#b9a2ff', '#0d0d0f', 'dark', 'violet-hour')) };
+        const lightLink = link(2000, 1000, 'daylight', 0, { scheme: 'auto' }, half('#7a4ddb', '#ffffff', 'light', 'daylight'));
+        assert.strictEqual(boot(img, { ...lightLink, device: 'light' }).bg, '#ffffff', 'the same theme picked later there, the same Auto turned on earlier: the link\'s colours, painted for this device now');
+        assert.strictEqual(boot(img, { ...lightLink, device: 'light' }).theme, 'daylight', 'the link\'s half');
+        // The same record on a return visit without a link: painted in the dark half, the device now light. Not painted;
+        // the theme picked here is (the old ov_theme script's paint). On a device still dark: this site's record.
+        assert.deepStrictEqual(boot(img, { device: 'light' }), { accent: '#7a4ddb', bg: '#ffffff', theme: 'daylight', referrer: '' }, 'Auto, a record in the other half: the picked theme');
+        assert.strictEqual(boot(img, { device: 'dark' }).bg, '#0d0d0f', 'Auto, a record in the device\'s half: this site\'s own');
+        assert.strictEqual(boot({ ...img, ov_display: JSON.stringify({ scheme: 'manual', at: 3000 }) }, { device: 'light' }).bg, '#0d0d0f', 'not Auto: the record whatever the device');
+
+        // Point 4: the default theme on both sites (no ov_theme). The QR tool has text at 125%; the other site reset it to
+        // 100% later. The loader takes that display: the page opens at 100%.
+        const scaled = (ts) => ({ ...JSON.parse(paint('#2dd4bf', '#0b1416')), ts, a: ts ? { 'data-ov-text': String(Math.round(ts * 100)) } : {} });
+        const qr = { ov_paint: JSON.stringify(scaled('1.25')), ov_display: JSON.stringify({ text: '125', at: 1000 }) };
+        const reset = link(0, 2000, 'vibe', 0, { text: '100' }, scaled(''));
+        assert.strictEqual(boot(qr, reset).scale, '', 'no theme picked on either side, the text reset there later: 100%');
+        assert.strictEqual(boot(qr, reset).text, '', 'no theme picked on either side, the text reset there later: no 125% mark');
+        assert.strictEqual(boot(qr, reset).accent, '#2dd4bf', 'the same default look: its colours');
+        assert.strictEqual(boot(qr, link(0, 500, 'vibe', 0, { text: '100' }, scaled(''))).scale, '1.25', 'the text reset there earlier: this site\'s 125%');
+        assert.strictEqual(boot(qr).scale, '1.25', 'no link: this site\'s 125%');
+        // The theme from one side, the display from the other: this site's theme picked later, the text reset there later.
+        const picks = { ...qr, ov_theme: JSON.stringify({ id: 'blue', variables: { '--accent': '#0000ff' }, at: 3000 }), ov_paint: JSON.stringify({ ...scaled('1.25'), k: JSON.parse(paint('#0000ff', '#000011')).k }) };
+        const r = boot(picks, link(1000, 2000, 'teal', 0, { text: '100' }, scaled('')));
+        assert.deepStrictEqual([r.accent, r.scale, r.text], ['#0000ff', '', ''], 'this site\'s theme, the link\'s newer display');
+        const r2 = boot(picks, link(4000, 500, 'teal', 0, { text: '100' }, scaled('')));
+        assert.deepStrictEqual([r2.accent, r2.scale, r2.text], ['#2dd4bf', '1.25', '125'], 'the link\'s newer theme, this site\'s newer display');
     }
 
     // The helper: once even when asked twice; anything that is not a page comes back as it was.

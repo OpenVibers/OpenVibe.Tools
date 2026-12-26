@@ -9,13 +9,17 @@
 //   app.use(lookPages(PUBLIC, lookBoot)); app.use(express.static(PUBLIC));   // the raw .html files too
 //
 // lookFirst() drops the old ov_theme script and puts the Tools boot first in <head> (after a leading <meta charset>),
-// once. The Tools boot is the pinned look-boot with two guards around it, so it paints what theme-loader.js will keep:
-// - a link's look (?ov_look= from another OpenVibe page) is painted only when theme-loader.js will show it: its theme
-//   picked later than this site's, or, the same built-in theme on both sides, its display changed later (the loader
-//   takes the newer theme and the newer display each on its own); else this site's own;
-// - when look-boot paints nothing (no ov_paint yet, a season that is over) or paints a record that is not a whole one
-//   (missing, malformed, a part of the tokens), the theme the visitor picked here (ov_theme) is painted, as the old
-//   script did.
+// once. The Tools boot is the pinned look-boot with guards around it, so it paints what theme-loader.js will keep:
+// - a link's look (?ov_look= from another OpenVibe page) against this site's own, as the loader merges them: the theme
+//   from the side picked later, the display from the side changed later, each on its own. The colours come from the
+//   link when the loader keeps its theme (or the same built-in theme, or the default on both sides) and the display
+//   behind them (its Auto and seasonal switches); when the two sides differ in both, the theme decides. The text size
+//   and the other display marks come from the side whose display the loader keeps;
+// - under Auto, colours painted in the other half than the device's (the device changed since) are not painted;
+// - when look-boot paints nothing (no ov_paint yet, a season that is over, a record left out above) or paints a record
+//   that is not a whole one (missing, malformed, a part of the tokens), the theme the visitor picked here (ov_theme) is
+//   painted, as the old script did.
+// look-boot is handed the record chosen (its localStorage and location shadowed): it reads no link of its own.
 // The app passes its own look-boot: this package has no dependencies.
 
 const fs = require('fs');
@@ -26,24 +30,37 @@ const HEAD = /<head(?:\s[^>]*)?>(?:\s*<meta charset=[^>]*>)?/i;
 
 /** The Tools boot around the pinned look-boot (lookBoot.BOOT, its token order lookBoot.KEYS). Plain ES5, inline. */
 function bootScript(lookBoot) {
-    return '(function(){var d=document,e=d.documentElement,s=null,K=' + JSON.stringify(lookBoot.KEYS) + ',own=0,L=null,R=null,p=null,t=null;'
+    return '(function(){var d=document,e=d.documentElement,s=null,K=' + JSON.stringify(lookBoot.KEYS) + ',L=null,R=null,p=null,t=null,D=null;'
         + 'try{s=localStorage}catch(x){}'
         + 'function get(k){try{return JSON.parse(s.getItem(k)||"null")}catch(x){return null}}'
-        + 'function at(k){var o=get(k);return o&&Number(o.at)>0?Number(o.at):0}'
-        + 'p=get("ov_paint");t=get("ov_theme");'
+        + 'function at(o){return o&&Number(o.at)>0?Number(o.at):0}'
+        + 'p=get("ov_paint");t=get("ov_theme");D=get("ov_display");if(!(p&&Array.isArray(p.k)))p=null;'
         // The link look-boot would read (?ov_look= after an OpenVibe page, as it tests it), so this boot knows what it paints.
         + 'try{var m=/[?&]ov_look=([^&#]+)/.exec(location.search);'
         + 'if(m&&d.referrer&&/(^|\\.)(openvibe\\.[a-z]{2,12}|openre\\.stream)$/i.test(new URL(d.referrer).hostname)&&m[1].length<4000){'
-        + 'L=JSON.parse(atob(decodeURIComponent(m[1]).replace(/-/g,"+").replace(/_/g,"/")));if(!(L&&L.v===1&&L.p))L=null}}catch(x){L=null}'
-        // A link's look against this site's own, as theme-loader.js merges them: the theme from the side picked later, the
-        // display from the side changed later. The same built-in theme on both sides: the display decides the colours.
-        + 'try{if(L&&((p&&p.k)||(t&&t.variables))){var n=Date.now(),c=function(v){v=Number(v)||0;return v>n+6e4?n:v};'
-        + 'var same=!!(t&&typeof t.id==="string"&&t.id===L.t&&!t.custom&&!L.c);'
-        + 'own=!(same?c(L.da)>at("ov_display"):c(L.ta)>at("ov_theme"))}}catch(x){}'
-        // look-boot reads a link only after an OpenVibe page: without the referrer it paints this site's own look.
-        + 'if(own)try{Object.defineProperty(d,"referrer",{value:"",configurable:true})}catch(x){own=0}'
-        + 'R=L&&!own?L.p:p;'
-        + 'try{' + lookBoot.BOOT + '}finally{if(own)try{delete d.referrer}catch(x){}}'
+        + 'L=JSON.parse(atob(decodeURIComponent(m[1]).replace(/-/g,"+").replace(/_/g,"/")));if(!(L&&L.v===1&&L.p&&Array.isArray(L.p.k)))L=null}}catch(x){L=null}'
+        // What theme-loader.js will show, from the two records it can come from: this site's (ov_paint) and the link's
+        // (painted at the click, on this device, today). The loader takes the theme from the side picked later and the
+        // display from the side changed later, each on its own. The colours follow the theme, and the display's Auto and
+        // seasonal switches; the text size and the other display marks follow the display alone.
+        + 'var C=p,V=p,M=D;'
+        + 'try{if(L){var P=L.p;'
+        + 'if(!p&&!(t&&t.variables))C=V=P;else{var n=Date.now(),c=function(v){v=Number(v)||0;return v>n+6e4?n:v};'
+        + 'var tl=c(L.ta)>at(t),ld=L.d&&typeof L.d==="object"?L.d:null,dl=!!ld&&c(L.da)>at(D),o=D||{},q=ld||o;'
+        // The same theme on both sides: a built-in of the same name, or neither side picked one (the default on both).
+        + 'var same=!L.c&&(t?typeof t.id==="string"&&t.id===L.t&&!t.custom:!(c(L.ta)>0));'
+        + 'var eq=(o.scheme==="auto")===(q.scheme==="auto")&&(o.seasonal==="off")===(q.seasonal==="off");'
+        // The link's colours when the loader keeps its theme and the display behind them; the theme decides when the
+        // two sides differ in both. The link's text size and marks when the loader takes its display.
+        + 'C=(same?dl||eq:tl)?P:p;if(dl){V=P;M=ld}}}}catch(x){C=V=L?L.p:p}'
+        // Auto paints the device's light or dark half: colours painted in the other half are not what the loader shows.
+        + 'try{if(C&&M&&M.scheme==="auto"){var h=(C.a&&C.a["data-theme-mode"])||C.k[K.indexOf("--color-scheme")];'
+        + 'if((h==="light"||h==="dark")&&h!==(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"))C=null}}catch(x){}'
+        + 'try{var a={},y=C&&C.a&&typeof C.a==="object"?C.a:{},z=V&&V.a&&typeof V.a==="object"?V.a:{},r=/^data-(theme|ov-season)/;'
+        + 'for(var j in y)if(r.test(j))a[j]=y[j];for(j in z)if(!r.test(j))a[j]=z[j];'
+        + 'R=C||V?{k:C&&Array.isArray(C.k)?C.k:[],a:a,ts:V?V.ts:"",u:C?C.u:0}:null}catch(x){R=null}'
+        // look-boot paints R: its own colour checks, the season's end, the canvas. It reads no link and no storage of its own.
+        + '(function(localStorage,location){' + lookBoot.BOOT + '})({getItem:function(k){return k==="ov_paint"?JSON.stringify(R):null}},{search:""});'
         // The theme picked here, as the old ov_theme script painted it, when look-boot painted nothing or its record is
         // not a whole one (theme-loader.js writes every token, painted or empty): a part of a look is not left standing.
         + 'try{var w=R&&Array.isArray(R.k)&&R.k.length===K.length;'
