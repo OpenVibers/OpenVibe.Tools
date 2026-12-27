@@ -3,11 +3,11 @@ const express = require('express');
 const path = require('path');
 const serve = require('openvibe-shared/serve');
 const { pageIndex } = require('../../server/pages/site');
-async function start() {
+async function start({ top = [] } = {}) {
     const app = express();
     app.use('/shared', serve.handler());
     app.use(express.static(path.join(__dirname, '../../public')));
-    app.get('/', (req, res) => res.type('html').send(pageIndex().replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,
+    app.get('/', (req, res) => res.type('html').send(pageIndex(top).replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,
         tag => /src="[^"]*theme-loader/.test(tag) ? tag : '')));
     const server = await new Promise(resolve => {
         const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
