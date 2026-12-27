@@ -257,8 +257,8 @@ ${icons.CSS}
   .sec-h a.more { position: relative; display: inline-block; }
   .sec-h a.more::after { content: ''; position: absolute; left: 0; right: 0; top: -11px; bottom: -11px; }
   .promo-out dt a { display: inline-block; min-height: 44px; }
-  .promo-foot a { position: relative; }
-  .promo-foot a::after { content: ''; position: absolute; left: 0; right: 0; top: -12px; bottom: -12px; }
+  /* The link is inline-flex (its arrow centred beside the label), so its own box is the 44px target. */
+  .promo-foot a { min-height: 44px; }
 }
 `;
 
@@ -275,6 +275,23 @@ const NETWORK_COPY = [
 function networkLinks() {
     const up = new Map(registry.services.linkable().map(s => [s.id, s]));
     return NETWORK_COPY.filter(([id]) => up.has(id)).map(([id, d]) => [id, up.get(id).name, d, `${up.get(id).origin}/`]);
+}
+
+// openvibe-shared 4.545.0+ prints its own snapshot of every site into the footer's HTML (in the browser footer.js puts
+// Network's Frame in its place). A service the registry calls a placeholder or retired is not linked from a Tools page
+// there either; the footer's other links (legal, the Tools columns) stay as they are.
+function siteFooter(cfg) {
+    const html = frame.footer(cfg);
+    const up = new Set(registry.services.linkable().map(s => s.id));
+    const down = registry.services.snapshot().services.filter(s => !up.has(s.id));
+    if (!down.length) return html;
+    const ids = new Set(down.map(s => s.id));
+    const origins = new Set(down.map(s => s.origin));
+    return html.replace(/<a href="([^"]*)" data-ovf-site="([^"]*)">[\s\S]*?<\/a>/g, (a, href, id) => {
+        let origin = '';
+        try { origin = new URL(href.replace(/&amp;/g, '&')).origin; } catch { /* not a URL: matched by id only */ }
+        return ids.has(id) || origins.has(origin) ? '' : a;
+    });
 }
 
 function shell({ head, body, families, agent = false }) {
@@ -304,7 +321,7 @@ ${foldBlock({
         html: `<section aria-labelledby="net-h"><p class="sec-p">One account works on every site. Open source and community-run.</p>
 <div class="net">${NETWORK.map(([ic, n, d, u]) => `<a class="tool" href="${u}">${icon(ic, 36)}<span class="tool-t"><b>${n}</b><small>${d}</small></span></a>`).join('')}</div></section>`,
     })}
-</main>${frame.footer({ service: 'tools', variant: 'full', updates: '/updates', links: [{ heading: 'OpenVibe.Tools', items: [{ name: 'Tools API & developer docs', url: '/developers' }, { name: 'OpenAPI document', url: '/api/v1/openapi.json' }, { name: 'llms.txt', url: '/llms.txt' }] }, { heading: 'For AI agents & developers', items: [{ name: 'Agent manifest', url: '/.well-known/agent.json' }, { name: 'MCP servers', url: '/.well-known/mcp.json' }, { name: 'llms.txt', url: '/llms.txt' }, { name: 'OpenVibe for agents', url: 'https://openvibe.network/agents' }] }] })}
+</main>${siteFooter({ service: 'tools', variant: 'full', updates: '/updates', links: [{ heading: 'OpenVibe.Tools', items: [{ name: 'Tools API & developer docs', url: '/developers' }, { name: 'OpenAPI document', url: '/api/v1/openapi.json' }, { name: 'llms.txt', url: '/llms.txt' }] }, { heading: 'For AI agents & developers', items: [{ name: 'Agent manifest', url: '/.well-known/agent.json' }, { name: 'MCP servers', url: '/.well-known/mcp.json' }, { name: 'llms.txt', url: '/llms.txt' }, { name: 'OpenVibe for agents', url: 'https://openvibe.network/agents' }] }] })}
 <script src="${ovServe.url('navbar.js')}" defer></script><script src="${ovServe.url('footer.js')}" defer></script><script src="${ovServe.url('kit-web.js')}" defer></script><script src="/js/site.js" defer></script>
 </body></html>`, lookBoot);
 }
