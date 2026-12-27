@@ -15,7 +15,7 @@ const BUDGETS = {
     jsFiles: 6,           // 5
     jsRawKB: 388.5,      // 2026-11-10: openvibe-shared 4.197.0 (the menu's row of places, the You tab's row, the Sign in mark, the tooltip); 387: measured 386.5 KB raw with openvibe-shared 4.190.0 (2026-11-10: the site name's dropdown, the footer's online strip, the balances pill); 370.3: measured 370.2 KB raw with openvibe-shared 4.186.0 (2026-11-10: the mark's Working and Thinking states, the Dock and the menu as one sheet, bare controls styled by the loader); 369.4: measured 369.2 with Shared 4.184.0; server-nav hydration marker and atomic replacement, 2026-11-10
     jsBrotliKB: 93,       // 93: measured 92.7 KB brotli with openvibe-shared 4.190.0 (2026-11-10: the site name's dropdown, the footer's online strip, the balances pill); 88.8: measured 88.7 KB brotli with openvibe-shared 4.186.0 (2026-11-10: the mark's Working and Thinking states, the Dock and the menu as one sheet, bare controls styled by the loader); 88.5: measured 88.4 with Shared 4.184.0; server-nav hydration marker and atomic replacement, 2026-11-10
-    cssFiles: 1,          // 1: the kit's stylesheet
+    cssFiles: 2, // 2 openvibe-shared v4.547.0 (2026-12-27: measured 2, raised by pin-bump from 1); 1: the kit's stylesheet
     externalFiles: 3,     // 1 in production
 };
 
