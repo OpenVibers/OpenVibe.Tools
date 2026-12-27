@@ -666,7 +666,7 @@ revocations, analytics, and the event outbox live in PostgreSQL. The guard's tra
 counters and salt use Valkey through `VALKEY_URL`, with process-local state when it is unset.
 
 <!-- versions:start -->
-- openvibe-contracts: v0.511.0
+- openvibe-contracts: v0.512.0
 - openvibe-sdk: v0.258.0
 - openvibe-shared: v4.542.0
 <!-- versions:end -->
