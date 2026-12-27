@@ -73,6 +73,10 @@ const broken = async () => { throw new Error('connect ECONNREFUSED'); };
         const html = site.renderNotFound();
         assert.ok(html.includes('href="https://community.example.org/"'), 'the network links use registry origins');
         assert.ok(!html.includes('href="https://openvibe.live/"'), 'a service the registry calls a placeholder is not linked');
+        assert.ok(!html.includes('data-ovf-site="live"'), 'the shared footer\'s site list does not link the placeholder either');
+        assert.ok(html.includes('href="https://openvibe.games/" data-ovf-site="games"'), 'the footer still links the services the registry calls working');
+        assert.ok(html.includes('href="https://openvibe.pics/" data-ovf-site="pics"'), 'the footer keeps the sites the registry does not list');
+        assert.ok(html.includes('href="https://openvibe.live/tos"'), 'the footer\'s legal links are not touched');
     } finally {
         globalThis.fetch = realFetch;
     }
