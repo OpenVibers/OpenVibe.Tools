@@ -219,13 +219,16 @@ background:color-mix(in srgb,var(--text-primary,#e8ecf3) 8%,transparent);color:v
 .promo-foot{margin:12px 0 0;font-size:13.5px;font-weight:600}
 /* Real examples: a card carries a real input/output, not a feature chip. */
 .start-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.start{display:flex;flex-direction:column;gap:8px;min-width:0;padding:16px;border:1px solid var(--border,rgba(255,255,255,.08));border-radius:16px;background:var(--bg-secondary,#111826);text-decoration:none;color:inherit;transition:border-color .15s,transform .15s}
-.start:hover,.start:focus-visible{border-color:var(--accent,#3b82f6);transform:translateY(-1px);outline:0}
+.start{display:flex;flex-direction:column;gap:8px;min-width:0;padding:16px;border:1px solid var(--border,rgba(255,255,255,.08));border-radius:16px;background:var(--bg-secondary,#111826);text-decoration:none;color:inherit;transition:border-color .15s}
+.start:hover,.start:focus-visible{border-color:var(--accent,#3b82f6);outline:0}
 .start-name{font-size:15px;font-weight:700;line-height:1.3}
 .start-name small{display:block;margin-top:2px;font-size:12px;font-weight:500;color:var(--text-muted,#7d8aa0);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .start pre{margin:0;max-height:150px;padding:8px 10px;background:var(--bg-primary,#0a0f18);border:1px solid var(--border,rgba(255,255,255,.08));border-radius:9px;font-size:12px;line-height:1.45;overflow-x:auto}
 .start-arrow{font-size:13px;line-height:1;text-align:center;color:var(--text-muted,#7d8aa0)}
 .start-note{margin:0;color:var(--text-secondary,#a8b3c4);font-size:13px;line-height:1.45}
+.start-go,.promo-foot a{display:inline-flex;align-items:center;gap:6px}
+.start-go svg,.promo-foot a svg{display:block;flex:none;width:16px;height:16px}
+.home-action-label{line-height:1;text-box-trim:trim-both;text-box-edge:cap alphabetic;padding-block:.2em;translate:0 calc((1ex - 1cap)/4)}
 .start-go{margin-top:auto;padding-top:2px;font-size:13.5px;font-weight:650;color:var(--accent-light,var(--accent,#60a5fa))}
 .flow{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:12.5px;color:var(--text-secondary,#a8b3c4)}
 .flow span{padding:4px 8px;border:1px solid var(--border,rgba(255,255,255,.1));border-radius:6px;background:var(--bg-primary,#0a0f18)}
@@ -254,7 +257,7 @@ ${icons.CSS}
   .sec-h a.more { position: relative; display: inline-block; }
   .sec-h a.more::after { content: ''; position: absolute; left: 0; right: 0; top: -11px; bottom: -11px; }
   .promo-out dt a { display: inline-block; min-height: 44px; }
-  .promo-foot a { position: relative; display: inline-block; }
+  .promo-foot a { position: relative; }
   .promo-foot a::after { content: ''; position: absolute; left: 0; right: 0; top: -12px; bottom: -12px; }
 }
 `;
@@ -465,7 +468,7 @@ function pageIndex(top = [], activity = { available: false }) {
 <div><dt><a href="/tool/case">Title case</a></dt><dd><output id="demo-case" for="demo-text">${esc(titleText(sample))}</output></dd></div>
 <div><dt><a href="/tool/count">Words and characters</a></dt><dd><output id="demo-count" for="demo-text">${esc(countText(sample))}</output></dd></div>
 </dl>
-<p class="promo-foot"><a ${startLink(fancy)}>Open Fancy Text ${arrowRight}</a></p>
+<p class="promo-foot"><a ${startLink(fancy)}><span class="home-action-label">Open Fancy Text</span>${arrowRight}</a></p>
 </aside>` : '';
     const jsonIn = '{"b":1,"a":2}';
     const jsonOut = JSON.stringify(JSON.parse(jsonIn), null, 2);
@@ -511,10 +514,10 @@ ${discoveryHtml}
 <section aria-labelledby="start-h"><div class="sec-h"><h2 id="start-h">Good places to start</h2><a class="more" href="/all-tools">A to Z list</a></div>
 <p class="sec-p">Real examples, not a feature list. Each card opens the tool itself.</p>
 <div class="start-grid">
-${startCard('json', (t) => `<span class="start-name">${esc(t.name)}<small>${host(t)}</small></span><pre tabindex="0"><code>${esc(jsonIn)}</code></pre><span class="start-arrow" aria-hidden="true">${arrowDown}</span><pre tabindex="0"><code>${esc(jsonOut)}</code></pre><span class="start-go">Format JSON ${arrowRight}</span>`)}
-${startCard('mergepdf', (t) => `<span class="start-name">${esc(t.name)}<small>${host(t)}</small></span><div class="flow" aria-hidden="true"><span>PDF</span><span>PDF</span><span>PDF</span><span class="flow-arrow">${arrowRight}</span><span class="flow-out">one PDF</span></div><p class="start-note">Drop the files, drag them into order, download one document.</p><span class="start-go">Merge PDFs ${arrowRight}</span>`)}
-${startCard('compress', (t) => `<span class="start-name">${esc(t.name)}<small>${host(t)}</small></span><div class="flow" aria-hidden="true"><span>PNG</span><span>JPG</span><span>WebP</span><span class="flow-arrow">${arrowRight}</span><span class="flow-out">smaller file</span></div><p class="start-note">Keep the pixels, lose the weight. iPhone HEIC works too.</p><span class="start-go">Compress an image ${arrowRight}</span>`)}
-${startCard('dns', (t) => `<span class="start-name">${esc(t.name)}<small>${host(t)}</small></span><div class="flow" aria-hidden="true"><span>domain</span><span class="flow-arrow">${arrowRight}</span><span class="flow-out">A · AAAA · MX · TXT</span></div><p class="start-note">See what a domain actually points at, from outside your network.</p><span class="start-go">Look up DNS ${arrowRight}</span>`)}
+${startCard('json', (t) => `<span class="start-name">${esc(t.name)}<small>${host(t)}</small></span><pre tabindex="0"><code>${esc(jsonIn)}</code></pre><span class="start-arrow" aria-hidden="true">${arrowDown}</span><pre tabindex="0"><code>${esc(jsonOut)}</code></pre><span class="start-go"><span class="home-action-label">Format JSON</span>${arrowRight}</span>`)}
+${startCard('mergepdf', (t) => `<span class="start-name">${esc(t.name)}<small>${host(t)}</small></span><div class="flow" aria-hidden="true"><span>PDF</span><span>PDF</span><span>PDF</span><span class="flow-arrow">${arrowRight}</span><span class="flow-out">one PDF</span></div><p class="start-note">Drop the files, drag them into order, download one document.</p><span class="start-go"><span class="home-action-label">Merge PDFs</span>${arrowRight}</span>`)}
+${startCard('compress', (t) => `<span class="start-name">${esc(t.name)}<small>${host(t)}</small></span><div class="flow" aria-hidden="true"><span>PNG</span><span>JPG</span><span>WebP</span><span class="flow-arrow">${arrowRight}</span><span class="flow-out">smaller file</span></div><p class="start-note">Keep the pixels, lose the weight. iPhone HEIC works too.</p><span class="start-go"><span class="home-action-label">Compress an image</span>${arrowRight}</span>`)}
+${startCard('dns', (t) => `<span class="start-name">${esc(t.name)}<small>${host(t)}</small></span><div class="flow" aria-hidden="true"><span>domain</span><span class="flow-arrow">${arrowRight}</span><span class="flow-out">A · AAAA · MX · TXT</span></div><p class="start-note">See what a domain actually points at, from outside your network.</p><span class="start-go"><span class="home-action-label">Look up DNS</span>${arrowRight}</span>`)}
 </div></section>
 ${opened.length >= 4 ? foldBlock({
         id: 'top',
