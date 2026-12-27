@@ -257,8 +257,8 @@ ${icons.CSS}
   .sec-h a.more { position: relative; display: inline-block; }
   .sec-h a.more::after { content: ''; position: absolute; left: 0; right: 0; top: -11px; bottom: -11px; }
   .promo-out dt a { display: inline-block; min-height: 44px; }
-  .promo-foot a { position: relative; }
-  .promo-foot a::after { content: ''; position: absolute; left: 0; right: 0; top: -12px; bottom: -12px; }
+  /* The link is inline-flex (its arrow centred beside the label), so its own box is the 44px target. */
+  .promo-foot a { min-height: 44px; }
 }
 `;
 
