@@ -19,12 +19,12 @@
     <link rel="stylesheet" href="/css/shared.css">
     <script src="/shared/theme-loader.js" defer></script>
     <style>
-        .escape-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+        .escape-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; }
         .escape-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.5rem; }
         .escape-card h3 { color: var(--accent); margin: 0 0 .75rem; font-size: 1rem; }
         .escape-card .output-box { min-height: 80px; max-height: 200px; overflow-y: auto; font-family: 'Fira Code', 'JetBrains Mono', monospace; font-size: .85rem; word-break: break-all; }
         .escape-card .btn-row { margin-top: .75rem; }
-        @media (max-width: 768px) { .escape-grid { grid-template-columns: 1fr; } }
+        @media (max-width: 768px) { .escape-grid { grid-template-columns: minmax(0, 1fr); } }
     </style>
 </head>
 <body>

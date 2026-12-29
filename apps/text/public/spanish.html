@@ -56,7 +56,7 @@
 
         .phrase-list { display: flex; flex-direction: column; gap: 6px; }
         .phrase-item {
-            display: grid; grid-template-columns: 1fr 1fr auto;
+            display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
             gap: 16px; align-items: center;
             padding: 14px 18px;
             background: var(--bg-secondary);
@@ -91,7 +91,7 @@
         .count-bar strong { color: var(--text-secondary); }
 
         @media (max-width: 600px) {
-            .phrase-item { grid-template-columns: 1fr; gap: 6px; }
+            .phrase-item { grid-template-columns: minmax(0, 1fr); gap: 6px; }
             .phrase-copy { justify-self: start; }
         }
     </style>

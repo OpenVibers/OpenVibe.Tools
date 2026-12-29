@@ -19,7 +19,7 @@
     <link rel="stylesheet" href="/css/shared.css">
     <script src="/shared/theme-loader.js" defer></script>
     <style>
-        .json-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; min-height: 400px; }
+        .json-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; min-height: 400px; }
         .json-pane { display: flex; flex-direction: column; }
         .json-pane label { font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 6px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
         .json-pane textarea { flex: 1; resize: none; font-family: var(--font-mono); font-size: 0.88rem; line-height: 1.6; min-height: 350px; }
@@ -44,7 +44,7 @@
         .json-status.valid { color: var(--success-text, #4ade80); }
         .json-status.invalid { color: var(--danger-text, #f87171); }
         .json-meta { display: flex; gap: 16px; margin-top: 8px; font-size: 0.82rem; color: var(--text-muted); font-weight: 500; }
-        @media (max-width: 768px) { .json-grid { grid-template-columns: 1fr; } }
+        @media (max-width: 768px) { .json-grid { grid-template-columns: minmax(0, 1fr); } }
     </style>
 </head>
 <body>
