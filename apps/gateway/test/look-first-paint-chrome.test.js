@@ -53,6 +53,7 @@ const CLOCK = `(() => { const R = Date, off = Date.parse('2026-12-15T12:00:00Z')
   window.Date = D; })();`;
 const OUTSIDE = ['*://openvibe.network/*', '*://*.openvibe.network/*', '*://openvibe.design/*', '*://static.cloudflareinsights.com/*', '*://cdn.jsdelivr.net/*', '*://unpkg.com/*'];
 const SCRIPTS = ['*.js', '*.js?*', '*.mjs', '*.mjs?*'];
+const FIRST_PAINT_CSS = ['*/theme-season.css', '*/theme-season.css?*'];
 const READ = `(() => { const s = getComputedStyle(document.documentElement);
   return { accent: s.getPropertyValue('--accent').trim(), bg: s.getPropertyValue('--bg-primary').trim(), paint: !!localStorage.getItem('ov_paint') }; })()`;
 const PAINTED = `JSON.parse(localStorage.getItem('ov_paint') || 'null')`;
@@ -114,8 +115,10 @@ async function visit(browser, context, url, { scheme, block, before, referrer = 
                 const context = await browser.newContext();   // a browser of its own: nothing kept from another page
                 const first = await visit(browser, context, url, { scheme, before, block: OUTSIDE });
                 const second = await visit(browser, context, url + query, { scheme, before: then, referrer, block: [...OUTSIDE, ...SCRIPTS] });
-                // The stylesheet alone (nothing kept, scripts held back) depends only on the page and the device's scheme.
-                const cold = colds[`${k} ${scheme}`] = colds[`${k} ${scheme}`] || await visit(browser, await browser.newContext(), url, { scheme, block: [...OUTSIDE, ...SCRIPTS] });
+                // The stylesheet alone (nothing kept, scripts held back) depends only on the page and the device's scheme. The
+                // page's own stylesheet: theme-season.css, which apps/_shared/look.js puts in front of it with an openvibe-shared
+                // 4.575.0 pin or newer, is held back too, as it is part of the first paint this test checks.
+                const cold = colds[`${k} ${scheme}`] = colds[`${k} ${scheme}`] || await visit(browser, await browser.newContext(), url, { scheme, block: [...OUTSIDE, ...SCRIPTS, ...FIRST_PAINT_CSS] });
                 // With a link, what theme-loader.js shows once it has read it: the same visits with every script running.
                 let done = first;
                 if (query) {

@@ -74,7 +74,10 @@ function halves(lookBoot) {
             lookBoot.KEYS.forEach((k, i) => { const v = rows[id][i] || base[i]; if (v) vars[k] = v; });
             themes[id] = JSON.stringify(vars).length;
         }
-        const opts = literal(/DISPLAY_OPTS = (\{[^}]+\});/), defaults = literal(/function readDisplay\(\) \{\s*const out = (\{[^}]+\});/);
+        // readDisplay()'s defaults: inline in it, or (openvibe-shared 4.575.0) the DISPLAY_DEFAULT it copies.
+        const opts = literal(/DISPLAY_OPTS = (\{[^}]+\});/);
+        const defaults = /function readDisplay\(\) \{\s*const out = Object\.assign\(\{\}, DISPLAY_DEFAULT\);/.test(src)
+            ? literal(/const DISPLAY_DEFAULT = (\{[^}]+\});/) : literal(/function readDisplay\(\) \{\s*const out = (\{[^}]+\});/);
         const zone = src.match(/\n {4}(function zoneOk\(z\) \{[^\n]*\})\n/)[1];
         if (!Object.values(opts).every((v) => Array.isArray(v) && v.every((x) => typeof x === 'string'))) throw new Error('DISPLAY_OPTS');
         if (!Object.values(defaults).every((x) => typeof x === 'string')) throw new Error('readDisplay');
@@ -201,25 +204,28 @@ function lookTag(lookBoot) {
 
 // Resolve the same app's Shared pin as the supplied look-boot. theme-season.css is a virtual
 // asset of serve.js, backed by theme-season.js. An older pin keeps the existing boot unchanged.
-function firstPaintTag(lookBoot) {
+// The season sheet goes right after the Tools boot, not with theme-first.js: that pin's look-boot BOOT is theme-first.js's
+// own code, already inside the boot with the guards around it, and the file loaded as well would paint the record or link
+// as it is over what the guards chose (and, held back, leave the page to the season sheet alone).
+function seasonTag(lookBoot) {
     const mod = Object.values(require.cache).find((m) => m && m.exports === lookBoot);
     if (!mod) return null;
     const dir = path.dirname(mod.filename);
     if (!fs.existsSync(path.join(dir, 'theme-season.js')) || !fs.existsSync(path.join(dir, 'theme-first.js'))) return null;
     const serve = require(path.join(dir, 'serve.js'));
     const attr = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-    return `<link rel="stylesheet" href="${attr(serve.url('theme-season.css'))}">\n<script src="${attr(serve.url('theme-first.js'))}"></script>`;
+    return `<link rel="stylesheet" href="${attr(serve.url('theme-season.css'))}">`;
 }
 const LOADER = /<script\b(?=[^>]*\bsrc\s*=\s*["']\/shared\/theme-loader\.js(?:\?[^"']*)?["'])[^>]*>/gi;
 
 /** One first-paint path for every themed page. Fixed-colour pages have no theme loader. */
 function lookFirst(html, lookBoot) {
     if (typeof html !== 'string' || !HEAD.test(html)) return html;
-    const first = firstPaintTag(lookBoot);
-    if (first) {
+    const season = seasonTag(lookBoot);
+    if (season) {
         if (!html.match(LOADER)) return html;
         const out = html.replace(OLD, '').replace(LOADER, (tag) => /\sdefer(?:[\s=>]|$)/i.test(tag) ? tag : tag.replace(/>$/, ' defer>'));
-        return out.includes(first) ? out : out.replace(HEAD, (m) => m + first);
+        return out.includes(season) ? out : out.replace(HEAD, (m) => `${m}${lookTag(lookBoot)}\n${season}`);
     }
     const out = html.replace(OLD, '');
     if (out.includes(lookBoot.BOOT)) return out;
