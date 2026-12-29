@@ -768,8 +768,8 @@ textarea.large {
 @media (max-width: 768px) {
     .page-header { padding: 32px 0 20px; }
     .page-header h1 { font-size: 1.6rem; }
-    .tool-grid { grid-template-columns: 1fr; }
-    .output-grid { grid-template-columns: 1fr; }
+    .tool-grid { grid-template-columns: minmax(0, 1fr); }
+    .output-grid { grid-template-columns: minmax(0, 1fr); }
     .tool-section { padding: 20px; }
     .tool-wrap { padding: 16px; }
     .stats-bar { gap: 12px; }
@@ -799,7 +799,7 @@ textarea.large {
     top: 0;
     left: 50%;
     transform: translateX(-50%);
-    width: 600px;
+    width: min(600px, 100%);
     height: 400px;
     background: radial-gradient(ellipse, var(--accent-glow), transparent 70%);
     pointer-events: none;
@@ -896,13 +896,16 @@ textarea.large {
 .interconnect-banner .ic-links {
     margin-left: auto;
     display: flex;
+    flex-wrap: wrap;
     gap: 10px;
+    min-width: 0;
 }
 
 @media (max-width: 768px) {
     .hub-hero h1 { font-size: 2rem; }
-    .interconnect-banner { flex-direction: column; text-align: center; }
-    .interconnect-banner .ic-links { margin-left: 0; }
+    /* One column that stays in the box: with wrap on, a column takes a second one and leaves the screen. */
+    .interconnect-banner { flex-direction: column; flex-wrap: nowrap; text-align: center; }
+    .interconnect-banner .ic-links { margin-left: 0; justify-content: center; }
 }
 
 /* ── The shared tool frame (openvibe-shared >= 4.57.1) ── */
@@ -922,3 +925,11 @@ textarea.large {
    margin (12-15, the owner: "why so much empty/wasted space at the top": it was counted twice, 88 px of nothing on
    the case converter; the other Tools apps start right under the navbar). */
 .ovk-tool-head { margin-top: 0; }
+
+/* A row of controls keeps its controls: the picker that stands in for a select asks for the row's whole width, beside its label
+   (Badge's font list ended 139 px outside its box on a phone), and what is a row on a computer may take a second one. */
+:is(.ctrl-row, .control-row) > :is(.ov-sel, select, input[type="text"], input[type="range"]) { flex: 1 1 0; min-width: 0; width: auto; }
+:is(.ctrl-row, .control-row, .thumb-actions) { flex-wrap: wrap; }
+:is(.ctrl-row, .control-row) > input[type="range"] { min-width: 100px; }
+/* The space between a tool page's parts, as every other tool has it (this sheet's reset took it away). */
+.ovk-tool-head ~ :is(.ovk-tool-card, .ovk-tool-out--live, .ovk-family, .ovk-tool-folds, .ovk-tool-related) { margin-top: 14px; }

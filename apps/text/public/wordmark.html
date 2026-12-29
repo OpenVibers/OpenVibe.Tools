@@ -31,7 +31,7 @@
         .controls-bar .ctrl { display: flex; flex-direction: column; gap: .35rem; }
         .controls-bar label { font-size: .8rem; color: var(--text-secondary); }
         .controls-bar input[type="color"] { width: 40px; height: 34px; border: 1px solid var(--border); background: var(--bg-secondary); border-radius: 8px; cursor: pointer; padding: 2px; }
-        @media (max-width: 600px) { .wordmark-grid { grid-template-columns: 1fr; } }
+        @media (max-width: 600px) { .wordmark-grid { grid-template-columns: minmax(0, 1fr); } }
     </style>
 </head>
 <body>

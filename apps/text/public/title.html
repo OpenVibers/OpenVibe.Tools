@@ -19,7 +19,7 @@
     <link rel="stylesheet" href="/css/shared.css">
     <script src="/shared/theme-loader.js" defer></script>
     <style>
-        .editor-layout { display: grid; grid-template-columns: 1fr 360px; gap: 2rem; align-items: start; }
+        .editor-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 2rem; align-items: start; }
         .preview-col { position: sticky; top: 100px; }
         .controls-panel { display: flex; flex-direction: column; gap: 1.25rem; }
         .control-group { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.25rem; }
@@ -36,7 +36,7 @@
         .canvas-wrap { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.5rem; text-align: center; }
         .canvas-wrap canvas { max-width: 100%; height: auto; border-radius: 8px; background-image: linear-gradient(45deg, #1a1a1a 25%, transparent 25%), linear-gradient(-45deg, #1a1a1a 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #1a1a1a 75%), linear-gradient(-45deg, transparent 75%, #1a1a1a 75%); background-size: 16px 16px; background-position: 0 0, 0 8px, 8px -8px, -8px 0; }
         .download-row { display: flex; gap: .75rem; margin-top: 1rem; justify-content: center; }
-        @media (max-width: 900px) { .editor-layout { grid-template-columns: 1fr; } .preview-col { position: static; } }
+        @media (max-width: 900px) { .editor-layout { grid-template-columns: minmax(0, 1fr); } .preview-col { position: static; } }
     </style>
 </head>
 <body>

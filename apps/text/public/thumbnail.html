@@ -20,7 +20,7 @@
     <link rel="stylesheet" href="/shared/ov-upload.css">
     <script src="/shared/theme-loader.js" defer></script>
     <style>
-        .thumb-layout { display: grid; grid-template-columns: 1fr 320px; gap: 2rem; align-items: start; }
+        .thumb-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 2rem; align-items: start; }
         .thumb-preview { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
         .thumb-canvas-wrap { position: relative; width: 100%; aspect-ratio: 16/9; background: #0b0c12; display: flex; align-items: center; justify-content: center; }
         .thumb-canvas-wrap canvas { width: 100%; height: 100%; display: block; }
@@ -32,14 +32,14 @@
         .ctrl-group h3 { margin: 0 0 .75rem; color: var(--accent); font-size: .9rem; }
         .ctrl-row { display: flex; gap: .75rem; align-items: center; margin-bottom: .6rem; }
         .ctrl-row label { min-width: 70px; font-size: .82rem; color: var(--text-secondary); }
-        .ctrl-row select, .ctrl-row input[type="text"] { flex: 1; }
+        .ctrl-row select, .ctrl-row input[type="text"] { flex: 1; min-width: 0; }
         .ctrl-row input[type="color"] { width: 36px; height: 30px; border: 1px solid var(--border); background: var(--bg-secondary); border-radius: 8px; cursor: pointer; padding: 2px; }
         .ctrl-row input[type="range"] { flex: 1; }
         .ctrl-row .val { min-width: 32px; text-align: right; font-size: .78rem; color: var(--text-muted); font-family: monospace; }
         .size-pills { display: flex; gap: .4rem; flex-wrap: wrap; }
         .size-pill { padding: .35rem .7rem; border-radius: 16px; border: 1px solid var(--border); background: var(--bg-tertiary); color: var(--text-secondary); font-size: .75rem; cursor: pointer; transition: all var(--ov-dur-2, .15s); }
         .size-pill:hover, .size-pill.active { border-color: var(--accent); color: var(--accent); background: rgba(192,150,92,0.1); }
-        @media (max-width: 768px) { .thumb-layout { grid-template-columns: 1fr; } }
+        @media (max-width: 768px) { .thumb-layout { grid-template-columns: minmax(0, 1fr); } }
     </style>
 </head>
 <body>
