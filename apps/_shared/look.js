@@ -199,9 +199,28 @@ function lookTag(lookBoot) {
     return _scripts.get(lookBoot);
 }
 
-/** The page with the Tools boot first in its <head> in place of the old ov_theme script; not a page: as it came. */
+// Resolve the same app's Shared pin as the supplied look-boot. theme-season.css is a virtual
+// asset of serve.js, backed by theme-season.js. An older pin keeps the existing boot unchanged.
+function firstPaintTag(lookBoot) {
+    const mod = Object.values(require.cache).find((m) => m && m.exports === lookBoot);
+    if (!mod) return null;
+    const dir = path.dirname(mod.filename);
+    if (!fs.existsSync(path.join(dir, 'theme-season.js')) || !fs.existsSync(path.join(dir, 'theme-first.js'))) return null;
+    const serve = require(path.join(dir, 'serve.js'));
+    const attr = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    return `<link rel="stylesheet" href="${attr(serve.url('theme-season.css'))}">\n<script src="${attr(serve.url('theme-first.js'))}"></script>`;
+}
+const LOADER = /<script\b(?=[^>]*\bsrc\s*=\s*["']\/shared\/theme-loader\.js(?:\?[^"']*)?["'])[^>]*>/gi;
+
+/** One first-paint path for every themed page. Fixed-colour pages have no theme loader. */
 function lookFirst(html, lookBoot) {
     if (typeof html !== 'string' || !HEAD.test(html)) return html;
+    const first = firstPaintTag(lookBoot);
+    if (first) {
+        if (!html.match(LOADER)) return html;
+        const out = html.replace(OLD, '').replace(LOADER, (tag) => /\sdefer(?:[\s=>]|$)/i.test(tag) ? tag : tag.replace(/>$/, ' defer>'));
+        return out.includes(first) ? out : out.replace(HEAD, (m) => m + first);
+    }
     const out = html.replace(OLD, '');
     if (out.includes(lookBoot.BOOT)) return out;
     return out.replace(HEAD, (m) => m + lookTag(lookBoot));
