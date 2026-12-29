@@ -64,7 +64,16 @@ function check(name, app, html) {
 function boot(store, { search = '', referrer = '', device = '', quota = Infinity } = {}, scripts = [lookTag(lookBootOf('img')).replace(/^<script>|<\/script>$/g, '')]) {
     const props = {}, attrs = {};
     const document = Object.create({ get referrer() { return referrer; } });
-    document.documentElement = { style: { setProperty: (k, v) => { props[k] = v; }, getPropertyValue: (k) => props[k] || '' }, setAttribute: (k, v) => { attrs[k] = v; }, getAttribute: (k) => attrs[k] || null };
+    // <html>'s style as a browser keeps it: background and colorScheme are the same values as setProperty('background')
+    // and setProperty('color-scheme') (look-boot from openvibe-shared 4.575.0 writes them that way, theme-first.js).
+    const style = { setProperty: (k, v) => { props[k] = v; }, getPropertyValue: (k) => props[k] || '' };
+    for (const [prop, css] of [['background', 'background'], ['colorScheme', 'color-scheme'], ['color', 'color']]) {
+        Object.defineProperty(style, prop, { get: () => props[css] || '', set: (v) => { props[css] = v; } });
+    }
+    document.documentElement = { style, setAttribute: (k, v) => { attrs[k] = v; }, getAttribute: (k) => attrs[k] || null };
+    // What theme-first.js (look-boot's code from openvibe-shared 4.575.0) reaches on any page: the season sheet's link (none
+    // here), the display styles' link and the pagereveal guard on window.
+    Object.assign(document, { head: null, currentScript: null, querySelector: () => null, getElementById: () => null, createElement: () => ({ setAttribute() {} }) });
     const data = { ...store }, has = (k) => Object.prototype.hasOwnProperty.call(data, k);
     const size = () => Object.keys(data).reduce((n, k) => n + k.length + String(data[k]).length, 0), most = quota === 'full' ? size() : quota;
     const localStorage = {
@@ -77,15 +86,18 @@ function boot(store, { search = '', referrer = '', device = '', quota = Infinity
     };
     boot.left = data;
     const media = device ? { matchMedia: (q) => ({ matches: q === '(prefers-color-scheme: dark)' && device === 'dark' }) } : {};
-    const context = vm.createContext({ document, localStorage, location: { search }, URL, Date, JSON, atob: (b) => Buffer.from(b, 'base64').toString('binary'), ...media });
+    const context = vm.createContext({ document, localStorage, location: { search }, URL, Date, JSON, atob: (b) => Buffer.from(b, 'base64').toString('binary'), addEventListener() {}, ...media });
+    context.window = context;
     // A page's other inline scripts may need what this bare page lacks: each one that throws is left out, as a browser would.
     for (const src of scripts) { try { vm.runInContext(src, context); } catch (e) { if (scripts.length === 1) throw e; } }
     const out = { accent: props['--accent'] || '', bg: props['--bg-primary'] || '', theme: attrs['data-theme'] || '', referrer: document.referrer };
     // Not compared with the rest: <html>'s own background and colour scheme, the text size and the display marks.
     Object.defineProperty(out, 'scale', { value: props['--ov-text-scale'] || '' });
     Object.defineProperty(out, 'text', { value: attrs['data-ov-text'] || '' });
-    Object.defineProperty(out, 'scheme', { value: document.documentElement.style.colorScheme || '' });
-    return Object.defineProperty(out, 'background', { value: document.documentElement.style.background || '' });
+    Object.defineProperty(out, 'scheme', { value: style.colorScheme });
+    // The colour the canvas gets: var(--bg-primary, fallback) as theme-loader.js writes it, resolved as a browser does.
+    const canvas = /^var\((--[a-z-]+),\s*(.+)\)$/.exec(style.background);
+    return Object.defineProperty(out, 'background', { value: canvas ? props[canvas[1]] || canvas[2] : style.background });
 }
 /**
  * The pinned theme-loader.js (beside Img's look-boot) run once on a bare page with the same storage, link and quota as
@@ -107,7 +119,8 @@ function loader(store, { search = '', referrer = '', device = '', quota = Infini
     const document = { documentElement: el(), head: null, body: null, referrer, readyState: 'complete', cookie: '', addEventListener() {}, createElement: el, querySelector() { return null; }, querySelectorAll() { return []; }, getElementById() { return null; } };
     const context = { document, localStorage, location: { search, href: `https://img.openvibe.tools/${search}`, pathname: '/', hash: '' }, history: { replaceState() {} }, navigator: {},
         matchMedia: (q) => ({ matches: q === '(prefers-color-scheme: dark)' && device === 'dark', addEventListener() {} }), setTimeout: () => 0, clearTimeout() {}, CustomEvent: function CustomEvent() {},
-        URL, Intl, atob: (b) => Buffer.from(b, 'base64').toString('binary'), btoa: (b) => Buffer.from(b, 'binary').toString('base64') };
+        URL, Intl, atob: (b) => Buffer.from(b, 'base64').toString('binary'), btoa: (b) => Buffer.from(b, 'binary').toString('base64'),
+        getComputedStyle: () => ({ getPropertyValue: () => '' }) };
     context.window = context; context.dispatchEvent = () => {}; context.addEventListener = () => {};
     vm.runInContext(LOADER, vm.createContext(context));
     return data;

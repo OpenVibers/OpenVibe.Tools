@@ -1,5 +1,8 @@
 'use strict';
 // One shared head path for all themed Tools HTML; a pin without the assets stays on its existing boot.
+// From the review of 96c09482 (the 4.576.0 pin): with the assets, the head is the guarded Tools boot (lookTag, whose look-boot
+// BOOT is theme-first.js's own code) and then theme-season.css, not theme-first.js as a file: loaded, it painted ov_paint or
+// a link as they were over what the guards chose, and held back it left the page to the season sheet alone.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -10,7 +13,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tools-theme-head-'));
 function fixture(name, modern) {
     const dir = path.join(tmp, name);
     fs.mkdirSync(dir);
-    fs.writeFileSync(path.join(dir, 'look-boot.js'), 'module.exports={KEYS:[],BOOT:"/* dummy old boot */"};');
+    fs.writeFileSync(path.join(dir, 'look-boot.js'), `module.exports={KEYS:[],BOOT:"/* dummy ${modern ? 'theme-first' : 'old'} boot */"};`);
     if (modern) {
         fs.writeFileSync(path.join(dir, 'theme-season.js'), '');
         fs.writeFileSync(path.join(dir, 'theme-first.js'), '');
@@ -35,10 +38,12 @@ try {
     for (const input of [raw, ...files.map(file => fs.readFileSync(file, 'utf8'))]) {
         const out = lookFirst(input, modern);
         const head = out.slice(0, out.search(/<\/head>/i));
-        assert.ok(head.includes(season + '\n' + first), 'hashed season sheet followed immediately by synchronous script');
+        assert.match(head, /^[\s\S]*?<head[^>]*>(\s*<meta charset=[^>]*>)?<script>/i, 'the Tools boot is first in <head>');
+        assert.ok(head.includes(lookTag(modern) + '\n' + season), 'the guarded Tools boot followed immediately by the hashed season sheet');
         assert.equal(head.match(/<link\b[^>]*rel="stylesheet"[^>]*>/i)[0], season, 'season is first stylesheet');
         assert.equal(out.split(season).length - 1, 1, 'one season sheet');
-        assert.equal(out.split(first).length - 1, 1, 'one theme-first script');
+        assert.equal(out.split(lookTag(modern)).length - 1, 1, 'one Tools boot');
+        assert.equal(out.split(first).length - 1, 0, 'no theme-first.js file over the guarded boot');
         assert.ok(!head.includes(older.BOOT) && !/var (?:raw|r)=localStorage\.getItem\('ov_theme'\)/.test(head), 'no old inline theme boot');
         const loader = out.match(/<script\b[^>]*src="\/shared\/theme-loader\.js(?:\?[^\"]*)?"[^>]*>/i)[0];
         assert.match(loader, /\bdefer\b/, 'theme loader deferred');
