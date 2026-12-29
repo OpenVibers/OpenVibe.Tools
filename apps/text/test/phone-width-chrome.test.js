@@ -35,6 +35,10 @@ const WIDE = `(() => { const de = document.documentElement; if (de.scrollWidth <
             const page = await h.openPage(browser, await browser.newContext(), { width, height: 800, js: false, block: ['https://*'] });
             for (const f of pages) {
                 await page.goto(`http://127.0.0.1:${server.address().port}/${f}`, { maxMs: 8000, quietMs: 50 });
+                // The page's script fills the character table and tool-frame.js takes it out of its scrolling box into the answer's
+                // place (436 px wide on 12-29): the same here.
+                if (f === 'unicode.html') await page.evaluate(`(() => { const t = document.querySelector('.char-table'), out = document.createElement('div'); out.className = 'ovk-tool-out ovk-tool-out--live';
+                    t.closest('.tool-section').replaceWith(out); out.append(t); t.tBodies[0].innerHTML = '<tr><td>12</td><td class="char-display">é</td><td class="char-mono">U+1F9D1</td><td class="char-mono">0x1F9D1</td><td>F0 9F A7 91</td><td>Latin Extended Additional</td></tr>'; })()`);
                 const v = await page.evaluate(WIDE);
                 if (v) wide.push(`${f} at ${width}: ${v}`);
             }
