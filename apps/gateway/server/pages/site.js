@@ -101,7 +101,7 @@ section{padding:clamp(24px,4vw,44px) 0 0}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr));gap:10px}
 .tool{display:flex;min-width:0;gap:12px;align-items:center;padding:12px;border-radius:14px;border:1px solid var(--border,rgba(255,255,255,.08));background:var(--bg-secondary,#111826);text-decoration:none;color:inherit;transition:border-color .15s}
 .tool:hover,.tool:focus-visible{border-color:var(--accent,#3b82f6);outline:0}
-.tool-t{min-width:0;display:block;translate:0 calc((1ex - 1cap)/4)}.tool b{display:block;font-size:15px}.tool small{display:block;color:var(--text-secondary,#a8b3c4);font-size:13px;line-height:1.35;margin-top:2px}
+.tool-t{min-width:0;display:block;translate:0 calc((1ex - 1cap)/4)}.tool b{display:block;font-size:15px;overflow-wrap:break-word}.tool small{display:block;color:var(--text-secondary,#a8b3c4);font-size:13px;line-height:1.35;margin-top:2px}
 .tool i{display:block;font-style:normal;font-size:11.5px;color:var(--text-muted,#7d8aa0);margin-top:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tool[hidden]{display:none}
 .tool-wrap{position:relative;display:grid;grid-template-columns:minmax(0,1fr)}.tool-wrap .tool{padding-right:40px}.fav{position:absolute;top:8px;right:8px;width:32px;height:32px;border:0;border-radius:999px;background:none;color:var(--text-muted,#7d8aa0);font-size:18px;line-height:1;cursor:pointer}.fav[aria-pressed="true"]{color:var(--accent,#3b82f6)}.fav:hover,.fav:focus-visible{color:var(--accent,#3b82f6);outline:2px solid var(--accent,#3b82f6);outline-offset:-2px}
@@ -143,6 +143,9 @@ details{border-bottom:1px solid var(--border,rgba(255,255,255,.08));padding:12px
 .fold-mark::after{content:'+';font-size:22px;font-weight:400;color:var(--text-muted,#7d8aa0)}
 .fold-toggle:checked~.fold-h .fold-mark::after{content:'\\2212'}
 .fold-body{display:none}
+/* A section inside a fold keeps no space of its own above it: the fold's heading row is its heading, and every heading
+   of the home sits the same few pixels over its first line (with the section's padding it was about 60 px on a computer). */
+.fold-body>section{padding-top:0;margin-top:0}
 .fold-toggle:checked~.fold-body{display:block}
 .fold-block:not(.fold-bare) .fold-body .ov-shipped-home h3{display:none}
 /* Categories as folds (11-09): the icon and the name are the fold's title; its count sits beside them. */
@@ -300,6 +303,12 @@ const NETWORK_COPY = [
     ['media', 'VODs, clips and files'],
     ['network', 'One account for every site'],
 ];
+// A site's name may break after its dot (OpenVibe.<wbr>Community), where a reader would: at 1280 px the five cards are
+// about 220 px wide and the longest name ran out of its card. openvibe-shared's apps launcher breaks names the same way.
+// Chrome reads a <wbr> as a space, so the link's own text would be named "OpenVibe. Community" and a screen reader
+// stops at the dot as at the end of a sentence: the card's label says the name as it is written, then its line.
+const siteName = (name) => esc(name).replace(/\.(?=[A-Za-z])/g, '.<wbr>');
+const siteLabel = (name, line) => esc(`${name} ${line}`);
 function networkLinks() {
     const up = new Map(registry.services.linkable().map(s => [s.id, s]));
     return NETWORK_COPY.filter(([id]) => up.has(id)).map(([id, d]) => [id, up.get(id).name, d, `${up.get(id).origin}/`]);
@@ -353,7 +362,7 @@ ${foldBlock({
         id: 'net',
         head: '<h2 id="net-h">The rest of OpenVibe</h2>',
         html: `<section aria-labelledby="net-h"><p class="sec-p">One account works on every site. Open source and community-run.</p>
-<div class="net">${NETWORK.map(([ic, n, d, u]) => `<a class="tool" href="${u}">${icon(ic, 36)}<span class="tool-t"><b>${n}</b><small>${d}</small></span></a>`).join('')}</div></section>`,
+<div class="net">${NETWORK.map(([ic, n, d, u]) => `<a class="tool" href="${u}" aria-label="${siteLabel(n, d)}">${icon(ic, 36)}<span class="tool-t"><b>${siteName(n)}</b><small>${d}</small></span></a>`).join('')}</div></section>`,
     })}
 </main>${siteFooter({ service: 'tools', variant: 'full', updates: '/updates', links: [{ heading: 'OpenVibe.Tools', items: [{ name: 'Tools API & developer docs', url: '/developers' }, { name: 'OpenAPI document', url: '/api/v1/openapi.json' }, { name: 'llms.txt', url: '/llms.txt' }] }, { heading: 'For AI agents & developers', items: [{ name: 'Agent manifest', url: '/.well-known/agent.json' }, { name: 'MCP servers', url: '/.well-known/mcp.json' }, { name: 'llms.txt', url: '/llms.txt' }, { name: 'OpenVibe for agents', url: 'https://openvibe.network/agents' }] }] })}
 <script src="${ovServe.url('navbar.js')}" defer></script><script src="${ovServe.url('footer.js')}" defer></script><script src="${ovServe.url('kit-web.js')}" defer></script><script src="/js/site.js" defer></script>
