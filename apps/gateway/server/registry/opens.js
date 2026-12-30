@@ -1,5 +1,5 @@
 'use strict';
-// Tool opens: the count behind the home page's "Most opened this week".
+// Tool opens: the count behind the people in the home's Popular list.
 //
 // An open is a person's browser loading a tool's page on its own host (host-middleware's isPersonNavigating: a GET
 // for HTML from a browser that is not a crawler or a link preview). Each address counts once per tool per UTC day,

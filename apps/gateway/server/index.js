@@ -168,7 +168,7 @@ app.use(helmet({
 // ── Host roles: aliases redirect, unknown hosts leave, satellite hosts are proxied ──
 const { hostRoles } = require('./registry/host-middleware');
 const registryTimer = registry.start();
-// Tool opens (registry/opens.js): one count per tool per day for the home page's "Most opened this week".
+// Tool opens (registry/opens.js): one count per tool per day for the people count in the home's Popular list.
 const toolOpens = require('./registry/opens').createOpens({ db: toolsDb.db });
 toolOpens.start();
 app.use(hostRoles({

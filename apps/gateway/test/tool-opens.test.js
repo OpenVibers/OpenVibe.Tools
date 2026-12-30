@@ -2,7 +2,7 @@
 // Tool opens (server/registry/opens.js) and the home sections built on them and on the descriptors:
 //   - a person's page load on a tool's host counts once per address, tool and day; crawlers and API calls never do;
 //   - what is written is one number per tool and day (no address), and a failed write is kept for the next flush;
-//   - the home shows "Most opened this week" only with real counts for at least four tools, plus the API section and
+//   - the home's Popular list names how many people opened a tool only with real counts for at least four tools, plus the API section and
 //     a FAQ that is also its FAQPage; a tool's page shows the one request that runs it.
 const assert = require('assert');
 const http = require('http');
@@ -90,7 +90,7 @@ function fakeDb({ failFirst = false } = {}) {
         const base = `http://127.0.0.1:${srv.address().port}`;
         try {
             let home = await (await fetch(`${base}/`)).text();
-            assert.ok(!home.includes('Most opened this week'), 'no counts yet: the section is not shown');
+            assert.ok(!/\d (?:people|person)</.test(home), 'no counts yet: no one is counted');
             assert.ok(home.includes('Good places to start'), 'the hand-picked list says what it is');
             assert.ok(home.includes('Use any tool from code') && home.includes('/api/v1/openapi.json'), 'the API section');
             assert.ok(/<b>\d+<\/b> with an API/.test(home), 'how many tools have an API');
@@ -106,8 +106,8 @@ function fakeDb({ failFirst = false } = {}) {
             await new Promise((r) => srv2.listen(0, '127.0.0.1', r));
             try {
                 home = await (await fetch(`http://127.0.0.1:${srv2.address().port}/`)).text();
-                assert.ok(home.includes('Most opened this week'), 'real counts for five tools: the section shows');
-                assert.ok(home.includes('5 people this week') && home.includes('1 person this week'), 'each with its count');
+                const popular = home.split('data-pane="popular"')[1].split('data-pane="rising"')[0];
+                assert.ok(/class="ovk-row-meta">5 people</.test(popular) && /class="ovk-row-meta">1 person</.test(popular), 'real counts for five tools: the Popular list has each with its count');
             } finally { srv2.close(); }
 
             // /tool/<id> is a 301 to the tool's primary host; the about page itself is still the site's renderer

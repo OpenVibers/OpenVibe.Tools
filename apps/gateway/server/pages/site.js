@@ -175,7 +175,6 @@ background:color-mix(in srgb,var(--text-primary,#e8ecf3) 8%,transparent);color:v
 .fam-all{margin:10px 0 0;font-size:14px}.fam-all a{font-weight:650;text-decoration:none}
 .perks{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}.perks div{padding:16px;border-radius:14px;border:1px solid var(--border,rgba(255,255,255,.08));background:var(--bg-secondary,#111826)}.perks p{margin:6px 0 0;color:var(--text-secondary,#a8b3c4);font-size:14px}
 @media (max-width:560px){.jump{top:52px}}
-.tool .opens{color:var(--text-secondary,#a8b3c4);font-weight:600}
 .api-box{max-width:820px}.api-box pre{background:var(--bg-secondary,#111826);border:1px solid var(--border,rgba(255,255,255,.08));border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.5}
 .api-facts{list-style:none;padding:0;margin:0 0 12px;display:flex;flex-direction:column;gap:6px;color:var(--text-secondary,#a8b3c4)}.api-facts code{overflow-wrap:anywhere}
 .dev{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:14px;align-items:start}.dev pre{margin:0;background:var(--bg-secondary,#111826);border:1px solid var(--border,rgba(255,255,255,.08));border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.5}
@@ -246,26 +245,36 @@ background:color-mix(in srgb,var(--text-primary,#e8ecf3) 8%,transparent);color:v
 .jobs .job .sec-p{margin:2px 0 0;font-size:13.5px}
 }
 .job .sec-h{margin-bottom:4px}
-/* Where there is room, the categories sit side by side (each holds its best few), and the four usage lists in pairs:
-   a wider screen shows more beside each other, not more under each other. */
+/* Where there is room, the categories sit side by side (each holds its best few): a wider screen shows more beside each
+   other, not more under each other. Up to 1023 px they stay folds, as on a phone, in pairs or threes of title rows: open,
+   they were 2 070 px of a 9 400 px page at 641 to 935 px. */
 @media (min-width:641px){.jobs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));column-gap:28px;align-items:start}.jobs>.sec-h{grid-column:1/-1}}
-@media (min-width:1024px){main>section:is([data-ov-fold=hour],[data-ov-fold=popular],[data-ov-fold=week],[data-ov-fold=newest]):not([hidden]){display:inline-block;width:calc(50% - 18px);vertical-align:top}main>section:is([data-ov-fold=popular],[data-ov-fold=newest]){margin-left:28px}}
+@media (min-width:641px) and (max-width:1023px){.job .fold-toggle{display:block}.job .fold-h{min-height:44px;margin-bottom:0;cursor:pointer}.job .fold-mark,.job .fold-n{display:inline}.job .fold-body{display:none}.job .fold-toggle:checked~.fold-body{display:block}}
+/* What people use (12-30): one block, its lists picked with one row of chips (radios; :has() shows the picked one). A
+   browser without :has() shows every list, one under the other, each under its own heading, and no chips. */
+.lists .ovk-seg{max-width:380px;margin:4px 0 14px}.lists-pane>h3{margin:0 0 2px;font-size:16px}.lists-two h4{margin:0;font-size:15px}
+@supports selector(:has(*)){.lists-pane{display:none}.lists:has(input[value=popular]:checked) [data-pane=popular],.lists:has(input[value=rising]:checked) [data-pane=rising],.lists:has(input[value=new]:checked) [data-pane=new]{display:block}
+.lists-pane>h3{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}}
+@supports not selector(:has(*)){.lists .ovk-seg{display:none}}
+@media (max-width:560px){.lists .ovk-row-top{flex-wrap:wrap;row-gap:0}.lists .ovk-row-meta{flex-basis:100%;margin-left:0}}   /* a phone: the numbers under the name, which is never cut for them */
+@media (min-width:820px){.lists-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px;align-items:start}
+.lists :is([data-pane=popular],[data-pane=new]) .ovk-list{grid-template-columns:repeat(2,minmax(0,1fr))}.lists :is([data-pane=popular],[data-pane=new]) .ovk-row:nth-child(2){border-top:0}}
 @media (max-width:820px){.hero.hero-split{grid-template-columns:minmax(0,1fr);gap:20px}.hero-copy h1{max-width:none}.start-grid{grid-template-columns:1fr}}
 @media (max-width:560px){.grid{grid-template-columns:minmax(0,1fr);gap:6px}.search button{padding:0 14px}.tool{padding:9px 11px;align-items:center}.tool small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tool i{display:none}.hero{padding-top:20px}.hero h1{font-size:28px}.kicker{display:none}}
-/* The home on phones (2026-10-29): the examples are one row that scrolls sideways (all four still there), and four of the most
-   opened tools show (the families below and the A to Z list hold the rest). */
+/* The home on phones (2026-10-29): the examples are one row that scrolls sideways (all four still there). */
 .make-own{padding:18px;border:1px solid color-mix(in srgb,var(--accent,#3b82f6) 35%,var(--border,#2a3346));border-radius:18px;background:linear-gradient(150deg,color-mix(in srgb,var(--accent,#3b82f6) 10%,transparent),transparent 60%)}.make-own h2{margin-top:0}.make-acts{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px}
-@media (max-width:599px){.start-grid{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:16px;scrollbar-width:none;gap:10px;margin:0 -16px;padding:0 16px 4px}.start-grid::-webkit-scrollbar{display:none}.start-grid>*{flex:0 0 84%;min-width:0;scroll-snap-align:start}section[aria-labelledby="top-h"] .grid>:nth-child(n+5){display:none}}
+@media (max-width:599px){.start-grid{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:16px;scrollbar-width:none;gap:10px;margin:0 -16px;padding:0 16px 4px}.start-grid::-webkit-scrollbar{display:none}.start-grid>*{flex:0 0 84%;min-width:0;scroll-snap-align:start}}
 /* The place a block of the home's fold takes on a first visit (FOLD_HEAD, openvibe-shared docs/fold.md): about its height
-   open (on a phone the categories with their heading's 30 px margin, which reaches through), measured 12-30 from 360 to
-   1440 px where its columns change; later visits keep the height it really took there. */
-[data-ov-fold=live]{--ov-fold-guess:134px}[data-ov-fold=hour]{--ov-fold-guess:556px}[data-ov-fold=popular],[data-ov-fold=week]{--ov-fold-guess:531px}
-[data-ov-fold=newest]{--ov-fold-guess:490px}[data-ov-fold=start]{--ov-fold-guess:560px}[data-ov-fold=top]{--ov-fold-guess:377px}[data-ov-fold=jobs]{--ov-fold-guess:1550px}
-@media (max-width:1023px){[data-ov-fold=top]{--ov-fold-guess:440px}[data-ov-fold=hour],[data-ov-fold=popular],[data-ov-fold=week]{--ov-fold-guess:494px}[data-ov-fold=newest]{--ov-fold-guess:453px}[data-ov-fold=jobs]{--ov-fold-guess:1610px}}
-@media (max-width:935px){[data-ov-fold=jobs]{--ov-fold-guess:2080px}}
-@media (max-width:820px){[data-ov-fold=start]{--ov-fold-guess:888px}[data-ov-fold=top]{--ov-fold-guess:470px}}
-@media (max-width:640px){[data-ov-fold=live]{--ov-fold-guess:154px}[data-ov-fold=top]{--ov-fold-guess:44px}[data-ov-fold=jobs]{--ov-fold-guess:850px}[data-ov-fold=hour],[data-ov-fold=popular],[data-ov-fold=week]{--ov-fold-guess:500px}[data-ov-fold=newest]{--ov-fold-guess:447px}}
+   open (on a phone the categories with their heading's 30 px margin, which reaches through), measured 12-30 (with the
+   usage lists as one block, the categories folded to 1023 px) from 360 to 1440 px where its columns change; later visits
+   keep the height it really took there. */
+[data-ov-fold=live]{--ov-fold-guess:134px}[data-ov-fold=lists]{--ov-fold-guess:449px}[data-ov-fold=start]{--ov-fold-guess:560px}[data-ov-fold=jobs]{--ov-fold-guess:1550px}
+@media (max-width:1023px){[data-ov-fold=lists]{--ov-fold-guess:438px}[data-ov-fold=jobs]{--ov-fold-guess:520px}}
+@media (max-width:820px){[data-ov-fold=start]{--ov-fold-guess:888px}}
+@media (max-width:819px){[data-ov-fold=lists]{--ov-fold-guess:700px}}
+@media (max-width:640px){[data-ov-fold=live]{--ov-fold-guess:154px}[data-ov-fold=jobs]{--ov-fold-guess:850px}}
 @media (max-width:599px){[data-ov-fold=start]{--ov-fold-guess:380px}}
+@media (max-width:560px){[data-ov-fold=lists]{--ov-fold-guess:870px}}
 ${icons.CSS}
 /* Touch targets on phones (fleet audit, 2026-10-29): touch pointers only. */
 @media (pointer: coarse) {
@@ -277,6 +286,7 @@ ${icons.CSS}
   .promo-out dt a::after { content: ''; position: absolute; left: 0; right: 0; top: -13px; bottom: -13px; }
   /* The link is inline-flex (its arrow centred beside the label), so its own box is the 44px target. */
   .promo-foot a { min-height: 44px; }
+  .lists .ovk-seg--fill span { min-height: 44px; }
 }
 `;
 
@@ -484,9 +494,8 @@ function pageIndex(top = [], activity = { available: false }) {
     const byId = new Map(tools.map(t => [t.id, t]));
     const fams = families.filter(f => f.path);
     const withApi = require('../registry/descriptors').snapshot().tools.filter((d) => d.api && d.status !== 'unavailable').length;
-    // Most opened this week (registry/opens.js): real counts, shown once at least four tools have some.
+    // Opened this week (registry/opens.js): people, counted once per person a day; in the Popular list below.
     const opened = top.map((r) => [byId.get(r.tool), r.opens]).filter(([t, n]) => t && n > 0).slice(0, 6);
-    const openedCard = ([t, n]) => toolCard(t).replace('</small><i>', `</small><i><span class="opens">${n.toLocaleString('en-US')} ${n === 1 ? 'person' : 'people'} this week</span> · `);
     const firstIds = [...opened.map(([t]) => t.id), ...(activity.popular || []).map(t => t.id), ...POPULAR];
     const rankOf = (t) => { const i = firstIds.indexOf(t.id); return i < 0 ? firstIds.length + tools.indexOf(t) : i; };
     const startLink = (t) => `href="${esc(t.url)}"${go(t)}`;
@@ -537,14 +546,29 @@ function pageIndex(top = [], activity = { available: false }) {
     const headlineHtml = spoken.length
         ? `<span class="hm-rot" id="tool-headline">${spoken.map(([t, p], i) => `<a class="hm-ph${i ? '' : ' is-on'}" href="${esc(t.url)}"${go(t)}${i ? ' aria-hidden="true" tabindex="-1"' : ''}>${esc(p)}.</a>`).join('')}</span>`
         : '<span class="hm-rot">finish the job.</span>';
-    const rows = (items, trend = false) => `<ul class="ovk-list">${items.slice(0,6).map(t => { const n = Number(t.uses || 0); return kit.row({ href: t.url, mark: icon(t.icon, 28), title: t.name, sub: t.description, meta: t.added_at ? `Added ${t.added_at}` : `${n.toLocaleString('en-US')} ${n === 1 ? 'use' : 'uses'}`, trail: trend ? `<span aria-label="Up ${t.increase} uses">${arrowUp} +${t.increase}</span>` : '' }); }).join('')}</ul>`;
-    // One ranking as a section of its own: the heading, the line that says what the numbers mean, then the rows.
-    const rankedSection = (title, items, { trend = false, note = '', drawn }) => `<section data-ov-fold="${drawn}"><h2>${title}</h2>${note ? `<p class="sec-p">${note}</p>` : ''}${items && items.length ? rows(items, trend) : `<p class="sec-p">${activity.available ? 'No recorded activity in this window yet.' : 'Usage is temporarily unavailable.'}</p>`}</section>`;
+    // What people use, as one block (12-30): Popular, Rising and New, picked with one row of chips (kit.segmented: radios,
+    // no script). Every list is in the HTML, Popular first, for crawlers and for readers whose browser has no :has(), who
+    // see them one under the other. Each keeps the numbers it had as a section of its own. The strip under the box stays.
+    const count = (v, one, many) => `${Number(v || 0).toLocaleString('en-US')} ${Number(v) === 1 ? one : many}`;
+    const row = (t, meta, trail = '') => kit.row({ href: t.url, mark: icon(t.icon, 28), title: t.name, sub: t.tagline || t.description, meta, trail });
+    const listOf = (items) => items.length ? `<ul class="ovk-list">${items.join('')}</ul>` : `<p class="sec-p">${activity.available ? 'No recorded activity in this window yet.' : 'Usage is temporarily unavailable.'}</p>`;
+    // Popular: the seven days' uses and people (opens, once per person a day; shown once four tools have some) as one
+    // ranking. Each list gives a tool 1/(its place + 2), so a tool high on both comes first.
+    const usesOf = new Map((activity.popular || []).slice(0, 6).map((t) => [t.id, t]));
+    const peopleOf = new Map(opened.length >= 4 ? opened.map(([t, k]) => [t.id, k]) : []);
+    const points = new Map();
+    for (const ids of [[...usesOf.keys()], [...peopleOf.keys()]]) ids.forEach((id, i) => points.set(id, (points.get(id) || 0) + 1 / (i + 2)));
+    const popular = [...points.keys()].sort((a, b) => points.get(b) - points.get(a)).slice(0, 8).map((id) => row(byId.get(id) || usesOf.get(id),
+        [usesOf.has(id) && count(usesOf.get(id).uses, 'use', 'uses'), peopleOf.has(id) && count(peopleOf.get(id), 'person', 'people')].filter(Boolean).join(' · ')));
+    const risers = (items) => (items || []).slice(0, 6).map((t) => row(t, count(t.uses, 'use', 'uses'), `<span aria-label="Up ${t.increase} uses">${arrowUp} +${t.increase}</span>`));
+    const newest = (activity.newest || []).slice(0, 6).map((t) => row(t, `Added ${t.added_at}`));
+    const panes = [
+        { id: 'popular', label: 'Popular', html: `<p class="sec-p">Seven days of successful uses, and the people who opened each tool (once a day each).</p>${listOf(popular)}` },
+        { id: 'rising', label: 'Rising', html: `<div class="lists-two"><div><h4>This hour</h4><p class="sec-p">More uses than the hour before.</p>${listOf(risers(activity.hour))}</div><div><h4>This week</h4><p class="sec-p">More uses than the seven days before.</p>${listOf(risers(activity.week))}</div></div>` },
+        ...(newest.length ? [{ id: 'new', label: 'New', html: listOf(newest) }] : []),
+    ];
     const discoveryHtml = `<section aria-labelledby="live-h" data-ov-fold="live"><h2 id="live-h">Live usage</h2><p class="sec-p">${activity.available ? `<b>${Number(activity.uses_today || 0).toLocaleString('en-US')}</b> successful uses today (UTC).` : 'Live usage is temporarily unavailable.'} Counts cover successful API runs, including completed file jobs. Browser-only edits and page opens are not counted. Updated every minute.</p></section>
-${rankedSection('Trending this hour', activity.hour, { drawn: 'hour', trend: true, note: 'Tools whose use rose over the last hour compared with the hour before it.' })}
-${rankedSection('Most popular', activity.popular, { drawn: 'popular', note: 'Successful uses over the last seven days.' })}
-${rankedSection('Trending this week', activity.week, { drawn: 'week', trend: true, note: 'Rising use compared with the preceding seven days.' })}
-${activity.newest && activity.newest.length ? `<section data-ov-fold="newest"><h2>Newest tools</h2>${rows(activity.newest)}</section>` : ''}`;
+<section class="lists" aria-labelledby="lists-h" data-ov-fold="lists"><h2 id="lists-h">Tools people use</h2>${kit.segmented({ name: 'lists', ariaLabel: 'Which list', value: 'popular', items: panes.map((p) => ({ value: p.id, label: p.label })) })}${panes.map((p) => `<div class="lists-pane" data-pane="${p.id}"><h3>${p.label}</h3>${p.html}</div>`).join('')}</section>`;
     const body = `<div class="hero hero-split">
 <div class="hero-copy"><p class="kicker">Open source · community-run · no account needed to start</p>
 <div class="hm-title"><h1>Use free browser tools to convert files, merge PDFs, format text, look up DNS records and more.</h1><button id="headline-motion" class="hm-motion" type="button" aria-label="Pause the headline" title="Pause the headline" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="hm-pause" d="M9 6v12M15 6v12"/><path class="hm-play" d="M8 5.5v13l11-6.5z"/></svg></button></div>
@@ -565,11 +589,6 @@ ${startCard('mergepdf', (t) => `<span class="start-name">${esc(t.name)}<small>${
 ${startCard('compress', (t) => `<span class="start-name">${esc(t.name)}<small>${host(t)}</small></span><div class="flow" aria-hidden="true"><span>PNG</span><span>JPG</span><span>WebP</span><span class="flow-arrow">${arrowRight}</span><span class="flow-out">smaller file</span></div><p class="start-note">Keep the pixels, lose the weight. iPhone HEIC works too.</p><span class="start-go"><span class="home-action-label">Compress an image</span>${arrowRight}</span>`)}
 ${startCard('dns', (t) => `<span class="start-name">${esc(t.name)}<small>${host(t)}</small></span><div class="flow" aria-hidden="true"><span>domain</span><span class="flow-arrow">${arrowRight}</span><span class="flow-out">A · AAAA · MX · TXT</span></div><p class="start-note">See what a domain actually points at, from outside your network.</p><span class="start-go"><span class="home-action-label">Look up DNS</span>${arrowRight}</span>`)}
 </div></section>
-${opened.length >= 4 ? foldBlock({
-        id: 'top', drawn: 'top',
-        head: `<h2 id="top-h">Most opened this week <span class="fold-count">${opened.length}</span></h2>`,
-        html: `<section aria-labelledby="top-h"><p class="sec-p">How many people opened each tool in the last seven days, counted once per person a day.</p><div class="grid">${opened.map(openedCard).join('')}</div></section>`,
-    }) : ''}
 <div class="jobs" data-ov-fold="jobs"><div class="sec-h jobs-h"><h2>Tools by category</h2><a class="more" href="/all-tools">All tools</a></div>${families.map(f => {
         const list = tools.filter(t => t.family === f.id);
         if (!list.length) return '';
