@@ -168,7 +168,7 @@ app.use(helmet({
 // ── Host roles: aliases redirect, unknown hosts leave, satellite hosts are proxied ──
 const { hostRoles } = require('./registry/host-middleware');
 const registryTimer = registry.start();
-// Tool opens (registry/opens.js): one count per tool per day for the home page's "Most opened this week".
+// Tool opens (registry/opens.js): one count per tool per day for the people count in the home's Popular list.
 const toolOpens = require('./registry/opens').createOpens({ db: toolsDb.db });
 toolOpens.start();
 app.use(hostRoles({
@@ -634,7 +634,7 @@ mountToolsIndexNow(app, config.baseUrl, config.indexnow.key);
 // reaches it; before the static files and the catch-all, so an unknown .md is a 404.
 require('openvibe-shared/agent-layer').mount(app, {
     descriptor: require('./agent-descriptor'),
-    render: require('./pages/agent-pages').createAgentPages({ opens: toolOpens }).renderPublicPage,
+    render: require('./pages/agent-pages').createAgentPages({ opens: toolOpens, discovery }).renderPublicPage,
 });
 // The .html files go out with the look first in <head>, not raw (apps/_shared/look.js; express.static would send the old script).
 app.use(require('../../_shared/look').lookPages(path.join(__dirname, '..', 'public'), require('openvibe-shared/look-boot')));

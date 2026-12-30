@@ -37,5 +37,5 @@ assert.strictEqual((html.match(/<form /g) || []).length, 1, 'one form on the hom
 assert.match(html, /<form class="search" action="\/ask-tool" method="get" role="search" data-ov-trending-items="\[&quot;I want to merge PDFs&quot;/);
 assert.ok(!html.includes('Ask Vibe which tool') && !html.includes('Find a tool'), 'no second "Ask Vibe which tool" box');
 assert.strictEqual((html.match(/href="\/all-tools"/g) || []).length, 2, '/all-tools is linked once in the page and once in the empty search line');
-assert.match(html.split('<h2>Most popular</h2>')[1].split('</section>')[0], /Usage is temporarily unavailable/);
+assert.match(html.split('data-pane="popular"')[1].split('</div>')[0], /Usage is temporarily unavailable/, 'no usage: the Popular list says so');
 console.log('home categories: best few, every tool on /all-tools, one box and category JSON-LD passed');

@@ -18,9 +18,9 @@ const registry = require('../server/registry');
 let h;
 try { h = require('openvibe-shared/browser-harness'); } catch { h = null; }
 
-// What costs on a phone (measured 12-30 on openvibe.tools, the PR): the usage lists, the examples, the most opened and the
-// categories. The parts under the categories cost nothing measurable and are not blocks.
-const BLOCKS = ['live', 'hour', 'popular', 'week', 'newest', 'start', 'top', 'jobs'];
+// What costs on a phone (measured 12-30 on openvibe.tools, the PR): the usage lists (one block since the PR after #698), the
+// examples and the categories. The parts under the categories cost nothing measurable and are not blocks.
+const BLOCKS = ['live', 'lists', 'start', 'jobs'];
 
 // Usage shaped like openvibe.tools' (four ranked lists, the newest tools, six most opened), so every block is there.
 const tools = registry.get().tools.filter((t) => t.status !== 'unavailable');
@@ -64,12 +64,12 @@ const framesWith = (swipe) => new Set(swipe.seen.map((x) => x.split('@')[1])).si
     for (const name of BLOCKS) assert.strictEqual((html.match(new RegExp(`<[a-z]+ [^<>]*data-ov-fold="${name}"`, 'g')) || []).length, 1, `${name} is a block once`);
     const hero = html.slice(html.indexOf('<main'), html.indexOf('data-ov-fold="live"'));
     assert.ok(hero.includes('id="demo-text"') && hero.includes('action="/ask-tool"') && !/data-ov-fold=/.test(hero), 'nothing in the hero, the demo or the forms is folded');
-    for (const text of ['Trending this hour', 'Newest tools', 'Good places to start', 'Most opened this week', 'Tools by category', 'Merge PDF', 'Use any tool from code', 'Better with an account', 'Do I need an account?', 'The rest of OpenVibe']) {
+    for (const text of ['Tools people use', 'This hour', 'This week', 'Good places to start', 'Tools by category', 'Merge PDF', 'Use any tool from code', 'Better with an account', 'Do I need an account?', 'The rest of OpenVibe']) {
         assert.ok(html.includes(text), `"${text}" is in the HTML`);
     }
     // The search hides the home's own sections for its results (public/js/site.js: main > section): the blocks stay those
     // sections, not a wrapper around them.
-    for (const name of ['live', 'hour', 'popular', 'week', 'newest', 'start']) assert.ok(new RegExp(`<main [^>]*>[\\s\\S]*\\n<section [^<>]*data-ov-fold="${name}"`).test(html), `${name} is still one of <main>'s sections`);
+    for (const name of ['live', 'lists', 'start']) assert.ok(new RegExp(`<main [^>]*>[\\s\\S]*\\n<section [^<>]*data-ov-fold="${name}"`).test(html), `${name} is still one of <main>'s sections`);
     const line = /<script src="\/shared\/ov-fold-first\.js\?v=[0-9a-f]+"><\/script>/.exec(html);
     assert.ok(line, 'the home loads the shared fold');
     assert.strictEqual((html.match(/ov-fold-first\.js/g) || []).length, 1, 'the home loads the shared fold once');
@@ -165,7 +165,7 @@ const framesWith = (swipe) => new Set(swipe.seen.map((x) => x.split('@')[1])).si
                 await p.goto(url(folded), { quietMs: 300, maxMs: 20000 });
                 const hidden = `[...document.querySelectorAll('main > section[data-ov-fold]')].filter((s) => s.hidden).length`;
                 await p.evaluate(`(() => { const q = document.getElementById('q'); q.value = 'pdf'; q.dispatchEvent(new Event('input')); })()`);
-                await h.eventually(async () => assert.ok(await p.evaluate(hidden) >= 5, `${where}: a search hides the home's sections`), { timeout: 4000 });
+                await h.eventually(async () => assert.ok(await p.evaluate(hidden) >= 3, `${where}: a search hides the home's sections`), { timeout: 4000 });
                 await p.evaluate(`(() => { const q = document.getElementById('q'); q.value = ''; q.dispatchEvent(new Event('input')); })()`);
                 await h.eventually(async () => assert.strictEqual(await p.evaluate(hidden), 0, `${where}: clearing it shows them again`), { timeout: 4000 });
 
@@ -195,7 +195,8 @@ const framesWith = (swipe) => new Set(swipe.seen.map((x) => x.split('@')[1])).si
                 console.log(`home-fold-chrome ${where}: ok (folded at load: ${s.blocks.filter((x) => !x.open).map((x) => x.name).join(', ') || 'none'}; swipe ${swipe.frames} frames, ${framesWith(swipe)} with a folded block in view; shift at load ${s.cls} vs ${plain.loaded.cls})`);
             } finally { await p.close(); }
         }
-        assert.ok(farFolded >= 8, `blocks far below the first screen were checked folded (${farFolded})`);
+        // Four blocks since the usage lists are one (12-30): the examples and the categories at 390 and 768, the categories at 1280.
+        assert.ok(farFolded >= 4, `blocks far below the first screen were checked folded (${farFolded})`);
     } finally {
         await b.close();
         folded.close(); unfolded.close();
