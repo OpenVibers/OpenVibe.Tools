@@ -305,7 +305,10 @@ const NETWORK_COPY = [
 ];
 // A site's name may break after its dot (OpenVibe.<wbr>Community), where a reader would: at 1280 px the five cards are
 // about 220 px wide and the longest name ran out of its card. openvibe-shared's apps launcher breaks names the same way.
+// Chrome reads a <wbr> as a space, so the link's own text would be named "OpenVibe. Community" and a screen reader
+// stops at the dot as at the end of a sentence: the card's label says the name as it is written, then its line.
 const siteName = (name) => esc(name).replace(/\.(?=[A-Za-z])/g, '.<wbr>');
+const siteLabel = (name, line) => esc(`${name} ${line}`);
 function networkLinks() {
     const up = new Map(registry.services.linkable().map(s => [s.id, s]));
     return NETWORK_COPY.filter(([id]) => up.has(id)).map(([id, d]) => [id, up.get(id).name, d, `${up.get(id).origin}/`]);
@@ -359,7 +362,7 @@ ${foldBlock({
         id: 'net',
         head: '<h2 id="net-h">The rest of OpenVibe</h2>',
         html: `<section aria-labelledby="net-h"><p class="sec-p">One account works on every site. Open source and community-run.</p>
-<div class="net">${NETWORK.map(([ic, n, d, u]) => `<a class="tool" href="${u}">${icon(ic, 36)}<span class="tool-t"><b>${siteName(n)}</b><small>${d}</small></span></a>`).join('')}</div></section>`,
+<div class="net">${NETWORK.map(([ic, n, d, u]) => `<a class="tool" href="${u}" aria-label="${siteLabel(n, d)}">${icon(ic, 36)}<span class="tool-t"><b>${siteName(n)}</b><small>${d}</small></span></a>`).join('')}</div></section>`,
     })}
 </main>${siteFooter({ service: 'tools', variant: 'full', updates: '/updates', links: [{ heading: 'OpenVibe.Tools', items: [{ name: 'Tools API & developer docs', url: '/developers' }, { name: 'OpenAPI document', url: '/api/v1/openapi.json' }, { name: 'llms.txt', url: '/llms.txt' }] }, { heading: 'For AI agents & developers', items: [{ name: 'Agent manifest', url: '/.well-known/agent.json' }, { name: 'MCP servers', url: '/.well-known/mcp.json' }, { name: 'llms.txt', url: '/llms.txt' }, { name: 'OpenVibe for agents', url: 'https://openvibe.network/agents' }] }] })}
 <script src="${ovServe.url('navbar.js')}" defer></script><script src="${ovServe.url('footer.js')}" defer></script><script src="${ovServe.url('kit-web.js')}" defer></script><script src="/js/site.js" defer></script>

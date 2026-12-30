@@ -5,7 +5,8 @@
 // its fold, about 60 px between its heading and its first line on a wide screen: every heading of the home now sits the
 // same few pixels above what it heads.
 // In real Chrome with script off, at 390, 820, 1024, 1280 and 1920 px, dark and light, every fold opened: no text of a
-// card is wider than its card, no heading is further than 20 px above its first line, and no sideways scroll.
+// card is wider than its card, no heading is further than 20 px above its first line, and no sideways scroll; and each
+// card's accessible name holds the site's name as one word (OpenVibe.Community, never "OpenVibe. Community").
 //   node apps/gateway/test/home-cards-hold-names-chrome.test.js
 const assert = require('assert');
 const site = require('../server/pages/site');
@@ -18,6 +19,9 @@ const html = site.pageIndex();
 const net = html.split('<div class="net">')[1].split('</div>')[0];
 assert.match(net, /<b>OpenVibe\.<wbr>[A-Z]/, 'the other sites\' names may break after the dot');
 assert.ok(!/<b>OpenVibe\.[A-Z]/.test(net), 'no site name is one unbreakable word');
+// The cards' names and lines as a person reads them (the page's own text, tags out), in the page's order.
+const sites = [...net.matchAll(/<b>([\s\S]*?)<\/b><small>([\s\S]*?)<\/small>/g)].map((m) => [m[1].replace(/<[^>]+>/g, ''), m[2]]);
+assert.ok(sites.length >= 5 && sites.every(([name]) => /^OpenVibe\.[A-Z][a-z]+$/.test(name)), `the other sites are named (${JSON.stringify(sites)})`);
 
 const READ = `(() => {
     // Every fold open (on a phone and a tablet they start closed), so all the cards and headings are drawn.
@@ -78,6 +82,13 @@ const READ = `(() => {
                 for (const g of s.gaps) assert.ok(g.gap >= 0 && g.gap <= 20, `${where}: #${g.id} sits ${g.gap} px above its first line (at most 20)`);
                 assert.ok(s.gaps.some((g) => g.id === 'net-h'), `${where}: the other sites' heading is measured`);
                 assert.strictEqual(s.wide, false, `${where}: no sideways scroll`);
+                // How a screen reader is told each card: Chrome reads the <wbr> as a space, so without its label a card was
+                // named "OpenVibe. Community Pastes, posts and people", the dot read as the end of a sentence (12-30).
+                await p.send('Accessibility.enable', {});
+                const ax = await p.send('Accessibility.getFullAXTree', {});
+                const isSite = new RegExp(`^OpenVibe\\.\\s*(?:${sites.map(([name]) => name.split('.')[1]).join('|')})\\b`);
+                const named = ax.nodes.filter((n) => n.role && n.role.value === 'link' && n.name && isSite.test(n.name.value)).map((n) => n.name.value);
+                assert.deepStrictEqual(named, sites.map(([name, line]) => `${name} ${line}`), `${where}: each site card is named by its name as written, then its line`);
                 console.log(`home-cards-hold-names-chrome ${where}: ok (${s.gaps.map((g) => `${g.id} ${g.gap}`).join(', ')})`);
             } finally { await p.close(); await ctx.dispose(); }
         }
