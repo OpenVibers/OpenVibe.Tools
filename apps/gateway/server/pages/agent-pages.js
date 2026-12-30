@@ -6,12 +6,15 @@
 const site = require('./site');
 const registry = require('../registry');
 
-function createAgentPages({ opens = null } = {}) {
+function createAgentPages({ opens = null, discovery = null } = {}) {
     async function renderPublicPage(path) {
         const p = String(path || '/').replace(/\/+$/, '') || '/';
         if (p === '/') {
+            // The same two reads as the home's own route (site.js): the week's opens and the usage snapshot, so the twin's
+            // "Tools people use" has the page's uses, risers and new tools; a read that fails says so, as the page does.
             const top = opens ? await opens.top(7, 12).catch(() => []) : [];
-            return { html: site.pageIndex(top) };
+            const activity = discovery ? await discovery.snapshot().catch(() => ({ available: false })) : { available: false };
+            return { html: site.pageIndex(top, activity) };
         }
         if (p === '/all-tools') return { html: site.pageAll() };
         // The API guide (11-03: llms.txt listed it as HTML; for an agent it is the page that matters most).

@@ -634,7 +634,7 @@ mountToolsIndexNow(app, config.baseUrl, config.indexnow.key);
 // reaches it; before the static files and the catch-all, so an unknown .md is a 404.
 require('openvibe-shared/agent-layer').mount(app, {
     descriptor: require('./agent-descriptor'),
-    render: require('./pages/agent-pages').createAgentPages({ opens: toolOpens }).renderPublicPage,
+    render: require('./pages/agent-pages').createAgentPages({ opens: toolOpens, discovery }).renderPublicPage,
 });
 // The .html files go out with the look first in <head>, not raw (apps/_shared/look.js; express.static would send the old script).
 app.use(require('../../_shared/look').lookPages(path.join(__dirname, '..', 'public'), require('openvibe-shared/look-boot')));

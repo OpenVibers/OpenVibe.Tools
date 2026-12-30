@@ -563,7 +563,8 @@ function pageIndex(top = [], activity = { available: false }) {
     const risers = (items) => (items || []).slice(0, 6).map((t) => row(t, count(t.uses, 'use', 'uses'), `<span aria-label="Up ${t.increase} uses">${arrowUp} +${t.increase}</span>`));
     const newest = (activity.newest || []).slice(0, 6).map((t) => row(t, `Added ${t.added_at}`));
     const panes = [
-        { id: 'popular', label: 'Popular', html: `<p class="sec-p">Seven days of successful uses, and the people who opened each tool (once a day each).</p>${listOf(popular)}` },
+        // Uses that could not be read are said to be missing, never shown as none: the people counts alone rank the list then.
+        { id: 'popular', label: 'Popular', html: `<p class="sec-p">Seven days of successful uses, and the people who opened each tool (once a day each).${!activity.available && popular.length ? ' Uses are temporarily unavailable, so these are the people only.' : ''}</p>${listOf(popular)}` },
         { id: 'rising', label: 'Rising', html: `<div class="lists-two"><div><h4>This hour</h4><p class="sec-p">More uses than the hour before.</p>${listOf(risers(activity.hour))}</div><div><h4>This week</h4><p class="sec-p">More uses than the seven days before.</p>${listOf(risers(activity.week))}</div></div>` },
         ...(newest.length ? [{ id: 'new', label: 'New', html: listOf(newest) }] : []),
     ];
