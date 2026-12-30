@@ -132,8 +132,9 @@
             mountIcons(grid);
         });
     }
+    var shownQ = '';   // the words whose matches the grid shows
     function show(q, push) {
-        q = q.trim();
+        q = q.trim(); shownQ = '';
         heading.textContent = 'Results';
         var url = new URL(location.href); if (q) url.searchParams.set('q', q); else url.searchParams.delete('q');
         if (url.href !== location.href) history[push ? 'pushState' : 'replaceState']({ q: q }, '', url);
@@ -142,7 +143,7 @@
             if (input.value.trim() !== q) return;
             var hits = find(q);
             hits = hits.filter(function (t) { return isFav(t.id); }).concat(hits.filter(function (t) { return !isFav(t.id); }));
-            grid.replaceChildren.apply(grid, hits.map(starred)); empty.hidden = hits.length > 0;
+            grid.replaceChildren.apply(grid, hits.map(starred)); empty.hidden = hits.length > 0; shownQ = hits.length ? q : '';
             results.hidden = false; others.forEach(function (s) { s.hidden = true; }); if (recentSec) recentSec.hidden = true;
             mountIcons(grid);
         });
@@ -150,7 +151,13 @@
     var timer = null;
     input.addEventListener('focus', load, { once: true });
     input.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(function () { show(input.value, false); }, 90); });
-    input.form.addEventListener('submit', function (e) { e.preventDefault(); show(input.value, true); var first = grid.querySelector('a'); if (first && input.value.trim()) first.focus(); });
+    // The home's box is "Ask Vibe which tool" too: Enter goes to the first tool shown under it; words that match none ("I want
+    // to merge PDFs") go to the form's /ask-tool, which opens the one clear tool or the search.
+    input.form.addEventListener('submit', function (e) {
+        var q = input.value.trim(), first = q && q === shownQ && grid.querySelector('a');
+        if (q && !first && /\/ask-tool$/.test(input.form.action)) return;
+        e.preventDefault(); if (first) first.focus(); else show(input.value, true);   // drawn again, the first lost its focus
+    });
     window.addEventListener('popstate', function () { var q = new URL(location.href).searchParams.get('q') || ''; input.value = q; show(q, false); });
     document.addEventListener('keydown', function (e) {
         var k = (e.key || '').toLowerCase();

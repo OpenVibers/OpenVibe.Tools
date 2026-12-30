@@ -52,6 +52,8 @@ const { foldBlock } = require('../short');
 const SITE = 'https://openvibe.tools';
 const NAME = 'OpenVibe.Tools';
 const esc = seo.esc;
+// How many tools each category shows on the home; the rest are one link away.
+const BEST_PER_JOB = 4;
 const POPULAR = ['yt', 'convert', 'compress', 'mergepdf', 'jsonfmt', 'mp3', 'dns', 'whois', 'fancy', 'logo', 'ssl', 'resize', 'trim', 'regex', 'maps', 'food'];
 
 let _used = new Set();
@@ -244,6 +246,10 @@ background:color-mix(in srgb,var(--text-primary,#e8ecf3) 8%,transparent);color:v
 .jobs .job .sec-p{margin:2px 0 0;font-size:13.5px}
 }
 .job .sec-h{margin-bottom:4px}
+/* Where there is room, the categories sit side by side (each holds its best few), and the four usage lists in pairs:
+   a wider screen shows more beside each other, not more under each other. */
+@media (min-width:641px){.jobs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));column-gap:28px;align-items:start}.jobs>.sec-h{grid-column:1/-1}}
+@media (min-width:1024px){main>section:is([data-ov-fold=hour],[data-ov-fold=popular],[data-ov-fold=week],[data-ov-fold=newest]):not([hidden]){display:inline-block;width:calc(50% - 18px);vertical-align:top}main>section:is([data-ov-fold=popular],[data-ov-fold=newest]){margin-left:28px}}
 @media (max-width:820px){.hero.hero-split{grid-template-columns:minmax(0,1fr);gap:20px}.hero-copy h1{max-width:none}.start-grid{grid-template-columns:1fr}}
 @media (max-width:560px){.grid{grid-template-columns:minmax(0,1fr);gap:6px}.search button{padding:0 14px}.tool{padding:9px 11px;align-items:center}.tool small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tool i{display:none}.hero{padding-top:20px}.hero h1{font-size:28px}.kicker{display:none}}
 /* The home on phones (2026-10-29): the examples are one row that scrolls sideways (all four still there), and four of the most
@@ -251,11 +257,12 @@ background:color-mix(in srgb,var(--text-primary,#e8ecf3) 8%,transparent);color:v
 .make-own{padding:18px;border:1px solid color-mix(in srgb,var(--accent,#3b82f6) 35%,var(--border,#2a3346));border-radius:18px;background:linear-gradient(150deg,color-mix(in srgb,var(--accent,#3b82f6) 10%,transparent),transparent 60%)}.make-own h2{margin-top:0}.make-acts{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px}
 @media (max-width:599px){.start-grid{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:16px;scrollbar-width:none;gap:10px;margin:0 -16px;padding:0 16px 4px}.start-grid::-webkit-scrollbar{display:none}.start-grid>*{flex:0 0 84%;min-width:0;scroll-snap-align:start}section[aria-labelledby="top-h"] .grid>:nth-child(n+5){display:none}}
 /* The place a block of the home's fold takes on a first visit (FOLD_HEAD, openvibe-shared docs/fold.md): about its height
-   open (the categories with their heading's 30 px margin, which reaches through), measured 12-30 from 360 to 1440 px where
-   its columns change; later visits keep the height it really took there. */
-[data-ov-fold=live]{--ov-fold-guess:134px}[data-ov-fold=hour],[data-ov-fold=popular],[data-ov-fold=week]{--ov-fold-guess:517px}
-[data-ov-fold=newest]{--ov-fold-guess:476px}[data-ov-fold=start]{--ov-fold-guess:566px}[data-ov-fold=top]{--ov-fold-guess:377px}[data-ov-fold=jobs]{--ov-fold-guess:13687px}
-@media (max-width:1023px){[data-ov-fold=top]{--ov-fold-guess:440px}[data-ov-fold=hour],[data-ov-fold=popular],[data-ov-fold=week]{--ov-fold-guess:494px}[data-ov-fold=newest]{--ov-fold-guess:453px}}
+   open (on a phone the categories with their heading's 30 px margin, which reaches through), measured 12-30 from 360 to
+   1440 px where its columns change; later visits keep the height it really took there. */
+[data-ov-fold=live]{--ov-fold-guess:134px}[data-ov-fold=hour]{--ov-fold-guess:556px}[data-ov-fold=popular],[data-ov-fold=week]{--ov-fold-guess:531px}
+[data-ov-fold=newest]{--ov-fold-guess:490px}[data-ov-fold=start]{--ov-fold-guess:560px}[data-ov-fold=top]{--ov-fold-guess:377px}[data-ov-fold=jobs]{--ov-fold-guess:1550px}
+@media (max-width:1023px){[data-ov-fold=top]{--ov-fold-guess:440px}[data-ov-fold=hour],[data-ov-fold=popular],[data-ov-fold=week]{--ov-fold-guess:494px}[data-ov-fold=newest]{--ov-fold-guess:453px}[data-ov-fold=jobs]{--ov-fold-guess:1610px}}
+@media (max-width:935px){[data-ov-fold=jobs]{--ov-fold-guess:2080px}}
 @media (max-width:820px){[data-ov-fold=start]{--ov-fold-guess:888px}[data-ov-fold=top]{--ov-fold-guess:470px}}
 @media (max-width:640px){[data-ov-fold=live]{--ov-fold-guess:154px}[data-ov-fold=top]{--ov-fold-guess:44px}[data-ov-fold=jobs]{--ov-fold-guess:850px}[data-ov-fold=hour],[data-ov-fold=popular],[data-ov-fold=week]{--ov-fold-guess:500px}[data-ov-fold=newest]{--ov-fold-guess:447px}}
 @media (max-width:599px){[data-ov-fold=start]{--ov-fold-guess:380px}}
@@ -265,7 +272,9 @@ ${icons.CSS}
   main.wrap summary, .fold summary { min-height: 44px; }
   .sec-h a.more { position: relative; display: inline-block; }
   .sec-h a.more::after { content: ''; position: absolute; left: 0; right: 0; top: -11px; bottom: -11px; }
-  .promo-out dt a { display: inline-block; min-height: 44px; }
+  /* The demo's names take 44 px without taking the room: a 44 px box each pushed its answer down (empty stretches). */
+  .promo-out dt a { position: relative; display: inline-block; }
+  .promo-out dt a::after { content: ''; position: absolute; left: 0; right: 0; top: -13px; bottom: -13px; }
   /* The link is inline-flex (its arrow centred beside the label), so its own box is the 44px target. */
   .promo-foot a { min-height: 44px; }
 }
@@ -347,7 +356,11 @@ function head(o) {
     return seo.headTags(Object.assign({ siteName: NAME, image: `${SITE}${social.url('tools')}`, type: 'website', locale: 'en_US' }, o));
 }
 
-const searchForm = (q) => `<form class="search" action="/search" method="get" role="search"><input type="search" name="q" id="q" value="${esc(q || '')}" placeholder="What do you need to do? Try “merge pdf” or “dns lookup”" aria-label="Search tools" autocomplete="off">${kit.button({ label: 'Search', icon: 'search' })}</form>`;
+// The home's box is also "Ask Vibe which tool" (one box, not two): typed words show the matching tools under it, and a
+// sentence sent goes to /ask-tool, which opens the one clear tool or the search. Its examples are sentences /ask-tool
+// answers with the right tool; openvibe-shared's ov-trending rotates them in the box and offers them on focus.
+const ASK_EXAMPLES = ['I want to merge PDFs', 'shrink a picture', 'turn a video into mp3', 'format my JSON', 'check an SSL certificate', 'count words'];
+const searchForm = (q, ask = false) => `<form class="search" action="${ask ? '/ask-tool' : '/search'}" method="get" role="search"${ask ? ` data-ov-trending-items="${esc(JSON.stringify(ASK_EXAMPLES))}"` : ''}><input type="search" name="q" id="q" value="${esc(q || '')}" placeholder="What do you need to do? Try “merge pdf” or “dns lookup”" aria-label="Search tools" autocomplete="off"${ask ? ' maxlength="160"' : ''}>${kit.button({ label: 'Search', icon: 'search' })}</form>`;
 
 function score(t, terms) {
     let s = 0; const name = t.name.toLowerCase(); const hay = [t.tagline, t.description, ...(t.keywords || []), t.id].join(' ').toLowerCase();
@@ -474,6 +487,8 @@ function pageIndex(top = [], activity = { available: false }) {
     // Most opened this week (registry/opens.js): real counts, shown once at least four tools have some.
     const opened = top.map((r) => [byId.get(r.tool), r.opens]).filter(([t, n]) => t && n > 0).slice(0, 6);
     const openedCard = ([t, n]) => toolCard(t).replace('</small><i>', `</small><i><span class="opens">${n.toLocaleString('en-US')} ${n === 1 ? 'person' : 'people'} this week</span> · `);
+    const firstIds = [...opened.map(([t]) => t.id), ...(activity.popular || []).map(t => t.id), ...POPULAR];
+    const rankOf = (t) => { const i = firstIds.indexOf(t.id); return i < 0 ? firstIds.length + tools.indexOf(t) : i; };
     const startLink = (t) => `href="${esc(t.url)}"${go(t)}`;
     const startCard = (id, inner) => { const t = byId.get(id); return t ? `<a class="start" ${startLink(t)}>${inner(t)}</a>` : ''; };
     const host = (t) => esc(hostLabel(t.hosts.short || t.hosts.canonical));
@@ -534,16 +549,15 @@ ${activity.newest && activity.newest.length ? `<section data-ov-fold="newest"><h
 <div class="hero-copy"><p class="kicker">Open source · community-run · no account needed to start</p>
 <div class="hm-title"><h1>Use free browser tools to convert files, merge PDFs, format text, look up DNS records and more.</h1><button id="headline-motion" class="hm-motion" type="button" aria-label="Pause the headline" title="Pause the headline" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="hm-pause" d="M9 6v12M15 6v12"/><path class="hm-play" d="M8 5.5v13l11-6.5z"/></svg></button></div>
 <p class="hero-sub">Convert a file, merge a PDF, format JSON, check DNS: ${tools.length} tools that open in the browser and get out of your way. Free, and no sign-up to look.</p>
-${searchForm('')}
+${searchForm('', true)}
 <nav class="quick-strip" data-ovk-scroll="drift" aria-label="${rankedIds.length ? 'Popular tools' : 'Explore tools'}">${quick.join('')}</nav></div>
 ${demo}</div>
-<section aria-labelledby="ask-tool-h"><h2 id="ask-tool-h">Ask Vibe which tool</h2><p class="sec-p">Describe your task to find a matching tool in this catalog.</p><form class="search" action="/ask-tool" method="get"><input name="q" aria-label="What would you like to do?" placeholder="I want to merge PDFs" maxlength="160" required>${kit.button({ label: 'Find a tool', icon: 'search' })}</form></section>
 <section class="make-own" aria-labelledby="make-h"><h2 id="make-h">Make your own tool</h2><p class="sec-p">Say what it should do and a model drafts it, or write the code yourself, or put tools in a row. Share it, and it works in every agent. Any tool, yours or one of these, also runs on its own: every hour, every day, or from a private link.</p><div class="make-acts">${kit.button({ href: '/make', label: 'Make a tool', icon: 'plus' })}<a class="more" href="/make#automate">Automate a tool</a><a class="more" href="/make">Tools people made</a></div></section>
 ${discoveryHtml}
 <ul class="stats"><li><b>${tools.length}</b> tools</li><li><b>${fams.length}</b> families</li><li><b>${withApi}</b> with an API</li><li>nothing to install</li></ul>
-<section id="results" hidden aria-live="polite"><div class="sec-h"><h2>Results</h2></div><div class="grid" id="results-grid"></div><p class="empty" id="results-empty" hidden>No tool matches that yet. <a href="/all-tools">Browse every tool</a>.</p></section>
+<section id="results" hidden aria-live="polite"><div class="sec-h"><h2>Results</h2></div><div class="grid" id="results-grid"></div><p class="empty" id="results-empty" hidden>No tool has those words. Send them and Vibe picks one, or <a href="/all-tools">browse every tool</a>.</p></section>
 <section id="recent" hidden aria-labelledby="recent-h"><div class="sec-h"><h2 id="recent-h">Your tools</h2><span class="more" id="recent-note"></span></div><div class="grid" id="recent-grid"></div></section>
-<section aria-labelledby="start-h" data-ov-fold="start"><div class="sec-h"><h2 id="start-h">Good places to start</h2><a class="more" href="/all-tools">A to Z list</a></div>
+<section aria-labelledby="start-h" data-ov-fold="start"><h2 id="start-h">Good places to start</h2>
 <p class="sec-p">Real examples, not a feature list. Each card opens the tool itself.</p>
 <div class="start-grid">
 ${startCard('json', (t) => `<span class="start-name">${esc(t.name)}<small>${host(t)}</small></span><pre tabindex="0"><code>${esc(jsonIn)}</code></pre><span class="start-arrow" aria-hidden="true">${arrowDown}</span><pre tabindex="0"><code>${esc(jsonOut)}</code></pre><span class="start-go"><span class="home-action-label">Format JSON</span>${arrowRight}</span>`)}
@@ -559,12 +573,14 @@ ${opened.length >= 4 ? foldBlock({
 <div class="jobs" data-ov-fold="jobs"><div class="sec-h jobs-h"><h2>Tools by category</h2><a class="more" href="/all-tools">All tools</a></div>${families.map(f => {
         const list = tools.filter(t => t.family === f.id);
         if (!list.length) return '';
-        // Each category is a counted fold (the owner's short-pages rule): every tool stays in the page as a static link for
-        // readers and crawlers, open where there is room and closed on a phone (184 tools made the phone home 18 000 px).
+        // Each category is a counted fold (the owner's short-pages rule), closed on a phone and open where there is room,
+        // side by side. It holds its best few and one link: every tool is on /all-tools and on its category's page (all
+        // 184 here, one under the other, made the home 19 650 px high at 1280 px).
+        const best = list.filter(t => t.status !== 'unavailable').sort((a, b) => rankOf(a) - rankOf(b)).slice(0, BEST_PER_JOB);
         return `<section class="job" id="job-${esc(f.id)}" aria-labelledby="job-${esc(f.id)}-h">${foldBlock({
             id: `job-${f.id}`, count: `${list.length} ${list.length === 1 ? 'tool' : 'tools'}`,
             head: `<span class="sec-h">${icon(f.icon, 28)}<h2 id="job-${esc(f.id)}-h">${esc(f.name)}</h2></span>`,
-            html: `<p class="sec-p">${esc(f.tagline)}</p><ul class="ovk-list">${list.map(t => kit.row({ href: t.url, mark: icon(t.icon, 28), title: t.name, sub: t.tagline })).join('')}</ul>${f.path ? `<a class="more" href="${esc(f.path)}">More about ${esc(f.name)}</a>` : ''}`,
+            html: `<p class="sec-p">${esc(f.tagline)}</p><ul class="ovk-list">${best.map(t => kit.row({ href: t.url, mark: icon(t.icon, 28), title: t.name, sub: t.tagline })).join('')}</ul>${f.path ? `<a class="more" href="${esc(f.path)}">${list.length > best.length ? `All ${list.length} ${esc(f.name)}` : `More about ${esc(f.name)}`}</a>` : ''}`,
         })}</section>`;
     }).join('')}</div>
 <section class="fold" aria-labelledby="dev-h"><details><summary><h2 id="dev-h">Use any tool from code</h2></summary><div class="sec-h"><a class="more" href="/developers">Developer guide</a></div><p class="sec-p">${withApi} of the ${tools.length} tools take one request each, the same engines the pages use. Each tool's page shows its own request.</p>
