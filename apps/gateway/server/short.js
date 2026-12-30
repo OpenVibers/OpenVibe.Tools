@@ -22,7 +22,7 @@ const str = (v) => (v && typeof v === 'object' && typeof v.s === 'string') ? v.s
  * holds. `bare` is for a part that keeps its own heading in the body: where there is room the title row gives way to
  * it, so the part looks exactly as it did.
  *
- *   foldBlock({ id, head, html, bare })
+ *   foldBlock({ id, head, html, bare, count, drawn })
  */
 /**
  * What a fold holds, counted, for its line ("7 questions", "latest 5", "3 items"): a folded part still says how much
@@ -37,11 +37,12 @@ function foldMeta(body, cls = '') {
     return text ? `<span${cls ? ` class="${cls}"` : ''}>${text}</span>` : '';
 }
 
-function foldBlock({ id, head, html, bare = false, count = null }) {   // count: the title row's count in words (else counted from the html)
+function foldBlock({ id, head, html, bare = false, count = null, drawn = '' }) {   // count: the title row's count in words (else counted from the html)
     const key = `fold-${esc(id)}`;
     // The class is `fold-block`, not `fold`: this site already has a `fold` of its own (the <details> fold in the
-    // developer block), and the two must not share their rules.
-    return `<div class="fold-block${bare ? ' fold-bare' : ''}" id="${key}">`
+    // developer block), and the two must not share their rules. drawn: the name of its block in the page's fold
+    // (openvibe-shared docs/fold.md): on a fresh visit it is drawn when the reader gets near it.
+    return `<div class="fold-block${bare ? ' fold-bare' : ''}" id="${key}"${drawn ? ` data-ov-fold="${esc(drawn)}"` : ''}>`
         + `<input class="fold-toggle" type="checkbox" id="${key}-open">`
         + `<label class="fold-h" for="${key}-open">${str(head)}${count != null ? `<span class="fold-n">${esc(count)}</span>` : foldMeta(str(html), 'fold-n')}<span class="fold-mark" aria-hidden="true"></span></label>`
         + `<div class="fold-body">${str(html)}</div></div>`;
