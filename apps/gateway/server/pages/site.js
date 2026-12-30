@@ -575,7 +575,10 @@ ${opened.length >= 4 ? foldBlock({
 ${foldBlock({
         id: 'shipped',
         head: '<h2 id="shipped-h">Recently shipped on OpenVibe.Tools</h2>',
-        html: frame.shipped({ service: 'tools', title: 'Recently shipped on OpenVibe.Tools' }),
+        // fold: false: with rows printed, the shared strip marks itself a block of the shared fold, and here it sits in
+        // <main>, the home's fold root, inside this fold, closed on a phone; opened there it was an empty 590 px place for
+        // a frame, then 300 px. It costs nothing measurable, so it is drawn as the rest under the categories is.
+        html: frame.shipped({ service: 'tools', title: 'Recently shipped on OpenVibe.Tools', fold: false }),
     })}
 <section class="fold" aria-labelledby="acct-h"><details><summary><h2 id="acct-h">Better with an account, fine without</h2></summary><div class="perks">
 <div><b>Without signing in</b><p>Every tool works. Results stay available for an hour, then they are deleted.</p></div>

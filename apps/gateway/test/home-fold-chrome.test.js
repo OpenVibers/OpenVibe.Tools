@@ -27,6 +27,10 @@ const tools = registry.get().tools.filter((t) => t.status !== 'unavailable');
 const ranked = (from) => tools.slice(from, from + 6).map((t, i) => ({ id: t.id, name: t.name, url: t.url, icon: t.icon, description: t.tagline, uses: 900 - 37 * i, increase: 40 - 3 * i }));
 const activity = { available: true, uses_today: 1607, hour: ranked(3), popular: ranked(10), week: ranked(20), newest: ranked(40).map((t) => ({ ...t, added_at: '2026-12-29' })) };
 const top = tools.slice(0, 6).map((t, i) => ({ tool: t.id, opens: 400 - 50 * i }));
+// What shipped, with its rows printed, as on openvibe.tools once Network's changelog has answered (openvibe-shared
+// shipped-ssr's snapshot; a test process never asks the network, so it is given here).
+const ssr = require('openvibe-shared/shipped-ssr');
+const SHIPPED = Array.from({ length: 5 }, (_, i) => ({ service: 'tools', subject: `A change people see, number ${i}`, kind: 'better', deployed_at: new Date(Date.UTC(2026, 11, 29, 12 - i)).toISOString(), sha: `5ca1ab1e${i}` }));
 
 const STATE = `(() => {
     const blocks = [...document.querySelectorAll('[data-ov-fold-root] [data-ov-fold]')].map((b) => {
@@ -50,6 +54,7 @@ const SAMPLE = `(() => { window.__seen = []; window.__frames = 0; window.__sampl
 const framesWith = (swipe) => new Set(swipe.seen.map((x) => x.split('@')[1])).size;
 
 (async () => {
+    await ssr.refresh('tools', { fetch: async () => ({ ok: true, json: async () => ({ entries: SHIPPED }) }) });
     const html = site.pageIndex(top, activity);
     const other = site.pageAll();
 
@@ -74,6 +79,9 @@ const framesWith = (swipe) => new Set(swipe.seen.map((x) => x.split('@')[1])).si
         && !/rel="stylesheet"|<style>|<script [^>]*src="(?![^"]*"[^>]* defer)/.test(after), 'the head line comes after every stylesheet in <head>, not deferred, and nothing after it in <head> blocks');
     assert.ok(!/ov-fold-first\.js|data-ov-fold-root="\/"|data-ov-fold="(?!ov-)/.test(other), 'another page does not load the fold');
     for (const name of ['dev', 'shipped', 'acct', 'faq', 'net']) assert.ok(!html.includes(`data-ov-fold="${name}"`), `${name}, under the categories, is not a block`);
+    // The shared strip marks itself a block when it has rows; in <main>, the home's root, it would be one.
+    assert.ok(html.includes('A change people see, number 0'), 'what shipped is printed with its rows');
+    assert.ok(!html.includes('data-ov-fold="ov-shipped"'), 'what shipped, under the categories, is not a block either');
 
     if (process.env.OV_SKIP_BROWSER === '1' || !h || !h.findChrome()) {
         if (process.env.OV_REQUIRE_BROWSER === '1') throw new Error('home-fold-chrome requires Chrome');
@@ -160,6 +168,19 @@ const framesWith = (swipe) => new Set(swipe.seen.map((x) => x.split('@')[1])).si
                 await h.eventually(async () => assert.ok(await p.evaluate(hidden) >= 5, `${where}: a search hides the home's sections`), { timeout: 4000 });
                 await p.evaluate(`(() => { const q = document.getElementById('q'); q.value = ''; q.dispatchEvent(new Event('input')); })()`);
                 await h.eventually(async () => assert.strictEqual(await p.evaluate(hidden), 0, `${where}: clearing it shows them again`), { timeout: 4000 });
+
+                // What shipped sits in a fold of its own, closed on a phone: opened on a fresh visit, its rows are there in
+                // the first frame it takes a place in (folded, it was an empty 590 px place for a frame, then 300 px).
+                await p.goto(url(folded), { quietMs: 300, maxMs: 20000 });
+                await p.evaluate("document.getElementById('fold-shipped').scrollIntoView({ block: 'start' })");
+                await p.evaluate('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
+                const label = await p.evaluate("(() => { const r = document.querySelector('label[for=fold-shipped-open]').getBoundingClientRect(); return { x: Math.round(r.left + 20), y: Math.round(r.top + r.height / 2) }; })()");
+                await p.evaluate(`(() => { window.__strip = []; const tick = () => { const s = document.querySelector('#fold-shipped .ov-shipped-home'), l = s.querySelector('[data-ov-shipped=list]');
+                    window.__strip.push({ place: Math.round(s.getBoundingClientRect().height), rows: Math.round(l.getBoundingClientRect().height) }); if (window.__strip.length < 12) requestAnimationFrame(tick); }; requestAnimationFrame(tick); })()`);
+                for (const type of ['mousePressed', 'mouseReleased']) await p.send('Input.dispatchMouseEvent', { type, x: label.x, y: label.y, button: 'left', clickCount: 1 });
+                await h.eventually(async () => assert.strictEqual(await p.evaluate('window.__strip.length'), 12), { timeout: 4000 });
+                const strip = (await p.evaluate('window.__strip')).filter((f) => f.place > 0);
+                assert.ok(strip.length && strip.every((f) => f.rows > 0 && f.place === strip[strip.length - 1].place), `${where}: what shipped, opened, shows its rows at once and stays where it is: ${JSON.stringify(strip)}`);
 
                 // A reload, and a visit to an #anchor, are not folded.
                 await p.send('Page.reload');
