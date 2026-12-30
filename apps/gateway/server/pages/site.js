@@ -250,6 +250,15 @@ background:color-mix(in srgb,var(--text-primary,#e8ecf3) 8%,transparent);color:v
    opened tools show (the families below and the A to Z list hold the rest). */
 .make-own{padding:18px;border:1px solid color-mix(in srgb,var(--accent,#3b82f6) 35%,var(--border,#2a3346));border-radius:18px;background:linear-gradient(150deg,color-mix(in srgb,var(--accent,#3b82f6) 10%,transparent),transparent 60%)}.make-own h2{margin-top:0}.make-acts{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px}
 @media (max-width:599px){.start-grid{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:16px;scrollbar-width:none;gap:10px;margin:0 -16px;padding:0 16px 4px}.start-grid::-webkit-scrollbar{display:none}.start-grid>*{flex:0 0 84%;min-width:0;scroll-snap-align:start}section[aria-labelledby="top-h"] .grid>:nth-child(n+5){display:none}}
+/* The place a block of the home's fold takes on a first visit (FOLD_HEAD, openvibe-shared docs/fold.md): about its height
+   open (the categories with their heading's 30 px margin, which reaches through), measured 12-30 from 360 to 1440 px where
+   its columns change; later visits keep the height it really took there. */
+[data-ov-fold=live]{--ov-fold-guess:134px}[data-ov-fold=hour],[data-ov-fold=popular],[data-ov-fold=week]{--ov-fold-guess:517px}
+[data-ov-fold=newest]{--ov-fold-guess:476px}[data-ov-fold=start]{--ov-fold-guess:566px}[data-ov-fold=top]{--ov-fold-guess:377px}[data-ov-fold=jobs]{--ov-fold-guess:13687px}
+@media (max-width:1023px){[data-ov-fold=top]{--ov-fold-guess:440px}[data-ov-fold=hour],[data-ov-fold=popular],[data-ov-fold=week]{--ov-fold-guess:494px}[data-ov-fold=newest]{--ov-fold-guess:453px}}
+@media (max-width:820px){[data-ov-fold=start]{--ov-fold-guess:888px}[data-ov-fold=top]{--ov-fold-guess:470px}}
+@media (max-width:640px){[data-ov-fold=live]{--ov-fold-guess:154px}[data-ov-fold=top]{--ov-fold-guess:44px}[data-ov-fold=jobs]{--ov-fold-guess:850px}[data-ov-fold=hour],[data-ov-fold=popular],[data-ov-fold=week]{--ov-fold-guess:500px}[data-ov-fold=newest]{--ov-fold-guess:447px}}
+@media (max-width:599px){[data-ov-fold=start]{--ov-fold-guess:380px}}
 ${icons.CSS}
 /* Touch targets on phones (fleet audit, 2026-10-29): touch pointers only. */
 @media (pointer: coarse) {
@@ -294,7 +303,13 @@ function siteFooter(cfg) {
     });
 }
 
-function shell({ head, body, families, agent = false }) {
+// openvibe-shared's fold (docs/fold.md), on the home only: on a fresh visit, the blocks of <main> (data-ov-fold: the usage
+// lists, the examples, the most opened and the categories) far below the first screen are drawn when the reader gets near
+// them, and the shared footer (a block of its own since openvibe-shared 4.583.0) too. The HTML stays whole. Last in <head>,
+// after the stylesheets, so the first screen it opens before the first paint is measured as it will be drawn.
+const FOLD_HEAD = `<script src="${ovServe.url('ov-fold-first.js')}"></script>`;
+
+function shell({ head, body, families, agent = false, fold = false }) {
     // A page with a Markdown twin names it and llms.txt in the head (openvibe-shared/agent-layer).
     if (agent) {
         const canonical = (head.match(/<link rel="canonical" href="([^"]+)"/) || [])[1];
@@ -312,9 +327,9 @@ ${seo.feedLinkTags({ rss: '/feed.xml', atom: '/feed.atom', json: '/feed.json', t
 <link rel="alternate" type="application/json" href="${SITE}/api/catalog.json" title="Tool catalog">
 <script src="${ovServe.url('theme-loader.js')}" defer></script>
 <link rel="stylesheet" href="${ovServe.url('kit.css')}">
-<style>${CSS}</style></head><body>${spriteSvg}
+<style>${CSS}</style>${fold ? FOLD_HEAD : ''}</head><body>${spriteSvg}
 ${frame.serverNav({ name: NAME, service: 'tools', home: `${SITE}/` })}
-<main class="wrap">${body}
+<main class="wrap"${fold ? ' data-ov-fold-root="/"' : ''}>${body}
 ${foldBlock({
         id: 'net',
         head: '<h2 id="net-h">The rest of OpenVibe</h2>',
@@ -509,12 +524,12 @@ function pageIndex(top = [], activity = { available: false }) {
         : '<span class="hm-rot">finish the job.</span>';
     const rows = (items, trend = false) => `<ul class="ovk-list">${items.slice(0,6).map(t => { const n = Number(t.uses || 0); return kit.row({ href: t.url, mark: icon(t.icon, 28), title: t.name, sub: t.description, meta: t.added_at ? `Added ${t.added_at}` : `${n.toLocaleString('en-US')} ${n === 1 ? 'use' : 'uses'}`, trail: trend ? `<span aria-label="Up ${t.increase} uses">${arrowUp} +${t.increase}</span>` : '' }); }).join('')}</ul>`;
     // One ranking as a section of its own: the heading, the line that says what the numbers mean, then the rows.
-    const rankedSection = (title, items, { trend = false, note = '' } = {}) => `<section><h2>${title}</h2>${note ? `<p class="sec-p">${note}</p>` : ''}${items && items.length ? rows(items, trend) : `<p class="sec-p">${activity.available ? 'No recorded activity in this window yet.' : 'Usage is temporarily unavailable.'}</p>`}</section>`;
-    const discoveryHtml = `<section aria-labelledby="live-h"><h2 id="live-h">Live usage</h2><p class="sec-p">${activity.available ? `<b>${Number(activity.uses_today || 0).toLocaleString('en-US')}</b> successful uses today (UTC).` : 'Live usage is temporarily unavailable.'} Counts cover successful API runs, including completed file jobs. Browser-only edits and page opens are not counted. Updated every minute.</p></section>
-${rankedSection('Trending this hour', activity.hour, { trend: true, note: 'Tools whose use rose over the last hour compared with the hour before it.' })}
-${rankedSection('Most popular', activity.popular, { note: 'Successful uses over the last seven days.' })}
-${rankedSection('Trending this week', activity.week, { trend: true, note: 'Rising use compared with the preceding seven days.' })}
-${activity.newest && activity.newest.length ? `<section><h2>Newest tools</h2>${rows(activity.newest)}</section>` : ''}`;
+    const rankedSection = (title, items, { trend = false, note = '', drawn }) => `<section data-ov-fold="${drawn}"><h2>${title}</h2>${note ? `<p class="sec-p">${note}</p>` : ''}${items && items.length ? rows(items, trend) : `<p class="sec-p">${activity.available ? 'No recorded activity in this window yet.' : 'Usage is temporarily unavailable.'}</p>`}</section>`;
+    const discoveryHtml = `<section aria-labelledby="live-h" data-ov-fold="live"><h2 id="live-h">Live usage</h2><p class="sec-p">${activity.available ? `<b>${Number(activity.uses_today || 0).toLocaleString('en-US')}</b> successful uses today (UTC).` : 'Live usage is temporarily unavailable.'} Counts cover successful API runs, including completed file jobs. Browser-only edits and page opens are not counted. Updated every minute.</p></section>
+${rankedSection('Trending this hour', activity.hour, { drawn: 'hour', trend: true, note: 'Tools whose use rose over the last hour compared with the hour before it.' })}
+${rankedSection('Most popular', activity.popular, { drawn: 'popular', note: 'Successful uses over the last seven days.' })}
+${rankedSection('Trending this week', activity.week, { drawn: 'week', trend: true, note: 'Rising use compared with the preceding seven days.' })}
+${activity.newest && activity.newest.length ? `<section data-ov-fold="newest"><h2>Newest tools</h2>${rows(activity.newest)}</section>` : ''}`;
     const body = `<div class="hero hero-split">
 <div class="hero-copy"><p class="kicker">Open source · community-run · no account needed to start</p>
 <div class="hm-title"><h1>Use free browser tools to convert files, merge PDFs, format text, look up DNS records and more.</h1><button id="headline-motion" class="hm-motion" type="button" aria-label="Pause the headline" title="Pause the headline" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="hm-pause" d="M9 6v12M15 6v12"/><path class="hm-play" d="M8 5.5v13l11-6.5z"/></svg></button></div>
@@ -528,7 +543,7 @@ ${discoveryHtml}
 <ul class="stats"><li><b>${tools.length}</b> tools</li><li><b>${fams.length}</b> families</li><li><b>${withApi}</b> with an API</li><li>nothing to install</li></ul>
 <section id="results" hidden aria-live="polite"><div class="sec-h"><h2>Results</h2></div><div class="grid" id="results-grid"></div><p class="empty" id="results-empty" hidden>No tool matches that yet. <a href="/all-tools">Browse every tool</a>.</p></section>
 <section id="recent" hidden aria-labelledby="recent-h"><div class="sec-h"><h2 id="recent-h">Your tools</h2><span class="more" id="recent-note"></span></div><div class="grid" id="recent-grid"></div></section>
-<section aria-labelledby="start-h"><div class="sec-h"><h2 id="start-h">Good places to start</h2><a class="more" href="/all-tools">A to Z list</a></div>
+<section aria-labelledby="start-h" data-ov-fold="start"><div class="sec-h"><h2 id="start-h">Good places to start</h2><a class="more" href="/all-tools">A to Z list</a></div>
 <p class="sec-p">Real examples, not a feature list. Each card opens the tool itself.</p>
 <div class="start-grid">
 ${startCard('json', (t) => `<span class="start-name">${esc(t.name)}<small>${host(t)}</small></span><pre tabindex="0"><code>${esc(jsonIn)}</code></pre><span class="start-arrow" aria-hidden="true">${arrowDown}</span><pre tabindex="0"><code>${esc(jsonOut)}</code></pre><span class="start-go"><span class="home-action-label">Format JSON</span>${arrowRight}</span>`)}
@@ -537,11 +552,11 @@ ${startCard('compress', (t) => `<span class="start-name">${esc(t.name)}<small>${
 ${startCard('dns', (t) => `<span class="start-name">${esc(t.name)}<small>${host(t)}</small></span><div class="flow" aria-hidden="true"><span>domain</span><span class="flow-arrow">${arrowRight}</span><span class="flow-out">A · AAAA · MX · TXT</span></div><p class="start-note">See what a domain actually points at, from outside your network.</p><span class="start-go"><span class="home-action-label">Look up DNS</span>${arrowRight}</span>`)}
 </div></section>
 ${opened.length >= 4 ? foldBlock({
-        id: 'top',
+        id: 'top', drawn: 'top',
         head: `<h2 id="top-h">Most opened this week <span class="fold-count">${opened.length}</span></h2>`,
         html: `<section aria-labelledby="top-h"><p class="sec-p">How many people opened each tool in the last seven days, counted once per person a day.</p><div class="grid">${opened.map(openedCard).join('')}</div></section>`,
     }) : ''}
-<div class="jobs"><div class="sec-h jobs-h"><h2>Tools by category</h2><a class="more" href="/all-tools">All tools</a></div>${families.map(f => {
+<div class="jobs" data-ov-fold="jobs"><div class="sec-h jobs-h"><h2>Tools by category</h2><a class="more" href="/all-tools">All tools</a></div>${families.map(f => {
         const list = tools.filter(t => t.family === f.id);
         if (!list.length) return '';
         // Each category is a counted fold (the owner's short-pages rule): every tool stays in the page as a static link for
@@ -560,7 +575,10 @@ ${opened.length >= 4 ? foldBlock({
 ${foldBlock({
         id: 'shipped',
         head: '<h2 id="shipped-h">Recently shipped on OpenVibe.Tools</h2>',
-        html: frame.shipped({ service: 'tools', title: 'Recently shipped on OpenVibe.Tools' }),
+        // fold: false: with rows printed, the shared strip marks itself a block of the shared fold, and here it sits in
+        // <main>, the home's fold root, inside this fold, closed on a phone; opened there it was an empty 590 px place for
+        // a frame, then 300 px. It costs nothing measurable, so it is drawn as the rest under the categories is.
+        html: frame.shipped({ service: 'tools', title: 'Recently shipped on OpenVibe.Tools', fold: false }),
     })}
 <section class="fold" aria-labelledby="acct-h"><details><summary><h2 id="acct-h">Better with an account, fine without</h2></summary><div class="perks">
 <div><b>Without signing in</b><p>Every tool works. Results stay available for an hour, then they are deleted.</p></div>
@@ -571,7 +589,7 @@ ${foldBlock({
         head: `<h2 id="faq-h">Questions <span class="fold-count">${HOME_FAQ.length}</span></h2>`,
         html: `<section aria-labelledby="faq-h">${HOME_FAQ.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</section>`,
     })}`;
-    return shell({ families, agent: true, body, head: head({
+    return shell({ families, agent: true, fold: true, body, head: head({
         title: 'Online Tools for Files, Text, Code & Networks', description: `${tools.length} online tools in one place: video and audio converters, image and PDF tools, developer utilities and network diagnostics. Open source and community-run.`,
         canonical: SITE + '/', keywords: 'online tools, converter, pdf tools, image converter, developer tools, network tools, youtube downloader',
         jsonLd: [seo.jsonLd.organization(), seo.jsonLd.website({ name: NAME, url: SITE + '/', description: 'Online tools for files, text, code and networks.', searchUrl: SITE + '/search?q={search_term_string}' }),
