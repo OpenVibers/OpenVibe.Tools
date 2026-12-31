@@ -23,7 +23,19 @@ assert.match(html, /<a class="more" href="\/all-tools">All tools<\/a>/, 'the hom
 const scripts = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].flatMap(m => { const v = JSON.parse(m[1]); return Array.isArray(v) ? v : [v]; });
 const lists = scripts.filter(s => s['@type'] === 'ItemList');
 assert.equal(lists.length, 1, 'one ItemList on home (#2392)');
-assert.equal(lists[0].itemListElement.length, tools.length);
+// The list names what the page shows, nothing else (12-31: all 184 were named, 44 stood in its text; the release check in a
+// real browser calls that a fault, and search engines ask for it). /all-tools holds every tool and names every tool.
+const ldLists = (page) => [...page.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].flatMap(m => { const v = JSON.parse(m[1]); return Array.isArray(v) ? v : [v]; }).filter(n => ['ItemList', 'BreadcrumbList'].includes(n['@type']));
+const textOf = (page) => page.replace(/<(script|style|template)[^>]*>[\s\S]*?<\/\1>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"');
+const nameOf = (e) => e.name || (e.item && e.item.name);
+const homeText = textOf(html), named = lists[0].itemListElement.map(nameOf);
+assert.ok(named.length >= 20 && named.length < tools.length, `the home names its best few of each category (${named.length})`);
+assert.deepEqual(named.filter(n => !homeText.includes(n)), [], 'every tool the list names stands on the page');
+assert.equal(new Set(named).size, named.length, 'none twice');
+const allPage = site.pageAll(), allLists = ldLists(allPage), allText = textOf(allPage);
+assert.deepEqual(allLists.map(l => l['@type']), ['ItemList'], '/all-tools: one ItemList, no competing breadcrumb ListItems');
+assert.equal(allLists[0].itemListElement.length, tools.length, '/all-tools names every tool');
+assert.deepEqual(allLists[0].itemListElement.map(nameOf).filter(n => !allText.includes(n)), [], 'and shows every one');
 for (const f of families) {
     const list = tools.filter(t => t.family === f.id);
     if (!list.length) continue;
