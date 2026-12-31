@@ -581,6 +581,9 @@ function pageIndex(top = [], activity = { available: false }) {
     ];
     const discoveryHtml = `<section aria-labelledby="live-h" data-ov-fold="live"><h2 id="live-h">Live usage</h2><p class="sec-p">${activity.available ? `<b>${Number(activity.uses_today || 0).toLocaleString('en-US')}</b> successful uses today (UTC).` : 'Live usage is temporarily unavailable.'} Counts cover successful API runs, including completed file jobs. Browser-only edits and page opens are not counted. Updated every minute.</p></section>
 <section class="lists" aria-labelledby="lists-h" data-ov-fold="lists"><h2 id="lists-h">Tools people use</h2>${kit.segmented({ name: 'lists', ariaLabel: 'Which list', value: 'popular', items: panes.map((p) => ({ value: p.id, label: p.label })) })}${panes.map((p) => `<div class="lists-pane" data-pane="${p.id}"><h3>${p.label}</h3>${p.html}</div>`).join('')}</section>`;
+    // A category's best few, as its fold shows them; the page's ItemList names exactly these (12-31).
+    const bestOf = (list) => list.filter(t => t.status !== 'unavailable').sort((a, b) => rankOf(a) - rankOf(b)).slice(0, BEST_PER_JOB);
+    const shown = [...new Set(families.flatMap(f => bestOf(tools.filter(t => t.family === f.id))))];
     const body = `<div class="hero hero-split">
 <div class="hero-copy"><p class="kicker">Open source · community-run · no account needed to start</p>
 <div class="hm-title"><h1>Use free browser tools to convert files, merge PDFs, format text, look up DNS records and more.</h1><button id="headline-motion" class="hm-motion" type="button" aria-label="Pause the headline" title="Pause the headline" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="hm-pause" d="M9 6v12M15 6v12"/><path class="hm-play" d="M8 5.5v13l11-6.5z"/></svg></button></div>
@@ -607,7 +610,7 @@ ${startCard('dns', (t) => `<span class="start-name">${esc(t.name)}<small>${host(
         // Each category is a counted fold (the owner's short-pages rule), closed on a phone and open where there is room,
         // side by side. It holds its best few and one link: every tool is on /all-tools and on its category's page (all
         // 184 here, one under the other, made the home 19 650 px high at 1280 px).
-        const best = list.filter(t => t.status !== 'unavailable').sort((a, b) => rankOf(a) - rankOf(b)).slice(0, BEST_PER_JOB);
+        const best = bestOf(list);
         return `<section class="job" id="job-${esc(f.id)}" aria-labelledby="job-${esc(f.id)}-h">${foldBlock({
             id: `job-${f.id}`, count: `${list.length} ${list.length === 1 ? 'tool' : 'tools'}`,
             head: `<span class="sec-h">${icon(f.icon, 28)}<h2 id="job-${esc(f.id)}-h">${esc(f.name)}</h2></span>`,
@@ -640,7 +643,8 @@ ${foldBlock({
         title: 'Online Tools for Files, Text, Code & Networks', description: `${tools.length} online tools in one place: video and audio converters, image and PDF tools, developer utilities and network diagnostics. Open source and community-run.`,
         canonical: SITE + '/', keywords: 'online tools, converter, pdf tools, image converter, developer tools, network tools, youtube downloader',
         jsonLd: [seo.jsonLd.organization(), seo.jsonLd.website({ name: NAME, url: SITE + '/', description: 'Online tools for files, text, code and networks.', searchUrl: SITE + '/search?q={search_term_string}' }),
-            seo.jsonLd.itemList('All OpenVibe tools', tools.map(t => ({ name: t.name, url: t.url, description: t.tagline })), { url: SITE + '/' }),
+            // Only what the page says: it named all 184 while 44 stood in its text. The whole list is /all-tools' own.
+            seo.jsonLd.itemList('OpenVibe tools by category', shown.map(t => ({ name: t.name, url: t.url, description: t.tagline })), { url: SITE + '/' }),
             seo.jsonLd.faq(HOME_FAQ.map(([q, a]) => ({ q, a })))] }) });
 }
 
@@ -696,7 +700,8 @@ function pageAll() {
     const body = `<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Tools</a> ${chevronRight} All tools</nav><div class="page-h">${icon('tools', 56)}<h1>All ${tools.length} tools, A to Z</h1></div>
 ${searchForm('')}<section><ul class="az">${sorted.map(t => `<li><a href="${esc(t.url)}">${esc(t.name)}</a> <small><a href="${esc(t.url)}" aria-label="About ${esc(t.name)}">about</a></small></li>`).join('')}</ul></section>`;
     return shell({ families, agent: true, body, head: head({ title: `All ${tools.length} Online Tools, A to Z`, description: 'The complete list of tools on OpenVibe.Tools: converters, downloaders, PDF and image tools, text utilities, developer tools and network diagnostics.', canonical: SITE + '/all-tools',
-        jsonLd: [seo.jsonLd.breadcrumbs([{ name: 'Tools', url: SITE + '/' }, { name: 'All tools', url: SITE + '/all-tools' }])] }) });
+        // One ListItem list per page, as on a category's page: every tool, in the order the page has them.
+        jsonLd: [seo.jsonLd.itemList('All OpenVibe tools', sorted.map(t => ({ name: t.name, url: t.url, description: t.tagline })), { url: SITE + '/all-tools' })] }) });
 }
 
 function pageSearch(q) {
