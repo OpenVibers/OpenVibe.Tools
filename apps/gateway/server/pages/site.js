@@ -308,9 +308,11 @@ const NETWORK_COPY = [
 // A site's name may break after its dot (OpenVibe.<wbr>Community), where a reader would: at 1280 px the five cards are
 // about 220 px wide and the longest name ran out of its card. openvibe-shared's apps launcher breaks names the same way.
 // Chrome reads a <wbr> as a space, so the link's own text would be named "OpenVibe. Community" and a screen reader
-// stops at the dot as at the end of a sentence: the card's label says the name as it is written, then its line.
+// stops at the dot as at the end of a sentence (12-30). The card's label says the name in plain words, then its line:
+// a dot inside a word is still a pause to VoiceOver ("user (pause) name") and the word "dot" to NVDA's eSpeak. The
+// visible text keeps the name as written, and the label holds every word a person sees (2.5.3 leaves punctuation out).
 const siteName = (name) => esc(name).replace(/\.(?=[A-Za-z])/g, '.<wbr>');
-const siteLabel = (name, line) => esc(`${name} ${line}`);
+const siteLabel = (name, line) => esc(`${name.replace(/\.(?=[A-Za-z])/g, ' ')} ${line}`);
 function networkLinks() {
     const up = new Map(registry.services.linkable().map(s => [s.id, s]));
     return NETWORK_COPY.filter(([id]) => up.has(id)).map(([id, d]) => [id, up.get(id).name, d, `${up.get(id).origin}/`]);

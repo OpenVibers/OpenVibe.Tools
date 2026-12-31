@@ -6,7 +6,8 @@
 // same few pixels above what it heads.
 // In real Chrome with script off, at 390, 820, 1024, 1280 and 1920 px, dark and light, every fold opened: no text of a
 // card is wider than its card, no heading is further than 20 px above its first line, and no sideways scroll; and each
-// card's accessible name holds the site's name as one word (OpenVibe.Community, never "OpenVibe. Community").
+// card's accessible name holds the site's name in plain words and then its line, with no dot inside a word (a screen
+// reader pauses at one or says "dot").
 //   node apps/gateway/test/home-cards-hold-names-chrome.test.js
 const assert = require('assert');
 const site = require('../server/pages/site');
@@ -83,12 +84,14 @@ const READ = `(() => {
                 assert.ok(s.gaps.some((g) => g.id === 'net-h'), `${where}: the other sites' heading is measured`);
                 assert.strictEqual(s.wide, false, `${where}: no sideways scroll`);
                 // How a screen reader is told each card: Chrome reads the <wbr> as a space, so without its label a card was
-                // named "OpenVibe. Community Pastes, posts and people", the dot read as the end of a sentence (12-30).
+                // named "OpenVibe. Community Pastes, posts and people", the dot read as the end of a sentence (12-30). The
+                // label says the name in plain words, then its line: a dot inside a word is a pause to VoiceOver and the
+                // word "dot" to NVDA's eSpeak.
                 await p.send('Accessibility.enable', {});
                 const ax = await p.send('Accessibility.getFullAXTree', {});
-                const isSite = new RegExp(`^OpenVibe\\.\\s*(?:${sites.map(([name]) => name.split('.')[1]).join('|')})\\b`);
+                const isSite = new RegExp(`^OpenVibe\\s+(?:${sites.map(([name]) => name.split('.')[1]).join('|')})\\b`);
                 const named = ax.nodes.filter((n) => n.role && n.role.value === 'link' && n.name && isSite.test(n.name.value)).map((n) => n.name.value);
-                assert.deepStrictEqual(named, sites.map(([name, line]) => `${name} ${line}`), `${where}: each site card is named by its name as written, then its line`);
+                assert.deepStrictEqual(named, sites.map(([name, line]) => `${name.replace(/\.(?=[A-Za-z])/g, ' ')} ${line}`), `${where}: each site card is named by its name in plain words, then its line`);
                 console.log(`home-cards-hold-names-chrome ${where}: ok (${s.gaps.map((g) => `${g.id} ${g.gap}`).join(', ')})`);
             } finally { await p.close(); await ctx.dispose(); }
         }
