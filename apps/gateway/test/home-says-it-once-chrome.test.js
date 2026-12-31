@@ -13,6 +13,8 @@ const os = require('os');
 const path = require('path');
 const express = require('express');
 const shared = require('openvibe-shared/serve');
+// The home rendering can warm a remote terms dictionary; this search fixture needs no dictionary.
+process.env.OV_NETWORK_URL = 'about:blank';
 const site = require('../server/pages/site');
 let h;
 try { h = require('openvibe-shared/browser-harness'); } catch { h = null; }
@@ -45,7 +47,7 @@ const type = (words) => `(() => { const q = document.getElementById('q'); q.valu
     app.use(site.createSiteRouter());   // the catalog the search reads, /ask-tool and /search
     const srv = await new Promise((resolve, reject) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); s.once('error', reject); });
     const base = `http://127.0.0.1:${srv.address().port}`;
-    const b = await h.launch({ tmpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'tools-once-')) });
+    const b = await h.launch({ tmpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'tools-once-')), args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'] });
     const seen = {};
     try {
         for (const [width, theme] of [[390, 'vibe'], [1280, 'cloud']]) {
@@ -70,6 +72,26 @@ const type = (words) => `(() => { const q = document.getElementById('q'); q.valu
                 await h.eventually(async () => assert.ok(await p.evaluate("!document.getElementById('results').hidden && !!document.querySelector('#results-grid a')"), `${where}: tools show under the box`), { timeout: 5000 });
                 await p.evaluate("document.getElementById('q').form.requestSubmit()");
                 assert.ok(await p.evaluate("location.pathname === '/' && document.activeElement === document.querySelector('#results-grid a')"), `${where}: Enter goes to the first tool shown`);
+                // Same trimmed words: the new input event and Enter share a task, inside the 90 ms debounce.
+                // The pending redraw must not replace the settled link just focused by the submit handler.
+                await p.evaluate(`(() => {
+                    const q = document.getElementById('q');
+                    window.pdfFirst = document.querySelector('#results-grid a');
+                    q.focus();
+                    q.value = 'pdf ';
+                    q.dispatchEvent(new Event('input'));
+                    q.form.requestSubmit();
+                })()`);
+                assert.ok(await p.evaluate('document.activeElement === window.pdfFirst'), `${where}: Enter with a pending same query focuses the existing card`);
+                await p.evaluate('new Promise((r) => setTimeout(r, 180))');
+                assert.ok(await p.evaluate('document.activeElement === window.pdfFirst && document.querySelector("#results-grid a") === window.pdfFirst'), `${where}: pending same query keeps the focused card after the debounce`);
+                // A distinct query still runs its debounce. A subsequent Enter on the settled set focuses that set.
+                await p.evaluate(type('image'));
+                await h.eventually(async () => assert.ok(await p.evaluate('new URL(location.href).searchParams.get("q") === "image" && document.querySelector("#results-grid a") && document.querySelector("#results-grid a") !== window.pdfFirst'), `${where}: a distinct query redraws its results`), { timeout: 5000 });
+                await p.evaluate("document.getElementById('q').focus()");
+                await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, text: '\r', unmodifiedText: '\r' });
+                await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+                await h.eventually(async () => assert.ok(await p.evaluate('document.activeElement === document.querySelector("#results-grid a")'), `${where}: actual Enter focuses the distinct settled result`), { timeout: 2000 });
                 // A sentence no tool's words match: Enter asks /ask-tool, which answers with the search here.
                 await p.evaluate(type('zzqx please'));
                 await h.eventually(async () => assert.ok(await p.evaluate("!document.getElementById('results-empty').hidden"), `${where}: no tool has those words`), { timeout: 5000 });
