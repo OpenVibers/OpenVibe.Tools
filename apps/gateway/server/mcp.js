@@ -27,6 +27,7 @@ const INSTRUCTIONS = 'OpenVibe Tools: 180+ tools (network, developer, text, imag
 const mcpKit = require('openvibe-sdk/mcp');
 // Code mode (plan §AD.26; the owner, 11-17, sending Cloudflare's Code Mode): a script over the tools, in the SDK's sandbox.
 const codeMode = require('openvibe-sdk/code-mode');
+const { keyScope } = require('./key-scope');
 // Another short name for one the person already uses: the make page's own rule (public/js/made-body.js).
 const { freshSlug } = require('../public/js/made-body');
 const SCRIPTS_AT_ONCE = 4;   // a script is a process: this many at once on the gateway, one a person
@@ -128,7 +129,7 @@ function createToolsMcp({ address, snapshot, store, verify, extractToken, fetchI
         const sub = claims && (claims.subject_id || claims.sub || claims.subject);
         if (!/^usr_[0-9A-HJKMNP-TV-Z]{26}$/.test(String(sub || ''))) return null;
         // A delegated token (Connect's /mcp/all, a key the person granted): its scope says whether it may change things.
-        const scope = claims.delegated && typeof claims.delegated === 'object' ? (claims.delegated.scope === 'write' ? 'write' : 'read') : 'full';
+        const scope = keyScope(claims);
         return { sub, token, scope };
     }
 

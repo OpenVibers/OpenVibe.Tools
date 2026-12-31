@@ -43,12 +43,15 @@
 // the person named in X-OV-Subject: with tools.made.run (Contracts 0.437.0) it lists their tools and runs a tool as them
 // (paid from their allowance); with tools.made.write (0.439.0) it drafts a tool from their words and makes it for them,
 // always private (only the person publishes). No service changes or deletes a tool. Errors are problem+json.
+// A delegated key the person granted only reading (Connect's Apps page; key-scope.js, the same rule as /mcp) lists and
+// looks: every run, make, draft, import, change and trigger change answers 403 capability.denied before anything happens.
 // ═══════════════════════════════════════════════════════════════
 
 const express = require('express');
 const { Invalid } = require('./store');
 const { versionOf, versionStatus, runsNow } = require('./triggers');
 const { asksDryRun } = require('../../../_shared/tools/run');
+const { keyScope, READ_ONLY_TEXT } = require('../key-scope');
 
 const SUBJECT = /^usr_[0-9A-HJKMNP-TV-Z]{26}$/;
 const MADE_ID = /^mtl_[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -132,8 +135,10 @@ function createMadeToolRoutes({ store, runner, models = null, verify, verifyServ
         // The person is subject_id (usr_…): a Network token's sub is the numeric account id (11-18).
         const sub = claims && (claims.subject_id || claims.sub || claims.subject);
         if (!SUBJECT.test(String(sub || ''))) return null;
-        if (req.method !== 'GET' && !req.headers.authorization && req.headers.origin !== origin) return { sub, crossSite: true };
-        return { sub, name: claims.name || claims.username || null };
+        // A delegated key (Connect's /mcp/all) keeps its scope: a read key only reads here too, as on /mcp.
+        const scope = keyScope(claims);
+        if (req.method !== 'GET' && !req.headers.authorization && req.headers.origin !== origin) return { sub, scope, crossSite: true };
+        return { sub, scope, name: claims.name || claims.username || null };
     }
 
     /** The person a request acts for, or null (answered). `make`: drafting or making a tool (tools.made.write for a
@@ -146,6 +151,9 @@ function createMadeToolRoutes({ store, runner, models = null, verify, verifyServ
             if (!ok) { problem(res, 403, 'capability.denied', make ? 'This service may not make tools for people (tools.made.write)' : write ? 'Only the person changes or deletes their tool' : 'This service may not run people\'s tools (tools.made.run)'); return null; }
         }
         if (p.crossSite) { problem(res, 403, 'tools.origin.refused', 'This change must come from openvibe.tools'); return null; }
+        // Every request that is not a GET runs, makes, drafts or changes something (a tool or a trigger): a read key stops
+        // here, before anything is looked up, charged or saved.
+        if (p.scope === 'read' && req.method !== 'GET' && req.method !== 'HEAD') { problem(res, 403, 'capability.denied', READ_ONLY_TEXT, { scope: 'read' }); return null; }
         return p;
     }
 
