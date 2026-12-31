@@ -156,7 +156,7 @@
     input.form.addEventListener('submit', function (e) {
         var q = input.value.trim(), first = q && q === shownQ && grid.querySelector('a');
         if (q && !first && /\/ask-tool$/.test(input.form.action)) return;
-        e.preventDefault(); if (first) first.focus(); else show(input.value, true);   // drawn again, the first lost its focus
+        e.preventDefault(); if (first) { clearTimeout(timer); first.focus(); } else show(input.value, true);   // a pending redraw would lose this focus
     });
     window.addEventListener('popstate', function () { var q = new URL(location.href).searchParams.get('q') || ''; input.value = q; show(q, false); });
     document.addEventListener('keydown', function (e) {
