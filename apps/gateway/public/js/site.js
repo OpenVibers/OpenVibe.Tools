@@ -66,7 +66,8 @@
     var input = document.getElementById('q'), results = document.getElementById('results');
     if (!input || !results) return;
     var grid = document.getElementById('results-grid'), empty = document.getElementById('results-empty');
-    var catalog = null, loading = null, others = [].slice.call(document.querySelectorAll('main > section:not(#results):not(#recent)'));
+    // Lists include the category grid and checkbox folds, which are divs rather than sections.
+    var catalog = null, loading = null, others = [].slice.call(document.querySelectorAll('main > section:not(#results):not(#recent), main > .jobs, main > .fold-block'));
     var recentSec = document.getElementById('recent'), recentReady = false;
 
     function load() {

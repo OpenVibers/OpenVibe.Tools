@@ -240,6 +240,8 @@ background:color-mix(in srgb,var(--text-primary,#e8ecf3) 8%,transparent);color:v
 .flow .flow-arrow{border:0;background:none;padding:0;color:var(--text-muted,#7d8aa0)}
 .job{padding:clamp(24px,4vw,36px) 0 0}
 .jobs-h{display:flex;margin-top:30px}
+/* Instant search hides the entire category grid, even where it normally uses display:grid. */
+.jobs[hidden]{display:none}
 .sec-count{font-size:13px;font-weight:650;color:var(--text-muted,#7d8aa0);white-space:nowrap;font-variant-numeric:tabular-nums}
 /* Phones (the owner's rule, 2026-10-31: never hide content to shorten): every category stays on the page with all of
    its tools, so the list is a plain column of rows that a thumb can scroll through. */
