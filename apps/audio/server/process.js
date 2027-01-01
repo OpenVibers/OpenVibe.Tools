@@ -21,7 +21,7 @@ const path = require('path');
 const { AsyncLocalStorage } = require('async_hooks');
 const ffmpeg = require('fluent-ffmpeg');
 const { getTool, listTools } = require('./tools');
-const { probe } = require('./tools/ffmpeg-helper');
+const { probe, plain } = require('./tools/ffmpeg-helper');
 const hardening = require('../../_shared/guard/ffmpeg');
 const { SPECS } = require('./descriptors');
 
@@ -81,7 +81,15 @@ async function runTool(toolId, arg, options) {
     const tool = getTool(toolId);
     const lim = jobContext.getStore() || limitsFor(toolId);
     await hardening.probeInputs(probe, Array.isArray(arg) ? arg : [arg], lim);
-    return tool.handler(arg, options);
+    try {
+        return await tool.handler(arg, options);
+    } catch (err) {
+        // A killed command (cancel, timeout) keeps its own error: the callers read it as such.
+        if (jobContext.getStore()?.signal?.aborted) throw err;
+        const said = plain(err);
+        if (said !== err) console.error(`[Audio] ${toolId} failed:`, err.message);
+        throw said;
+    }
 }
 
 /**
