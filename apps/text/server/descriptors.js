@@ -208,7 +208,7 @@ const SPECS = [
     page('thumbnail', IMAGE),
     picture('badge', {
         font: { ...FIELDS.font, default: 'Inter' }, fontSize: int(16, 120, 'Default 48'), shape: { enum: ['roundedRect', 'rect', 'pill', 'circle'], default: 'roundedRect' },
-        radius: int(0, 60, 'Corner radius (default: the shape\'s, 16 rounded, 50 pill, 0 square)'), padding: int(8, 80, 'Default 30'),
+        radius: int(0, 60, 'Corner radius of a rounded badge (default 16); a pill and a circle are round, a rect has corners'), padding: int(8, 80, 'Default 30'),
         background: colour('Default #c0965c'), color: colour('Text colour (default #0b0c12)'), strokeColor: colour('Outline colour'), strokeWidth: int(0, 8, 'Outline width (default 0)'),
     }, { text: 'NEW', shape: 'pill', background: '#3498db', color: '#ffffff' }, 'NEW'),
     page('watermark', IMAGE),

@@ -69,7 +69,7 @@
                         <button class="shape-pill" data-shape="pill">Pill</button>
                         <button class="shape-pill" data-shape="circle">Circle</button>
                     </div>
-                    <div class="ctrl-row" style="margin-top: .75rem;">
+                    <div class="ctrl-row" id="radiusRow" style="margin-top: .75rem;">
                         <label>Radius</label>
                         <input type="range" id="radius" min="0" max="60" value="16">
                         <span class="val" id="radiusVal">16</span>
@@ -137,9 +137,8 @@
                 activeShape = btn.dataset.shape;
                 document.querySelectorAll('.shape-pill').forEach(b => b.classList.remove('active'));
                 btn.classList.add('active');
-                if (activeShape === 'pill') document.getElementById('radius').value = 50;
-                if (activeShape === 'rect') document.getElementById('radius').value = 0;
-                if (activeShape === 'roundedRect') document.getElementById('radius').value = 16;
+                // Only a rounded badge has a radius to choose: a pill is round, a square has corners.
+                document.getElementById('radiusRow').style.display = activeShape === 'roundedRect' ? '' : 'none';
                 updateVals();
                 renderPreview();
             };

@@ -210,7 +210,13 @@ async function render(canvas, text, options = {}) {
 
     // Resize canvas
     const extraPad = opts.bgPadding || 0;
-    const width = Math.ceil(maxWidth + padding * 2 + extraPad * 2), height = Math.ceil(totalHeight + padding * 2 + extraPad * 2);
+    // Long tails and accents stay whole when the padding is small (Pacifico's are taller than its line).
+    const down = (lines.length - 1) * fontSize * lineHeight;
+    const high = Math.max(...measurements.map(m => m.actualBoundingBoxAscent)), deep = Math.max(...measurements.map(m => m.actualBoundingBoxDescent));
+    let width = Math.ceil(maxWidth + padding * 2 + extraPad * 2);
+    let height = Math.ceil(Math.max(totalHeight + padding * 2 + extraPad * 2, high + down + deep + 4 || 0));
+    // A circle stands in a square, or its top and bottom are cut off.
+    if (opts.bgShape === 'circle' && opts.bg && opts.bg !== 'transparent') width = height = Math.max(width, height);
     if (opts.limit) opts.limit(width, height);   // the server refuses a picture too big to draw before it draws it
     canvas.width = width;
     canvas.height = height;
@@ -237,8 +243,13 @@ async function render(canvas, text, options = {}) {
         }
     }
 
-    const offsetX = padding + extraPad;
-    const offsetY = padding + extraPad;
+    const offsetX = (canvas.width - maxWidth) / 2;
+    // The text stands in the middle: as much space over its capitals as under its baseline. Measured on a capital, not on
+    // the words, so that NEW and gaming share one baseline when badges stand side by side.
+    const cap = ctx.measureText('H');
+    const middle = (canvas.height + cap.actualBoundingBoxAscent - down - cap.actualBoundingBoxDescent) / 2;
+    const whole = Math.max(high + 2, Math.min(middle, canvas.height - down - deep - 2));
+    const offsetY = Number.isFinite(whole) ? whole : padding + extraPad;
 
     // Long shadow effect
     if (opts.longShadow) {
@@ -315,17 +326,15 @@ async function render(canvas, text, options = {}) {
     }
 }
 
+/** Corners are quarter circles, never more than half the height: a pill is the largest radius there is. */
 function roundedRect(ctx, x, y, w, h, r, fill) {
+    r = Math.max(0, Math.min(r, w / 2, h / 2));
     ctx.beginPath();
     ctx.moveTo(x + r, y);
-    ctx.lineTo(x + w - r, y);
-    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-    ctx.lineTo(x + w, y + h - r);
-    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-    ctx.lineTo(x + r, y + h);
-    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-    ctx.lineTo(x, y + r);
-    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
     ctx.closePath();
     ctx.fillStyle = fill;
     ctx.fill();
@@ -359,7 +368,7 @@ const MAKERS = {
     }),
     badge: (f) => ({
         font: f.font, fontSize: f.fontSize, fontWeight: '700', color: f.color, bg: f.background,
-        bgShape: f.shape === 'pill' ? 'roundedRect' : f.shape, bgPadding: f.padding, bgRadius: f.shape === 'circle' ? 999 : f.radius,
+        bgShape: f.shape === 'pill' ? 'roundedRect' : f.shape, bgPadding: f.padding, bgRadius: f.shape === 'circle' || f.shape === 'pill' ? 999 : f.radius,
         strokeColor: f.strokeColor, strokeWidth: f.strokeWidth, padding: 10,
     }),
 };
