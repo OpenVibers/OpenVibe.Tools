@@ -3,7 +3,7 @@
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { MAX_BYTES, TYPES, bytes } = require('./protocol');
+const { MAX_BYTES, TYPES, bytes, problem } = require('./protocol');
 const { detect } = require('../../_shared/guard/sniff');
 const { poolFromEnv } = require('../../_shared/jobs/pool');
 function definitions({ slots = 2 } = {}) {
@@ -21,6 +21,18 @@ function definitions({ slots = 2 } = {}) {
         } catch { /* A missing dependency removes this capability, rather than accepting work it cannot run. */ }
     }
     return { defs, tools, close: () => Promise.all(pools.map(p => p.close())) };
+}
+// What a node answers when a job fails. The person's fault comes back with the tool's own code and sentence, as the
+// host says it; everything else (a missing program, a full disk, memory, a crash, the node's time limit) is the
+// node's fault, so the gateway tries another node and then the host before anybody sees an error.
+function failure(err) {
+    if (err?.code === 'worker.transfer_limit') return { error: 'worker.transfer_limit' };
+    if (!err || err.nodeFault || err.guardReason === 'memory') return { error: 'worker.fault' };
+    const detail = String(err.message || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/(?:\/[\w.-]+){2,}/g, '[file]').trim().slice(0, 500);
+    // As on the host: a tool's own tools.* code, else tools.job.failed for a sentence it chose to show.
+    const code = /^tools\.[a-z0-9_.]+$/.test(String(err.code || '')) ? err.code : err.expose ? 'tools.job.failed' : null;
+    const p = problem({ status: err.status, code, detail });
+    return p ? { error: 'worker.client', problem: p } : { error: 'worker.fault' };
 }
 function createRuntime({ slots = 2, dry = false, registry = definitions({ slots }), root = os.tmpdir() } = {}) {
     if (!Number.isInteger(slots) || slots < 1 || slots > 8) throw new Error('slots must be 1..8');
@@ -65,6 +77,10 @@ function createRuntime({ slots = 2, dry = false, registry = definitions({ slots 
                 output.push({ name: path.basename(f.name), mime: f.mime, bytes: (await fs.readFile(f.path)).toString('base64') });
             }
             return { files: output, data: result.data || {} };
+        } catch (err) {
+            // Stopped by this node's own time limit or a cancel: never reported as the person's fault.
+            if (ctrl.signal.aborted && err && typeof err === 'object') err.nodeFault = true;
+            throw err;
         } finally {
             clearTimeout(timer);
             active.delete(job.id);
@@ -75,4 +91,4 @@ function createRuntime({ slots = 2, dry = false, registry = definitions({ slots 
     }
     return { status, run, cancel: id => active.get(id)?.abort(), cancelAll: () => { for (const c of active.values()) c.abort(); }, close: async () => { for (const c of active.values()) c.abort(); await registry.close(); } };
 }
-module.exports = { createRuntime, definitions };
+module.exports = { createRuntime, definitions, failure };
