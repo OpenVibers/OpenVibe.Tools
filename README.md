@@ -174,7 +174,10 @@ audio and docs answer the same route for their own tools. `openvibe-sdk/tools` (
   then references, in order; the count must fit the descriptor's `files`.
 - **Answers** (`tools.run@1`): `200 { state: succeeded, tool, result: { data | text | files }, took_ms[, job] }`;
   `200 { state: failed | cancelled, tool, error, took_ms[, job] }` when the tool itself fails (its
-  problem+json: `tools.job.failed`, `tools.pdf.wrong_password`, `tools.net.target_not_public`, …);
+  problem+json: `tools.job.failed`, `tools.pdf.wrong_password`, `tools.net.target_not_public`, …; a net tool's
+  `detail` is a sentence that says who did not answer and what to do, with `tools.net.upstream_timeout`,
+  `upstream_busy`, `upstream_error`, `bad_answer`, `no_such_name`, `refused`, `unreachable`,
+  `connection_reset`, `tls_failed` or `failed` from one table, `apps/gateway/server/net/errors.js`);
   `202 { state: queued | running, tool, job, location }` + `Location: /api/v1/jobs/:id` when a job tool has not
   finished within `wait_ms` (default 0); `200 + Idempotent-Replayed: true` for a replay.
 - **Refusals** (problem+json, before the tool runs): `400 tools.run.invalid`, `401 token.missing |
