@@ -25,6 +25,10 @@ const FIXTURES = {
     'image/png': [path.join(APPS, 'img/public/sample.png')],
 };
 
+/** A kept-open connection the gateway closes just as it is used again ends in "other side closed": asked once more. A
+ *  gateway that is gone refuses the second time too. */
+const ask = (url, init) => fetch(url, init).catch((e) => { if (e.cause && e.cause.code === 'UND_ERR_SOCKET') return fetch(url, init); throw e; });
+
 (async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-every-example-'));
     const net = await startNetwork();
@@ -54,7 +58,7 @@ const FIXTURES = {
         // The gateway reads each satellite's own status once they are up (what a missing program makes unavailable).
         let tools = [];
         for (let i = 0; i < 50; i++) {
-            tools = (await (await fetch(`${gw.base}/api/v1/tools`)).json()).tools;
+            tools = (await (await ask(`${gw.base}/api/v1/tools`)).json()).tools;
             if (!tools.some((d) => d.family === 'audio' && d.status === 'unknown')) break;
             await new Promise((r) => setTimeout(r, 100));
         }
@@ -65,7 +69,7 @@ const FIXTURES = {
         assert.deepStrictEqual(without.map((d) => d.id).sort(), ['food', 'maps', 'pastes', 'webhook', 'yt'], 'the tools with no run API');
         for (const d of without) {
             // The list names each schema by $ref: the tool's own document holds it.
-            const one = await (await fetch(`${gw.base}/api/v1/tools/${d.id}`)).json();
+            const one = await (await ask(`${gw.base}/api/v1/tools/${d.id}`)).json();
             assert.match(String(one.output.schema && one.output.schema.description), /^No run API: .+\.$/, `${d.id} says what to use instead`);
         }
 
@@ -106,12 +110,12 @@ const FIXTURES = {
                 body = JSON.stringify({ input: ex.input, wait_ms: 60000 });
             }
             const t0 = Date.now(), base = await gatewayFor(d);
-            let r = await fetch(`${base}${d.run.path}`, { method: 'POST', headers, body });
+            let r = await ask(`${base}${d.run.path}`, { method: 'POST', headers, body });
             let answer = await r.json().catch(() => null);
             // A job that is still running after wait_ms: follow its Location until it ends.
             while (r.status === 202 || (answer && ['queued', 'running'].includes(answer.state))) {
                 await new Promise((ok) => setTimeout(ok, 250));
-                r = await fetch(`${base}${answer.location || r.headers.get('location')}`, { headers });
+                r = await ask(`${base}${answer.location || r.headers.get('location')}`, { headers });
                 answer = await r.json().catch(() => null);
                 if (Date.now() - t0 > 120000) break;
             }
