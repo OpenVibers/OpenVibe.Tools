@@ -4,6 +4,14 @@ The Tools apps' shared runtime. Each app declares the range it needs as `"openvi
 its `package.json`, and refuses to boot when this checkout does not satisfy it (`version.js`). A
 breaking change bumps the major and every app's range in the same commit.
 
+## 1.5.0 — 2026-12-31
+
+Additive:
+
+- `guard/sniff.js`: `pictureSize(buf, mime)` reads a PNG, JPEG, GIF, BMP or WebP picture's width and height from its
+  header, so a picture sent to the run API is measured before anything decodes it. It moved here from the gateway's
+  barcode scanner (which now uses it from here), and learned WebP for the thumbnail and watermark makers.
+
 ## 1.4.0 — 2026-12-25
 
 Additive (the owner, 12-25: the page flashes blue, then teal):

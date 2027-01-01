@@ -8,14 +8,14 @@
 // (server/engines.js, named by `engine`): api true, answered inline. The Spanish phrasebook and the
 // slang dictionary search the page's own lists (public/js/phrase-engine.js). The logo, wordmark, title,
 // badge and transparent makers draw with public/js/logo-engine.js on the server too (server/pictures.js)
-// and answer the picture as base64. The thumbnail and watermark makers (a picture of the visitor's own),
-// the ICE card and the peso converter (which asks an exchange-rate service from the browser) have no
-// engine to run elsewhere yet: api false.
+// and answer the picture as base64; so do the thumbnail and watermark makers, over a picture of the
+// caller's own sent as base64. The ICE card and the peso converter (which asks an exchange-rate service
+// from the browser) have no engine to run elsewhere yet: api false.
 // The enums below come from the engines themselves, so a new style or case shows up here too.
 // ═══════════════════════════════════════════════════════════════
 
 const { STYLE_SETS, MAX_DIFF_LINES, CASES, ESCAPES, SYMBOL_CATEGORIES, MOODS, PHRASE_CATEGORIES, SLANG_VIBES } = require('./engines');
-const { MAX_LINES } = require('./pictures');
+const { MAX_LINES, MAX_IMAGE_BYTES, MAX_IMAGE_CHARS } = require('./pictures');
 const LOGO = require('../public/js/logo-engine');
 
 const KiB = 1024;
@@ -53,7 +53,6 @@ const styled = (id, maxChars, example) => engine(id, {
     input: obj({ text: text(maxChars), styles: { type: 'array', uniqueItems: true, items: { enum: STYLE_SETS[id] }, description: 'Only these styles (default: all of them)' } }),
     output: { kind: 'json', schema: STYLES_OUT }, maxChars, example: { text: example },
 });
-const IMAGE = { kind: 'file', mime: ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'] };
 
 // ── The picture makers: the page's fields, each with the page's own range ──
 const int = (minimum, maximum, description) => ({ type: 'integer', minimum, maximum, ...(description && { description }) });
@@ -81,6 +80,28 @@ const picture = (id, properties, example, opens) => ({
     limits: { timeoutMs: 10000, maxInputBytes: 4 * KiB },
     cacheTtlMs: 0,   // a picture is big, and drawing it again is cheap
 });
+// The thumbnail and watermark makers: the page's fields over a picture of the caller's own.
+const OWN_PICTURE = (what) => ({
+    type: 'string', minLength: 16, maxLength: MAX_IMAGE_CHARS, pattern: '^(data:image/[a-z0-9.+-]+;base64,)?[A-Za-z0-9+/=\\s]+$',
+    description: `${what}: one PNG, JPEG or WebP picture, up to ${MAX_IMAGE_BYTES / KiB} KB and 4096 pixels a side, as base64 or a data: URL`,
+});
+const OVER_OUT = {
+    kind: 'json', schema: {
+        type: 'object', required: ['image', 'mime', 'width', 'height', 'name'],
+        properties: {
+            image: { type: 'string', description: 'The picture as base64' }, mime: { enum: ['image/png', 'image/webp', 'image/jpeg'] },
+            width: { type: 'integer' }, height: { type: 'integer' }, name: { type: 'string', description: 'The file name the page downloads it as' },
+        },
+    },
+};
+const over = (id, properties, required, example) => ({
+    ...engine(id, { input: obj({ ...properties, format: { enum: ['png', 'webp', 'jpeg'], default: 'png' } }, required), output: OVER_OUT, maxChars: 0, cost: 2, example }),
+    limits: { timeoutMs: 10000, maxInputBytes: 1000 * 1000 },
+    cacheTtlMs: 0,
+});
+const EXAMPLE_PICTURE = require('fs').readFileSync(require('path').join(__dirname, 'picture-example.jpg')).toString('base64');
+const TH = LOGO.thumbnail.defaults, WM = LOGO.watermark.defaults;
+const line = (maxLength, opens) => ({ type: 'string', maxLength, pattern: '^[^\\n]*$', description: `One line of Latin letters, digits and signs (default: ${JSON.stringify(opens)})` });
 const HTML_TEXT = { kind: 'text' };
 
 const SPECS = [
@@ -205,13 +226,26 @@ const SPECS = [
         background: { type: 'string', pattern: '^(#[0-9a-fA-F]{6}|transparent)$', description: 'A colour, or transparent (the default)' },
         strokeColor: colour('Outline colour'), strokeWidth: int(0, 10, 'Outline width'), shadowColor: colour('Glow colour'), shadowBlur: int(0, 50, 'Glow size'), padding: int(10, 120, 'Default 40'),
     }, { text: 'OPENVIBE TOOLS', preset: 'neon' }, 'OPENVIBE TOOLS'),
-    page('thumbnail', IMAGE),
+    over('thumbnail', {
+        image: OWN_PICTURE('The background, cover-fitted and darkened (default: a plain colour)'),
+        size: { enum: LOGO.thumbnail.sizes, default: TH.size }, background: colour(`The colour without a picture (default ${TH.background})`),
+        darken: int(0, 80, `Percent darker over the picture (default ${TH.darken})`),
+        text: line(120, TH.text), font: { ...FIELDS.font, enum: LOGO.thumbnail.fonts, default: TH.font }, fontSize: int(24, 160, `Default ${TH.fontSize}`),
+        color: colour(`Title colour (default ${TH.color})`), strokeColor: colour(`Outline colour (default ${TH.strokeColor})`), strokeWidth: int(0, 10, `Outline width (default ${TH.strokeWidth})`),
+        y: int(5, 95, `Where the title sits, percent from the top (default ${TH.y})`),
+        subtitle: line(160, TH.subtitle), subtitleSize: int(12, 80, `Default ${TH.subtitleSize}`), subtitleColor: colour(`Default ${TH.subtitleColor}`),
+    }, [], { image: EXAMPLE_PICTURE, text: 'EPIC STREAM', subtitle: 'Tonight 8 PM', size: '800x450' }),
     picture('badge', {
         font: { ...FIELDS.font, default: 'Inter' }, fontSize: int(16, 120, 'Default 48'), shape: { enum: ['roundedRect', 'rect', 'pill', 'circle'], default: 'roundedRect' },
         radius: int(0, 60, 'Corner radius (default: the shape\'s, 16 rounded, 50 pill, 0 square)'), padding: int(8, 80, 'Default 30'),
         background: colour('Default #c0965c'), color: colour('Text colour (default #0b0c12)'), strokeColor: colour('Outline colour'), strokeWidth: int(0, 8, 'Outline width (default 0)'),
     }, { text: 'NEW', shape: 'pill', background: '#3498db', color: '#ffffff' }, 'NEW'),
-    page('watermark', IMAGE),
+    over('watermark', {
+        image: OWN_PICTURE('The picture to watermark'),
+        text: line(120, WM.text), font: { ...FIELDS.font, default: WM.font }, fontSize: int(10, 80, `Default ${WM.fontSize}`),
+        position: { enum: LOGO.watermark.positions, default: WM.position, description: 'One of the page\'s nine places, or tile: the text repeated across the picture' },
+        color: colour(`Default ${WM.color}`), opacity: int(5, 100, `Percent (default ${WM.opacity})`), padding: int(5, 80, `From the edge (default ${WM.padding})`),
+    }, ['image'], { image: EXAMPLE_PICTURE, text: '© OpenVibe', position: 'bottom-right' }),
     picture('transparent', { font: { ...FIELDS.font, default: 'Inter' }, fontSize: int(16, 200, 'Default 96'), fontWeight: { ...FIELDS.fontWeight, default: 700 }, color: colour('Text colour (default #ffffff)') },
         { text: 'TRANSPARENT', font: 'Bebas Neue', color: '#c0965c' }, 'TRANSPARENT'),
     // A reference page and a converter that asks an exchange-rate service from the browser.

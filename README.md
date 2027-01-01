@@ -168,7 +168,8 @@ answers for every tool; each satellite answers the same routes for its own tools
   files at 69fbeac, the ones the pages load), in a gateway lane of one worker (10 s, a heap limit, at most 4096 px a
   side and 8 million pixels, Latin text only), and answer a PNG or WebP as base64 that matches the page's picture for
   the same fields (`apps/text/test/picture-makers-api.test.js` compares them in Chrome). The thumbnail and watermark
-  makers (a picture of your own), the ICE card and the peso converter say `api: false`, as do the webhook bins, the maps, the food finder, pastes and the
+  makers do too, over one picture of the caller's own as base64 (PNG, JPEG or WebP, 700 KB; its width and height are
+  read from its header and checked before it is decoded). The ICE card and the peso converter say `api: false`, as do the webhook bins, the maps, the food finder, pastes and the
   YouTube downloader (page-only by decision); each of these descriptors' `output.schema.description` says in one
   sentence what to use instead.
 
@@ -196,7 +197,7 @@ audio and docs answer the same route for their own tools. `openvibe-sdk/tools` (
 - **Refusals** (problem+json, before the tool runs): `400 tools.run.invalid`, `401 token.missing |
   token.invalid | tools.session_required`, `403 capability.denied | tools.origin.refused`,
   `404 tools.tool.not_found | tools.tool.not_runnable` (`api: false`: the YouTube downloader, the webhook tester,
-  the thumbnail and watermark makers…) `| tools.run.file_not_found`, `405`, `409 tools.job.idempotency_conflict`,
+  the maps…) `| tools.run.file_not_found`, `405`, `409 tools.job.idempotency_conflict`,
   `413 tools.file.too_large | tools.input.too_large` (over `limits.maxInputBytes`), `415
   tools.file.unsupported_type` (the bytes are checked), `422 tools.input.invalid` (`errors[]` with JSON
   pointers, against the descriptor's input schema), `429 tools.quota.exceeded` (`Retry-After`), `503
