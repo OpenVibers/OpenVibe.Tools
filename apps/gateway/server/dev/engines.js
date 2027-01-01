@@ -62,6 +62,17 @@ const ENGINES = {
 
 const MAX_MATCHES = 1000;
 
+/**
+ * The engines that run in a lane of their own (server/run/index.js), by engine, and what a run says when its lane is
+ * full: the regex tester runs a caller's pattern, the JavaScript minifier and beautifier a caller's code, and a run that
+ * hangs there fills only its own lane, never the pool the other engines share, nor the other lane.
+ */
+const LANES = { regex: 'patterns', jsminify: 'code', jsformat: 'code' };
+const BUSY = {
+    patterns: 'Other patterns are running in the regex tester right now; try again in a few seconds.',
+    code: 'Other code is being minified or formatted right now; try again in a few seconds.',
+};
+
 /** What a run says when its worker was stopped at the time limit ({s}: the limit in seconds), by engine. */
 const STOPPED = {
     jsminify: 'The code took longer than {s} s to minify and was stopped. Try a smaller file.',
@@ -69,4 +80,4 @@ const STOPPED = {
     regex: 'The pattern ran longer than {s} s and was stopped. It probably backtracks without end: nested repeats such as (a+)+ do that on text that almost matches.',
 };
 
-module.exports = { ENGINES, STOPPED, MAX_MATCHES };
+module.exports = { ENGINES, STOPPED, LANES, BUSY, MAX_MATCHES };

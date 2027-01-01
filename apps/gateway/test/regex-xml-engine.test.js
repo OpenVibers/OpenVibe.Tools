@@ -5,6 +5,7 @@
 //   • XML is judged as a browser's DOMParser judges it: names in any script and a DOCTYPE whose literals hold > or ]
 //     pass; duplicate attributes, undefined entities, CDATA outside the root, characters XML does not allow (NUL) and
 //     unbound namespace prefixes fail with the line and the reason, and the minifier never turns NUL into "undefined"
+//   • a DOCTYPE that never closes is refused in time linear in its length, however many comments it holds
 //   node apps/gateway/test/regex-xml-engine.test.js
 const assert = require('assert');
 const E = require('../public/js/dev-engine.js');
@@ -79,5 +80,13 @@ fails(() => E.xmlMinify('<a/><b/>'), /a second root element <b>/, 'two roots (as
 fails(() => E.xmlMinify('<a>'), /^<a> is never closed$/, 'never closed (as before)');
 fails(() => E.xmlMinify('  '), /^No XML element found$/, 'no element (as before)');
 fails(() => ENGINES.xmlminify({ text: '<r>\u0000</r>' }), /U\+0000/, 'the API refuses NUL too');
+
+// ── A DOCTYPE that never closes, with many comments, is refused at once (each comment doubled the time: 16 took 1.2 s) ──
+for (const n of [16, 20000]) {
+    const t0 = Date.now();
+    fails(() => E.xmlMinify(`<!DOCTYPE r [${'<!-- c -->'.repeat(n)}<? p ?><r/>`), /a DOCTYPE that is not well formed or never closed/, `${n} comments, never closed`);
+    assert.ok(Date.now() - t0 < 300, `${n} comments in a broken DOCTYPE: refused in ${Date.now() - t0} ms`);
+}
+assert.strictEqual(E.xmlMinify(`<!DOCTYPE r [${'<!-- a -- b --->'.repeat(3)}<!ENTITY e "x>]">]><r>&e;</r>`), '<!DOCTYPE r [<!-- a -- b ---><!-- a -- b ---><!-- a -- b ---><!ENTITY e "x>]">]><r>&e;</r>', 'a comment still ends at its first -->');
 
 console.log('regex and XML engine: truncation is exact at the cap, u steps by code point, XML is judged as DOMParser judges it');

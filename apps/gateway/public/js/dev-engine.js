@@ -304,8 +304,10 @@ const XML = {
     badChar: /[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u,
     nameStart: new RegExp(`[${XS}]`, 'uy'),
     name: new RegExp(XNAME, 'uy'),
-    // A > or ] inside a quoted literal, a comment or a declaration does not end the DOCTYPE.
-    doctype: new RegExp(`<!DOCTYPE[ \\t\\r\\n]+(${XNAME})((?:[^>\\["']|${XQ})*)(?:\\[((?:[^\\]"'<]|${XQ}|<!--[\\s\\S]*?-->|<\\?[\\s\\S]*?\\?>|<!(?:[^>"']|${XQ})*>)*)\\])?[ \\t\\r\\n]*>`, 'uy'),
+    // A > or ] inside a quoted literal, a comment or a declaration does not end the DOCTYPE. Each part of the internal
+    // subset matches one way only (a comment ends at its first -->, a declaration is never a comment), so a DOCTYPE
+    // that never closes fails in time linear in its length, however many comments it holds.
+    doctype: new RegExp(`<!DOCTYPE[ \\t\\r\\n]+(${XNAME})((?:[^>\\["']|${XQ})*)(?:\\[((?:[^\\]"'<]|${XQ}|<!--(?:[^-]|-(?!->))*-->|<\\?(?:[^?]|\\?(?!>))*\\?>|<!(?!--)(?:[^>"']|${XQ})*>)*)\\])?[ \\t\\r\\n]*>`, 'uy'),
     entityDecl: new RegExp(`<!ENTITY[ \\t\\r\\n]+(${XNAME})[ \\t\\r\\n]`, 'gu'),
     open: new RegExp(`<(${XNAME})((?:[ \\t\\r\\n]+${XNAME}[ \\t\\r\\n]*=[ \\t\\r\\n]*(?:"[^"<]*"|'[^'<]*'))*)[ \\t\\r\\n]*(/?)>`, 'uy'),
     attr: new RegExp(`(${XNAME})[ \\t\\r\\n]*=[ \\t\\r\\n]*(?:"([^"<]*)"|'([^'<]*)')`, 'gu'),

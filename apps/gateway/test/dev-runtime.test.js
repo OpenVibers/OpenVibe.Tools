@@ -124,7 +124,8 @@ const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) 
     assert.deepStrictEqual(count(1), ['1 match found', 1]);
     // ── The XML minifier on the 56 samples: what Chrome's DOMParser took, it takes, as the run API does ──
     const { ENGINES } = require('../server/dev/engines');
-    for (const { xml, ok } of require('./fixtures/xml-samples.json')) {
+    const samples = require('./fixtures/xml-samples.json');
+    for (const { xml, ok } of samples) {
         rx.ctx.__xml = xml;
         let got = null, api = null;
         try { got = rx.eval('P.xmlminify(__xml)').html; } catch (e) { got = e; }
@@ -134,5 +135,5 @@ const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) 
         else assert.strictEqual(got.message, api.message, `the page and the API give one reason for ${JSON.stringify(xml)}`);
     }
 
-    console.log('dev.html runtime: all checks passed (webhook poller, Terser once, regex count at the cap, XML minifier on 40 samples)');
+    console.log(`dev.html runtime: all checks passed (webhook poller, Terser once, regex count at the cap, XML minifier on ${samples.length} samples)`);
 })().catch((e) => { console.error(e); process.exit(1); });
