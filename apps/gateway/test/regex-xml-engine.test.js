@@ -47,6 +47,12 @@ ok('<a><![CDATA[Hello]]> <b>world</b></a>', '<a><![CDATA[Hello]]> <b>world</b></
 ok('<a><b>Hello</b> <![CDATA[world]]></a>', '<a><b>Hello</b> <![CDATA[world]]></a>', 'and one before it');
 ok('<a><![CDATA[Hello]]><b>world</b></a>', '<a><![CDATA[Hello]]><b>world</b></a>', 'no space, none made');
 ok('<a xml:space="preserve">\n  <![CDATA[Hello]]>\n<b> </b>\n<c xml:space="default">\n  <d/>\n</c>\n</a>', '<a xml:space="preserve">\n  <![CDATA[Hello]]>\n<b> </b>\n<c xml:space="default"><d/></c>\n</a>', 'xml:space keeps every space inside, until default');
+ok('<a xml:space="pre&#115;er&#x76;e"><![CDATA[Hello]]>\n<b>world</b></a>', '<a xml:space="pre&#115;er&#x76;e"><![CDATA[Hello]]>\n<b>world</b></a>', 'its value may be written with references');
+{
+    const dtd = '<!DOCTYPE a [<!ATTLIST a xml:space (default|preserve) "preserve">]>';
+    ok(dtd + '<a>\n<b/>\n</a>', dtd + '<a>\n<b/>\n</a>', 'the DOCTYPE may give it');
+    ok(dtd + '<a xml:space="default">\n<b/>\n</a>', dtd + '<a xml:space="default"><b/></a>', 'what the element says itself comes first');
+}
 ok('<r>x<!--c--> </r>', '<r>x </r>', 'text that runs into a comment is kept whole');
 
 // ── XML a browser rejects ──

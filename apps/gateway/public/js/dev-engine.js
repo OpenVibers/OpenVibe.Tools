@@ -286,6 +286,8 @@ function xmlScan(s) {
         }
     };
     const given = new Map();   // element → the prefixes its DOCTYPE declares for it
+    const spaces = new Map();  // element → the xml:space its DOCTYPE gives it
+    const plain = (v) => v.replace(/&#(?:x([0-9a-fA-F]+)|([0-9]+));/g, (_, hex, dec) => String.fromCodePoint(parseInt(hex || dec, hex ? 16 : 10)));
     const bound = (prefix, own) => prefix === 'xml' || own.has(prefix) || stack.some(e => e.ns.has(prefix));
     const qname = (name, at, own, what) => {
         const parts = name.split(':');
@@ -336,6 +338,10 @@ function xmlScan(s) {
                 const sub = m[3].replace(/"[^"]*"|'[^']*'|<!--[\s\S]*?-->/g, '""');
                 if (/%[^\s;%]+;/.test(sub)) external = true;
                 for (const d of sub.matchAll(XML.entityDecl)) ents.add(d[1]);
+                for (const [, el, body] of m[3].replace(/<!--[\s\S]*?-->/g, '').matchAll(/<!ATTLIST[ \t\r\n]+([^ \t\r\n>]+)((?:[^>"']|"[^"]*"|'[^']*')*)>/g)) {
+                    const d = /[ \t\r\n]xml:space[ \t\r\n]+(?:CDATA|\([^)]*\))[ \t\r\n]+(?:#FIXED[ \t\r\n]+)?["']([^"']*)["']/.exec(body);
+                    if (d && !spaces.has(el)) spaces.set(el, plain(d[1]));   // the first declaration counts
+                }
                 // A namespace the DOCTYPE gives one element by default: <!ATTLIST r xmlns:p CDATA "urn:p">. It holds in that element.
                 for (const [, el, body] of sub.matchAll(/<!ATTLIST[ \t\r\n]+([^ \t\r\n>]+)([^>]*)>/g)) {
                     for (const d of body.matchAll(/[ \t\r\n]xmlns:([^ \t\r\n]+)[ \t\r\n]+CDATA[ \t\r\n]+(?:#FIXED[ \t\r\n]+)?""/g)) {
@@ -366,6 +372,8 @@ function xmlScan(s) {
         if (!stack.length && roots++) fail(i, `a second root element <${name}> (XML has one)`);
         const seen = new Set(), ns = new Set(given.get(name)), names = [];
         let keep = stack.length > 0 && stack[stack.length - 1].keep;   // xml:space holds for everything inside
+        const space = (v) => { keep = v === 'preserve' || (v !== 'default' && keep); };
+        if (spaces.has(name) && !/[ \t\r\n]xml:space[ \t\r\n]*=/.test(attrs)) space(spaces.get(name));
         const base = i + 1 + name.length;
         XML.attr.lastIndex = 0; let at;
         while ((at = XML.attr.exec(attrs)) !== null) {
@@ -373,7 +381,7 @@ function xmlScan(s) {
             if (seen.has(an)) fail(where, `the attribute ${an} is given twice in <${name}>`);
             seen.add(an);
             refs(v, where + at[0].length - v.length - 1);
-            if (an === 'xml:space') keep = v === 'preserve' || (v !== 'default' && keep);
+            if (an === 'xml:space') space(plain(v));
             if (an.startsWith('xmlns:')) {
                 if (!v) fail(where, `${an}="" does not declare a namespace`);
                 ns.add(an.slice(6));
