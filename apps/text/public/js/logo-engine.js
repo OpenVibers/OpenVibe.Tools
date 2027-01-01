@@ -213,8 +213,21 @@ async function render(canvas, text, options = {}) {
     // Long tails and accents stay whole when the padding is small (Pacifico's are taller than its line).
     const down = (lines.length - 1) * fontSize * lineHeight;
     const high = Math.max(...measurements.map(m => m.actualBoundingBoxAscent)), deep = Math.max(...measurements.map(m => m.actualBoundingBoxDescent));
-    let width = Math.ceil(maxWidth + padding * 2 + extraPad * 2);
-    let height = Math.ceil(Math.max(totalHeight + padding * 2 + extraPad * 2, high + down + deep + 4 || 0));
+    // The ink bounds alone are too small for the painted effects. Stroke is centred on the ink;
+    // blurred shadows spread outside it, and a non-zero offset can move that spread to either edge.
+    const stroke = opts.strokeColor && opts.strokeColor !== 'transparent' ? Math.max(0, Number(opts.strokeWidth) || 0) / 2 : 0;
+    const shadow = opts.color !== 'transparent' && opts.shadowColor && opts.shadowColor !== 'transparent';
+    const blur = shadow ? 2 * Math.max(0, Number(opts.shadowBlur) || 0) : 0;
+    const sx = shadow ? Math.abs(Number(opts.shadowOffsetX) || 0) : 0;
+    const sy = shadow ? Math.abs(Number(opts.shadowOffsetY) || 0) : 0;
+    const long = opts.longShadow ? Math.max(0, Number(opts.longShadowLength || 10) || 0) : 0;
+    const effectX = Math.ceil(Math.max(stroke, blur + sx, long));
+    const effectY = Math.ceil(Math.max(stroke, blur + sy, long));
+    const overhang = Math.max(0, ...measurements.map(m => Math.max(m.actualBoundingBoxLeft || 0, (m.actualBoundingBoxRight || 0) - m.width)));
+    const side = effectX ? Math.max(padding + extraPad, 2 + overhang + effectX) : padding + extraPad;
+    const edge = 2 + effectY;
+    let width = Math.ceil(maxWidth + side * 2);
+    let height = Math.ceil(Math.max(totalHeight + padding * 2 + extraPad * 2, high + down + deep + edge * 2 || 0));
     // A circle stands in a square, or its top and bottom are cut off.
     if (opts.bgShape === 'circle' && opts.bg && opts.bg !== 'transparent') width = height = Math.max(width, height);
     if (opts.limit) opts.limit(width, height);   // the server refuses a picture too big to draw before it draws it
@@ -248,7 +261,7 @@ async function render(canvas, text, options = {}) {
     // the words, so that NEW and gaming share one baseline when badges stand side by side.
     const cap = ctx.measureText('H');
     const middle = (canvas.height + cap.actualBoundingBoxAscent - down - cap.actualBoundingBoxDescent) / 2;
-    const whole = Math.max(high + 2, Math.min(middle, canvas.height - down - deep - 2));
+    const whole = Math.max(high + edge, Math.min(middle, canvas.height - down - deep - edge));
     const offsetY = Number.isFinite(whole) ? whole : padding + extraPad;
 
     // Long shadow effect
