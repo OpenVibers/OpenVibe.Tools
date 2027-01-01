@@ -5,6 +5,9 @@
 //   • a pattern that backtracks without end is stopped in its worker at the descriptor's limit and the
 //     run says why, in plain words; the next run is answered at once (the worker was replaced)
 //   • an invalid pattern and XML whose tags do not nest are the tool's own failures, with the reason
+//   • truncated is exact: 1000 matches are complete, 1001 are cut to 1000 and say so
+//   • patterns run in a lane of their own: three hanging patterns at once never hold another tool's run, two are
+//     stopped with the plain words and the third is refused at once (503 tools.busy), never queued into the wrong words
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -36,6 +39,14 @@ let ipN = 1;
             assert.ok(v.valid, `${id}: tools.run@1 ${JSON.stringify(v.errors && v.errors.slice(0, 3))}`);
             return body;
         };
+        const post = async (id, input) => {
+            const t = Date.now();
+            const res = await fetch(`${gw.base}/api/v1/tools/${id}/run`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': `198.51.100.${ipN++}` },
+                body: JSON.stringify({ input }),
+            });
+            return { status: res.status, retryAfter: res.headers.get('retry-after'), body: await res.json(), ms: Date.now() - t };
+        };
         const ajv = new Ajv2020({ strict: false, allowUnionTypes: true });
         addFormats(ajv);
 
@@ -56,6 +67,13 @@ let ipN = 1;
         r = await run('xmlminify', spec('xmlminify').example.input);
         assert.deepStrictEqual([r.state, r.result.text], ['succeeded', '<?xml version="1.0"?><catalog><item id="1"><name>OpenVibe</name></item></catalog>']);
 
+        // ── Truncation is exact at the cap ──
+        r = await run('regex', { pattern: 'a', text: 'a'.repeat(1000) });
+        assert.deepStrictEqual([r.result.data.count, r.result.data.truncated], [1000, false], 'exactly 1000 matches are complete');
+        r = await run('regex', { pattern: 'a', text: 'a'.repeat(1001) });
+        assert.deepStrictEqual([r.result.data.count, r.result.data.matches.length, r.result.data.truncated], [1000, 1000, true], '1001 matches are cut and say so');
+        assert.ok(ajv.validate(spec('regex').output.schema, r.result.data), JSON.stringify(ajv.errors));
+
         // ── The tool's own failures say why ──
         r = await run('regex', { pattern: '(', text: 'x' });
         assert.strictEqual(r.state, 'failed');
@@ -75,8 +93,31 @@ let ipN = 1;
         r = await run('regex', { pattern: 'a', text: 'banana' });
         assert.deepStrictEqual([r.state, r.result.data.count], ['succeeded', 3], 'the next run is answered');
         assert.ok(Date.now() - t1 < 2000, 'and at once');
+
+        // ── Three hanging patterns at once: the other tools are answered, no run waits behind another's pattern ──
+        const STOP = /^The pattern ran longer than 3 s and was stopped\./;
+        const all = await Promise.all([
+            ...[0, 1, 2].map(k => post('regex', { pattern: '^(a+)+$', text: `${'a'.repeat(40 + k)}!` })),
+            post('jsonminify', { text: '{\n  "lane": 1\n}' }),
+        ]);
+        const json = all.pop();
+        assert.deepStrictEqual([json.status, json.body.state, json.body.result && json.body.result.text], [200, 'succeeded', '{"lane":1}'], JSON.stringify(json.body));
+        assert.ok(json.ms < 1500, `another tool is not held by the hanging patterns (${json.ms} ms)`);
+        const stopped = all.filter(x => x.status === 200), refused = all.filter(x => x.status !== 200);
+        assert.strictEqual(stopped.length, 2, `two patterns run, one per worker of the lane: ${JSON.stringify(all.map(x => [x.status, x.body.error && x.body.error.detail || x.body.detail]))}`);
+        for (const x of stopped) {
+            assert.deepStrictEqual([x.body.state, x.body.error.code], ['failed', 'tools.run.timeout']);
+            assert.match(x.body.error.detail, STOP, 'each stopped run says why');
+        }
+        assert.strictEqual(refused.length, 1);
+        assert.deepStrictEqual([refused[0].status, refused[0].body.code, refused[0].retryAfter], [503, 'tools.busy', '3'], JSON.stringify(refused[0].body));
+        assert.match(refused[0].body.detail, /Other patterns are running in this tool right now/);
+        assert.ok(refused[0].ms < 1500, `the third is refused at once, not queued (${refused[0].ms} ms)`);
+
         const health = await (await fetch(`${gw.base}/api/health`)).json();
-        assert.ok(health.run.engines.timed_out >= 1, `the pool counts the stop: ${JSON.stringify(health.run.engines)}`);
+        assert.ok(health.run.pattern_engines.timed_out >= 3, `the lane counts the stops: ${JSON.stringify(health.run.pattern_engines)}`);
+        assert.ok(health.run.pattern_engines.refused >= 1, 'and the refusal');
+        assert.strictEqual(health.run.engines.timed_out, 0, 'the shared engine pool never ran a pattern');
     } finally {
         await gw.kill('SIGTERM');
         fs.rmSync(tmp, { recursive: true, force: true });

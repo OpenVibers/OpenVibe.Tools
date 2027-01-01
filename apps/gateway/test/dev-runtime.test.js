@@ -4,7 +4,9 @@
 //   - each Run is a route generation: running the webhook tool again stops the previous bin's poller and aborts its
 //     request, and Clear stops the poller (before, every Run left a 2 s poller running for an hour);
 //   - two quick runs of a minifier add Terser's <script> once;
-//   - a webhook request's method and headers are shown as text (a sender's markup never becomes the page's).
+//   - a webhook request's method and headers are shown as text (a sender's markup never becomes the page's);
+//   - the regex tester counts and marks every match (the API's cap of 1000 is not the page's); the XML minifier
+//     accepts and refuses as DOMParser did.
 //   node apps/gateway/test/dev-runtime.test.js
 const assert = require('assert');
 const fs = require('fs');
@@ -111,5 +113,14 @@ const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) 
     await Promise.all([a, b]);
     assert.match(q.el('out').innerHTML, /functionf\(a\)\{returna\+1;\}/);
 
-    console.log('dev.html runtime: all checks passed');
+    // ── The regex tester counts and marks every match, as before the engine was shared (no cap of 1000) ──
+    const rx = page('regex.openvibe.tools');
+    const many = rx.eval("P.regex('a','x','a'.repeat(1001))").html;
+    assert.match(many, /1001 matches found/, 'the page gives the whole count, not the API\'s cap');
+    assert.strictEqual(many.split('<span class="mh">').length - 1, 1001, 'and marks every match');
+    // ── The XML minifier takes what DOMParser took, and refuses what it refused ──
+    assert.match(rx.eval("P.xmlminify('<名前>\\n  1\\n</名前>')").html, /&lt;名前&gt;/);
+    assert.throws(() => rx.eval("P.xmlminify('<r/><![CDATA[x]]>')"), /CDATA outside the root element/);
+
+    console.log('dev.html runtime: all checks passed (webhook poller, Terser once, regex counts every match, XML minifier)');
 })().catch((e) => { console.error(e); process.exit(1); });

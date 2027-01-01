@@ -242,55 +242,176 @@ E.htmlMinify = (s) => {
     return o.replace(/\u0000(\d+)\u0000/g, (_, i) => keep[+i]);
 };
 
-/** XML well-formedness without a DOM: the tags nest, one root, no text outside it, no bare &. Throws "Line n: …". */
-E.xmlCheck = (s) => {
-    const blank = (m) => m.replace(/[^\n]/g, ' ');
-    const t = s.replace(/<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!DOCTYPE[^>[]*(?:\[[\s\S]*?\])?\s*>/gi, blank);
-    const line = (i) => t.slice(0, i).split('\n').length;
-    const tag = /<(\/?)([A-Za-z_][\w.:-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/g;
-    const stack = []; let roots = 0, last = 0, m;
-    const text = (from, to) => {
-        const x = t.slice(from, to);
-        if (x.includes('<')) throw new Error(`Line ${line(from + x.indexOf('<'))}: a < that does not start a tag (write &lt;)`);
-        const amp = /&(?!(?:[A-Za-z_][\w.-]*|#\d+|#x[\da-fA-F]+);)/.exec(x);
-        if (amp) throw new Error(`Line ${line(from + amp.index)}: a bare & (write &amp;)`);
-        if (!stack.length && /\S/.test(x)) throw new Error(`Line ${line(from + x.search(/\S/))}: text outside the root element`);
-    };
-    while ((m = tag.exec(t)) !== null) {
-        text(last, m.index); last = tag.lastIndex;
-        const [, close, name, rest] = m, self = /\/\s*$/.test(rest);
-        if (close) {
-            const open = stack.pop();
-            if (open !== name) throw new Error(`Line ${line(m.index)}: </${name}> ${open ? `closes <${open}>` : 'has no opening tag'}`);
-        } else {
-            if (!stack.length && roots++) throw new Error(`Line ${line(m.index)}: a second root element <${name}> (XML has one)`);
-            if (!self) stack.push(name);
-        }
-    }
-    text(last, t.length);
-    if (stack.length) throw new Error(`<${stack[stack.length - 1]}> is never closed`);
-    if (!roots) throw new Error('No XML element found');
+// XML 1.0 (fifth edition) names: any letter of any script may start one (<名前>), not only A-Z.
+const XS = ':A-Z_a-z\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u02FF\\u0370-\\u037D\\u037F-\\u1FFF\\u200C\\u200D\\u2070-\\u218F\\u2C00-\\u2FEF\\u3001-\\uD7FF\\uF900-\\uFDCF\\uFDF0-\\uFFFD\\u{10000}-\\u{EFFFF}';
+const XNAME = `[${XS}][${XS}\\-.0-9\\u00B7\\u0300-\\u036F\\u203F\\u2040]*`;
+const XQ = `"[^"]*"|'[^']*'`;
+const XML = {
+    badChar: /[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u,
+    nameStart: new RegExp(`[${XS}]`, 'uy'),
+    name: new RegExp(XNAME, 'uy'),
+    // A > or ] inside a quoted literal, a comment or a declaration does not end the DOCTYPE.
+    doctype: new RegExp(`<!DOCTYPE[ \\t\\r\\n]+(${XNAME})((?:[^>\\["']|${XQ})*)(?:\\[((?:[^\\]"'<]|${XQ}|<!--[\\s\\S]*?-->|<\\?[\\s\\S]*?\\?>|<!(?:[^>"']|${XQ})*>)*)\\])?[ \\t\\r\\n]*>`, 'uy'),
+    entityDecl: new RegExp(`<!ENTITY[ \\t\\r\\n]+(${XNAME})[ \\t\\r\\n]`, 'gu'),
+    open: new RegExp(`<(${XNAME})((?:[ \\t\\r\\n]+${XNAME}[ \\t\\r\\n]*=[ \\t\\r\\n]*(?:"[^"<]*"|'[^'<]*'))*)[ \\t\\r\\n]*(/?)>`, 'uy'),
+    attr: new RegExp(`(${XNAME})[ \\t\\r\\n]*=[ \\t\\r\\n]*(?:"([^"<]*)"|'([^'<]*)')`, 'gu'),
+    close: new RegExp(`</(${XNAME})[ \\t\\r\\n]*>`, 'uy'),
+    ref: new RegExp(`&(?:(${XNAME});|#([0-9]+);|#x([0-9a-fA-F]+);)?`, 'gu'),
+    content: /[^ \t\r\n]/,
 };
-/** XML minifier: checked first; comments out, whitespace between tags out, CDATA kept as it is. */
+const xmlChar = (c) => c === 9 || c === 10 || c === 13 || (c >= 0x20 && c <= 0xD7FF) || (c >= 0xE000 && c <= 0xFFFD) || (c >= 0x10000 && c <= 0x10FFFF);
+
+/**
+ * XML as a browser's DOMParser reads it, without a DOM: the document in tokens ({ t, a, b }: cdata, comment, pi,
+ * doctype, open, close, text over s.slice(a, b)), or a throw "Line n: …" where it is not well formed — characters
+ * XML does not allow, tags that do not nest, one root, nothing but markup outside it, attributes written
+ * name="value" once each, references that are defined, comments without --, namespace prefixes that are declared.
+ */
+function xmlScan(s) {
+    const line = (i) => s.slice(0, i).split('\n').length;
+    const fail = (i, msg) => { throw new Error(`Line ${line(i)}: ${msg}`); };
+    const bad = XML.badChar.exec(s);
+    if (bad) fail(bad.index, `U+${bad[0].codePointAt(0).toString(16).toUpperCase().padStart(4, '0')} is a character XML does not allow`);
+    const first = s.charCodeAt(0) === 0xFEFF ? 1 : 0;
+    const tokens = [], stack = [], ents = new Set(['amp', 'lt', 'gt', 'quot', 'apos']);
+    let i = first, roots = 0, doctype = false, external = false;
+    const refs = (str, at) => {
+        XML.ref.lastIndex = 0; let r;
+        while ((r = XML.ref.exec(str)) !== null) {
+            const [all, name, dec, hex] = r;
+            if (all === '&') fail(at + r.index, 'a bare & (write &amp;)');
+            if (name !== undefined) { if (!ents.has(name) && !external) fail(at + r.index, `${all} is not defined (XML knows &amp; &lt; &gt; &quot; &apos; and what the DOCTYPE declares)`); }
+            else if (!xmlChar(parseInt(dec !== undefined ? dec : hex, dec !== undefined ? 10 : 16))) fail(at + r.index, `${all} is a character XML does not allow`);
+        }
+    };
+    const bound = (prefix, own) => prefix === 'xml' || own.has(prefix) || stack.some(e => e.ns.has(prefix));
+    const qname = (name, at, own, what) => {
+        const parts = name.split(':');
+        if (parts.length > 2 || parts.some(p => !p)) fail(at, `${what} ${name} is not a namespace name (one colon at most, between a prefix and a name)`);
+        if (parts.length === 2 && !bound(parts[0], own)) fail(at, `the prefix ${parts[0]} of ${what} ${name} is not declared (xmlns:${parts[0]}="…")`);
+    };
+    while (i < s.length) {
+        const a = i, lt = s.indexOf('<', i);
+        if (lt !== i) {
+            const b = lt < 0 ? s.length : lt, x = s.slice(a, b);
+            const cdEnd = x.indexOf(']]>');
+            if (cdEnd >= 0) fail(a + cdEnd, ']]> in text (write ]]&gt;)');
+            if (!stack.length && XML.content.test(x)) fail(a + x.search(XML.content), 'text outside the root element');
+            refs(x, a);
+            tokens.push({ t: 'text', a, b }); i = b; continue;
+        }
+        if (s.startsWith('<!--', i)) {
+            const e = s.indexOf('-->', i + 4);
+            if (e < 0) fail(i, 'a comment that is never closed (-->)');
+            const body = s.slice(i + 4, e);
+            if (body.includes('--') || body.endsWith('-')) fail(i, 'a comment may not hold -- or end in -');
+            tokens.push({ t: 'comment', a, b: e + 3 }); i = e + 3; continue;
+        }
+        if (s.startsWith('<![CDATA[', i)) {
+            if (!stack.length) fail(i, 'CDATA outside the root element');
+            const e = s.indexOf(']]>', i + 9);
+            if (e < 0) fail(i, 'a CDATA section that is never closed (]]>)');
+            tokens.push({ t: 'cdata', a, b: e + 3 }); i = e + 3; continue;
+        }
+        if (s.startsWith('<?', i)) {
+            const e = s.indexOf('?>', i + 2);
+            if (e < 0) fail(i, 'a processing instruction that is never closed (?>)');
+            XML.name.lastIndex = i + 2;
+            const m = XML.name.exec(s), end = XML.name.lastIndex;
+            if (!m || (end < e && !/[ \t\r\n]/.test(s[end]))) fail(i, 'a processing instruction needs a name: <?name …?>');
+            if (m[0].toLowerCase() === 'xml' && (i !== first || m[0] !== 'xml')) fail(i, 'the XML declaration <?xml …?> may only come first, in lower case');
+            tokens.push({ t: 'pi', a, b: e + 2 }); i = e + 2; continue;
+        }
+        if (s.startsWith('<!DOCTYPE', i)) {
+            if (doctype || roots) fail(i, 'a DOCTYPE comes once, before the root element');
+            XML.doctype.lastIndex = i;
+            const m = XML.doctype.exec(s);
+            if (!m) fail(i, 'a DOCTYPE that is not well formed or never closed');
+            doctype = true;
+            if (/(?:SYSTEM|PUBLIC)/.test(m[2].replace(/"[^"]*"|'[^']*'/g, ''))) external = true;   // its entities are not known here
+            if (m[3]) {
+                const sub = m[3].replace(/"[^"]*"|'[^']*'|<!--[\s\S]*?-->/g, '""');
+                if (/%[^\s;%]+;/.test(sub)) external = true;
+                for (const d of sub.matchAll(XML.entityDecl)) ents.add(d[1]);
+            }
+            tokens.push({ t: 'doctype', a, b: XML.doctype.lastIndex }); i = XML.doctype.lastIndex; continue;
+        }
+        if (s.startsWith('<!', i)) fail(i, 'markup XML does not know: a comment is <!-- … -->, CDATA is <![CDATA[ … ]]>');
+        if (s.startsWith('</', i)) {
+            XML.close.lastIndex = i;
+            const m = XML.close.exec(s);
+            if (!m) fail(i, 'a closing tag that is not well formed (</name>)');
+            const open = stack.pop();
+            if (!open || open.name !== m[1]) fail(i, `</${m[1]}> ${open ? `closes <${open.name}>` : 'has no opening tag'}`);
+            tokens.push({ t: 'close', a, b: XML.close.lastIndex }); i = XML.close.lastIndex; continue;
+        }
+        XML.open.lastIndex = i;
+        const m = XML.open.exec(s);
+        if (!m) {
+            XML.nameStart.lastIndex = i + 1;
+            if (!XML.nameStart.test(s)) fail(i, 'a < that does not start a tag (write &lt;)');
+            fail(i, 'a tag that is not well formed (attributes are name="value", each once, apart by a space; no < in a value)');
+        }
+        const [, name, attrs, self] = m;
+        if (!stack.length && roots++) fail(i, `a second root element <${name}> (XML has one)`);
+        const seen = new Set(), ns = new Set(), names = [];
+        const base = i + 1 + name.length;
+        XML.attr.lastIndex = 0; let at;
+        while ((at = XML.attr.exec(attrs)) !== null) {
+            const [, an, v1, v2] = at, v = v1 !== undefined ? v1 : v2, where = base + at.index;
+            if (seen.has(an)) fail(where, `the attribute ${an} is given twice in <${name}>`);
+            seen.add(an);
+            refs(v, where + at[0].length - v.length - 1);
+            if (an.startsWith('xmlns:')) {
+                if (!v) fail(where, `${an}="" does not declare a namespace`);
+                ns.add(an.slice(6));
+            } else if (an !== 'xmlns') names.push([an, where]);
+        }
+        if (name.startsWith('xmlns:')) fail(i, `<${name}>: the prefix xmlns is for declarations only`);
+        qname(name, i, ns, 'the element');
+        for (const [an, where] of names) qname(an, where, ns, 'the attribute');
+        if (!self) stack.push({ name, ns });
+        tokens.push({ t: 'open', a, b: XML.open.lastIndex }); i = XML.open.lastIndex;
+    }
+    if (stack.length) throw new Error(`<${stack[stack.length - 1].name}> is never closed`);
+    if (!roots) throw new Error('No XML element found');
+    return tokens;
+}
+
+/** XML well-formedness without a DOM, as DOMParser judges it (see xmlScan). Throws "Line n: …". */
+E.xmlCheck = (s) => { xmlScan(s); };
+/** XML minifier: checked first; comments out, whitespace-only text between markup out, the rest (CDATA too) as it is. */
 E.xmlMinify = (s) => {
-    E.xmlCheck(s);
-    const keep = [];
-    return s.replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, (m) => { keep.push(m); return '\u0000' + (keep.length - 1) + '\u0000'; })
-        .replace(/<!--[\s\S]*?-->/g, '').replace(/>\s+</g, '><').trim().replace(/\u0000(\d+)\u0000/g, (_, i) => keep[+i]);
+    let out = '', text = '';
+    for (const k of xmlScan(s)) {
+        if (k.t === 'comment') continue;                      // the text on both sides of it is one text
+        if (k.t === 'text') { text += s.slice(k.a, k.b); continue; }
+        if (XML.content.test(text)) out += text;
+        text = '';
+        out += s.slice(k.a, k.b);
+    }
+    return out;
 };
 
-/** Every match of a pattern: g always, plus any of i m s u y (the page uses gm). At most max matches; an empty match steps on. */
+/** Every match of a pattern: g always, plus any of i m s u y (the page uses gm). At most max matches (truncated: there
+ *  were more); an empty match steps on by one character, a whole code point under u. */
 E.regexMatches = (pattern, text, flags = 'gm', max = 1000) => {
     if (!pattern) throw new Error('Enter a regex pattern');
     const f = [...new Set('g' + String(flags).replace(/[^imsuy]/g, ''))].join('');
     let re; try { re = new RegExp(pattern, f); } catch (e) { throw new Error(e.message); }
-    const matches = []; let m;
-    while (matches.length < max && (m = re.exec(text)) !== null) {
-        const none = (g) => (g === undefined ? null : g);
+    const unicode = f.includes('u');
+    const none = (g) => (g === undefined ? null : g);
+    const matches = []; let m, truncated = false;
+    while ((m = re.exec(text)) !== null) {
+        if (matches.length >= max) { truncated = true; break; }
         matches.push({ match: m[0], index: m.index, groups: m.slice(1).map(none), ...(m.groups && { named: Object.fromEntries(Object.entries(m.groups).map(([k, g]) => [k, none(g)])) }) });
-        if (!m[0].length) { re.lastIndex++; if (re.lastIndex > text.length) break; }
+        if (!m[0].length) {
+            const c = text.charCodeAt(m.index), pair = unicode && c >= 0xD800 && c <= 0xDBFF && (text.charCodeAt(m.index + 1) & 0xFC00) === 0xDC00;
+            re.lastIndex = m.index + (pair ? 2 : 1);
+            if (re.lastIndex > text.length) break;
+        }
     }
-    return { matches, truncated: matches.length >= max };
+    return { matches, truncated };
 };
 
 /** JSON.parse with the line, column and a hint for the usual mistakes. */
