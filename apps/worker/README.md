@@ -27,6 +27,8 @@ The id above is a placeholder, not a credential. The installer copies the creden
 
 A node also runs the ping (and the latency test, which is ten pings) beside the server, so the page and the API show one row a place. The gateway only asks a node when the operator gave that worker id place words in the gateway's `TOOLS_PROBE_PLACES`, e.g. `{"wrk_…":"Seattle area"}`; unset, no node probes. `TOOLS_PROBE_HOST_PLACE` names the server's row (default "OpenVibe server"). Rows carry only those words and the numbers: never a worker's id, label, location, address or host name.
 
+Traceroute and MTR run from the nodes too, with `mtr` as on the server (the installer adds `mtr-tiny`; a node installed before that, or without `mtr`, offers only the ping). A node's route starts at its first public router that is not its own: every hop before it, the silent ones too, is cut on the node and again on the gateway, and the rest are numbered from 1. The gateway also hides the address of any later private hop, and no hop carries a host name. It waits for a node only as long as that trace may take.
+
 On the node the name is resolved there, then the same egress guard runs on every answer: private, shared (100.64/10), link-local, loopback, multicast and ULA addresses are refused, and so are the node's own addresses (each interface, the public IPv4 and IPv6 the gateway sees, asked of the My IP tool, and for IPv6 the whole /48 around them) and its default gateways. Until the node knows its public IPv4 it refuses every probe. Only the checked address is dialled, outbound. The person's sign-in rule and limits are checked once on the gateway, for all places together.
 
 ## Updates and maintenance

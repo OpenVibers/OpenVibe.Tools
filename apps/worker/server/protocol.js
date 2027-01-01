@@ -4,7 +4,7 @@ const MAX_BYTES = 16 * 1024 * 1024;
 const MAX_FRAME = 48 * 1024 * 1024;
 const TYPES = ['img.process', 'docs.process', 'audio.process'];
 // Network probes a node runs from where it stands (probes.js). Sent apart from TYPES, so an older gateway ignores them.
-const PROBES = ['net.ping'];
+const PROBES = ['net.ping', 'net.trace', 'net.mtr'];
 const hash = token => crypto.createHash('sha256').update(token).digest('hex');
 const signature = (key, id, timestamp, nonce) => crypto.createHmac('sha256', key).update(`${id}\n${timestamp}\n${nonce}`).digest('hex');
 function sign(token, id) {

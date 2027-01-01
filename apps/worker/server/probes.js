@@ -4,12 +4,15 @@
 // 100.64/10, link-local, loopback, multicast or ULA address), and on top of it this node refuses its own addresses
 // (every interface, and the public v4 and v6 the gateway sees; for v6 the whole /48 the home's prefix sits in) and
 // its default gateways. Until the node knows its public IPv4 it refuses every probe. Only the checked address is dialled.
+// A trace (mtr, as on the server: net/trace.js) gives back only the hops from the first public one that is not this
+// node's own: the routers inside the home are cut, and no hop is looked up by name here.
 const fs = require('node:fs');
 const https = require('node:https');
 const net = require('node:net');
 const os = require('node:os');
 const { createEgress, isPublicAddress, embeddedV4, TargetRefused } = require('../../_shared/egress');
 const { tcpPing } = require('../../gateway/server/net/ping');
+const { createTracer, outsideHome } = require('../../gateway/server/net/trace');
 const { PROBES } = require('./protocol');
 
 /** Next hops in /proc/net/route (little-endian hex) and /proc/net/ipv6_route. */
@@ -42,7 +45,10 @@ function seenBy(gateway) {
     });
 }
 
-function createProbes({ gateway, whoami = seenBy(gateway), interfaces = os.networkInterfaces, gateways = () => gatewaysFrom(readProc('/proc/net/route'), readProc('/proc/net/ipv6_route')), lookup, tcpConnect, gapMs, max = 4, refreshMs = 10 * 60000, now = Date.now } = {}) {
+const TRACES = { 'net.trace': 'trace', 'net.mtr': 'mtr' };
+const hasMtr = () => fs.existsSync(process.env.NET_MTR_BIN || '/usr/bin/mtr');
+
+function createProbes({ gateway, tracer = createTracer(), canTrace = hasMtr(), whoami = seenBy(gateway), interfaces = os.networkInterfaces, gateways = () => gatewaysFrom(readProc('/proc/net/route'), readProc('/proc/net/ipv6_route')), lookup, tcpConnect, gapMs, max = 4, refreshMs = 10 * 60000, now = Date.now } = {}) {
     let own = null, learned = 0, running = 0;
     async function self() {
         if (own && now() - learned < refreshMs) return own;
@@ -59,23 +65,31 @@ function createProbes({ gateway, whoami = seenBy(gateway), interfaces = os.netwo
         const v4 = net.isIPv4(ip) ? ip : embeddedV4(ip);
         return (v4 && block.check(v4, 'ipv4')) || (net.isIPv6(ip) && block.check(ip, 'ipv6'));
     };
+    // A node without mtr offers the ping only.
+    const kinds = PROBES.filter((k) => !TRACES[k] || canTrace);
     async function run(kind, input) {
-        if (!PROBES.includes(kind)) throw Object.assign(new Error('probe refused'), { code: 'worker.fault' });
-        const { target, count } = input || {};
-        if (typeof target !== 'string' || !target || target.length > 253 || !Number.isInteger(count) || count < 1 || count > 10) throw Object.assign(new Error('invalid probe'), { code: 'worker.fault' });
+        if (!kinds.includes(kind)) throw Object.assign(new Error('probe refused'), { code: 'worker.fault' });
+        const { target, count, family = 4 } = input || {};
+        const shape = TRACES[kind] ? family === 4 || family === 6 : Number.isInteger(count) && count >= 1 && count <= 10;
+        if (typeof target !== 'string' || !target || target.length > 253 || !shape) throw Object.assign(new Error('invalid probe'), { code: 'worker.fault' });
         if (running >= max) throw Object.assign(new Error('busy'), { code: 'worker.fault' });
         running++;
         try {
             const block = await self();
-            const egress = createEgress({ isAllowed: (ip) => isPublicAddress(ip) && !mine(block, ip), ...(lookup && { lookup }), ...(tcpConnect && { tcpConnect }) });
-            const dest = await egress.resolve(target, { prefer: 4 });
+            const outside = (ip) => isPublicAddress(ip) && !mine(block, ip);
+            const egress = createEgress({ isAllowed: outside, ...(lookup && { lookup }), ...(tcpConnect && { tcpConnect }) });
+            const dest = await egress.resolve(target, { prefer: TRACES[kind] ? family : 4 });
+            if (TRACES[kind]) {
+                const { hops, reached, probes } = await tracer.run(TRACES[kind], dest);
+                return { ip: dest.address, reached, probes, hops: outsideHome(hops, outside) };
+            }
             return { ip: dest.address, results: await tcpPing(egress, dest.address, count, gapMs === undefined ? {} : { gapMs }) };
         } catch (err) {
             if (err instanceof TargetRefused) throw Object.assign(new Error('refused'), { code: 'worker.refused' });
             throw Object.assign(new Error('probe failed'), { code: 'worker.fault' });
         } finally { running--; }
     }
-    return { run, kinds: PROBES };
+    return { run, kinds };
 }
 
 module.exports = { createProbes, gatewaysFrom };

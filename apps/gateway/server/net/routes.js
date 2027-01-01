@@ -42,7 +42,7 @@ const IPAPI_FIELDS = 'status,message,country,countryCode,region,regionName,city,
  * report mode too. The pages call these routes without a session: people are counted by address.
  */
 const { SPECS: NET_SPECS } = require('./descriptors');
-const { createTracer } = require('./trace');
+const { createTracer, MODES: TRACE_MODES } = require('./trace');
 const { tcpPing, pingStats } = require('./ping');
 
 // endpoint ('/dns') → the descriptors served by it (dns, dig, nslookup, mx, txt, …)
@@ -912,7 +912,7 @@ module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
     });
 
     // ═══════════════════════════════════════════════════════════
-    // Traceroute and MTR (from this server; net/trace.js)
+    // Traceroute and MTR (from this server and every placed node; net/trace.js)
     // ═══════════════════════════════════════════════════════════
 
     for (const [endpoint, mode] of [['/trace', 'trace'], ['/mtr', 'mtr']]) {
@@ -921,9 +921,14 @@ module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
                 const target = parseTarget(req.params.target || req.query.target);
                 if (!target) return fail(res, 'Please provide a host');
                 // Resolve + check; mtr is given the checked address, never the name.
-                const dest = await egress.resolve(target, { prefer: req.query.v === '6' ? 6 : 4 });
-                const run = await tracer.run(mode, dest);
-                ok(res, { target, ip: dest.address, family: net.isIP(dest.address), ...run });
+                const family = req.query.v === '6' ? 6 : 4;
+                const dest = await egress.resolve(target, { prefer: family });
+                // From the nodes too, at the same time (workers/places.js): a node's path starts at its first public
+                // hop. The server's own route stays at the top, as before; `places` has one row a place.
+                const here = async () => ({ ip: dest.address, ...(await tracer.run(mode, dest)) });
+                const { own, rows } = places ? await places.around(`net.${mode}`, { target, family }, here, { timeoutMs: TRACE_MODES[mode].timeoutMs + 5000 })
+                    : await here().then((o) => ({ own: o, rows: [{ place: 'OpenVibe server', on: 'server', ok: true, ...o }] }));
+                ok(res, { target, ip: dest.address, family: net.isIP(dest.address), hops: own.hops, reached: own.reached, probes: own.probes, places: rows });
             } catch (err) {
                 if (err && err.code === 'busy') { res.set('Retry-After', '10'); return fail(res, err.message, 503, 'busy'); }
                 if (err && err.code === 'trace_timeout') return fail(res, 'The trace took too long and was stopped. Try again in a moment.', 502, err.code);

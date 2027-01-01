@@ -45,6 +45,9 @@ const data = { target: 'example.com', ip: '93.184.216.34', count: 4, results: pl
             const p = await h.openPage(b, await b.newContext(), { width, height: width < 700 ? 844 : 900, block: ['https://*'] });
             try {
                 await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+                // The look follows the device (ov_display auto), so the light run is light.
+                await p.goto(`http://127.0.0.1:${srv.address().port}/`, { maxMs: 8000 });
+                await p.evaluate(`localStorage.setItem('ov_display', JSON.stringify({ scheme: 'auto' }))`);
                 await p.goto(`http://127.0.0.1:${srv.address().port}/?q=example.com`, { quietMs: 400, maxMs: 20000 });
                 const table = "document.querySelector('.ovk-tool-out [aria-label=\\'From each place\\'] table')";
                 await h.eventually(async () => {

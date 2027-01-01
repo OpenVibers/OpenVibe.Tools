@@ -44,6 +44,10 @@ const obj = (properties, required = ['target']) => ({ type: 'object', additional
 const out = (properties, required) => ({ type: 'object', ...(required && { required }), properties });
 const S = { type: 'string' }, I = { type: 'integer' }, O = { type: 'object' }, A = { type: 'array' }, B = { type: 'boolean' };
 const nul = (t) => ({ type: [t.type, 'null'] });
+const HOPS = { type: 'array', items: out({ hop: I, ip: nul(S), host: nul(S), asn: nul(S), loss: nul({ type: 'number' }), sent: I, last: nul({ type: 'number' }), avg: nul({ type: 'number' }), best: nul({ type: 'number' }), worst: nul({ type: 'number' }), stdev: nul({ type: 'number' }) }) };
+// One route a place: the server first, then every official node (workers/places.js). A node's route starts at its
+// first public hop (the hops inside its home are cut) and carries no host names.
+const TRACE_PLACES = { type: 'array', items: out({ place: S, on: { type: 'string', enum: ['server', 'node'] }, ok: B, ip: S, reached: B, probes: nul(I), hops: HOPS, error: S }, ['place', 'on', 'ok']) };
 
 // What each endpoint answers (routes.js and checks.js), as result.data. Extra fields may be added.
 const OUTPUT = {
@@ -61,8 +65,8 @@ const OUTPUT = {
         // One row a place: the server first, then every official node (workers/places.js); `ip` is what that place reached.
         places: { type: 'array', items: out({ place: S, on: { type: 'string', enum: ['server', 'node'] }, ok: B, ip: S, results: A, stats: O, error: S }, ['place', 'on', 'ok']) },
     }, ['target', 'stats']),
-    '/trace': out({ target: S, ip: S, family: I, reached: B, probes: I, hops: { type: 'array', items: out({ hop: I, ip: nul(S), host: nul(S), asn: nul(S), loss: nul({ type: 'number' }), sent: I, last: nul({ type: 'number' }), avg: nul({ type: 'number' }), best: nul({ type: 'number' }), worst: nul({ type: 'number' }), stdev: nul({ type: 'number' }) }) } }, ['target', 'ip', 'hops']),
-    '/mtr': out({ target: S, ip: S, family: I, reached: B, probes: I, hops: A }, ['target', 'ip', 'hops']),
+    '/trace': out({ target: S, ip: S, family: I, reached: B, probes: I, hops: HOPS, places: TRACE_PLACES }, ['target', 'ip', 'hops']),
+    '/mtr': out({ target: S, ip: S, family: I, reached: B, probes: I, hops: HOPS, places: TRACE_PLACES }, ['target', 'ip', 'hops']),
     '/reputation': out({ target: S, kind: { enum: ['ip', 'domain'] }, domain: S, score: I, grade: { enum: ['good', 'fair', 'poor'] }, findings: { type: 'array', items: out({ check: S, status: { enum: ['good', 'warn', 'bad', 'info'] }, detail: S, cost: I }) }, blacklist: nul(O) }, ['target', 'score', 'findings']),
     '/port': out({ target: S, ip: S, ports: { type: 'array', items: out({ port: I, status: S, ms: { type: ['number', 'null'] } }) } }, ['target', 'ports']),
     '/headers': out({ url: S, status: I, statusText: S, headers: O, timing: O, security: O, securityScore: S, server: nul(S), poweredBy: nul(S), contentType: nul(S) }, ['url', 'status', 'headers']),
