@@ -6,6 +6,7 @@
 //   • the walk keeps what the page kept: headings, emphasis, links, images, nested lists, code with its
 //     language, quotes, tables; scripts, styles, the <head> and javascript: links give nothing
 //   • named references are case-sensitive: &Eacute; is É, not é (main's page used DOMParser)
+//   • cells, rows and row groups left open end as a browser ends them (<td>a<td>b is two cells)
 //   • the reader (server/dev/reader.js) walks the same tree
 const assert = require('assert');
 const fs = require('fs');
@@ -92,6 +93,18 @@ const RICH = [
         assert.strictEqual(await run({ text: accents }), ACCENTS, 'the API keeps accented capitals');
         assert.strictEqual(page.P.html2md(accents), ACCENTS, 'the page gives the same');
 
+        // Cells, rows and row groups left open end as a browser ends them: <td>a.txt<td>2 KB is two cells, a
+        // new <tr> ends the open row, <tbody> ends <thead>; a table nested in a cell keeps its own cells.
+        const loose = '<table><thead><tr><th>Name<th>Size<tbody><tr><td>a.txt<td>2 KB<tr><td>b.txt<td><p>3 KB</table>';
+        const LOOSE = '| Name | Size |\n| --- | --- |\n| a.txt | 2 KB |\n| b.txt | 3 KB |';
+        assert.strictEqual(await run({ text: loose }), LOOSE, 'the API reads unclosed cells as cells');
+        assert.strictEqual(page.P.html2md(loose), LOOSE, 'the page gives the same');
+        assert.strictEqual(await run({ text: '<table><tr><td>a.txt<td>2 KB</td></tr></table>' }), '| a.txt | 2 KB |\n| --- | --- |', 'the review\'s row: two cells');
+        const T = require('../public/js/html-tree');
+        const cells = (h) => { const out = []; (function walk(n) { for (const c of n.children) if (c.tag) { if (c.tag === 'td') out.push(T.rawText(c)); walk(c); } })(T.parse(h)); return out; };
+        assert.deepStrictEqual(cells('<table><tr><td>x<table><tr><td>i<td>j</table><td>y</table>'), ['xij', 'i', 'j', 'y'], 'an inner table is its own scope');
+        assert.deepStrictEqual(cells('<ul><li>a<table><tr><td>c<li>d<td>e</table></ul>'), ['cd', 'e'], 'a <li> in a cell does not close the outer item');
+
         // Deep nesting is flattened, not a stack overflow.
         const deep = '<div>'.repeat(5000) + 'deep' + '</div>'.repeat(5000);
         assert.strictEqual(await run({ text: deep }), 'deep');
@@ -104,5 +117,6 @@ const RICH = [
     const { readHtml } = require('../server/dev/reader');
     assert.strictEqual(readHtml('<main><h1>T</h1><p>x &amp; y</p></main>').text, '# T\n\nx & y');
     assert.strictEqual(readHtml('<main><h1>&Eacute;cole</h1><p>&Ccedil;a</p></main>').text, '# \u00c9cole\n\n\u00c7a', 'the reader keeps accented capitals');
+    assert.strictEqual(readHtml('<main><table><tr><th>Name<th>Size<tr><td>a.txt<td>2 KB</table></main>').text, 'Name | Size\n\na.txt | 2 KB', 'the reader ends unclosed rows');
     console.log('HTML to Markdown by API: the example and a rich page run, the page gives the same answer with no DOM, deep nesting is flattened');
 })().catch((err) => { console.error(err); process.exit(1); });

@@ -3,14 +3,27 @@
 //
 // parse(html) → { tag: '#root', children } where an element is { tag, attrs, children, parent } and
 // text is { text } (entities decoded). A forgiving tokenizer: void elements, raw-text elements,
-// implied </p> and </li>, comments dropped, nesting past 256 flattened into the parent (no recursion
-// blow-ups). The reader (server/dev/reader.js) and HTML to Markdown (public/js/dev-engine.js) walk it.
+// implied </p>, </li>, </td>, </th>, </tr> and row-group ends, comments dropped, nesting past 256
+// flattened into the parent (no recursion blow-ups). The reader (server/dev/reader.js) and HTML to Markdown (public/js/dev-engine.js) walk it.
 // ═══════════════════════════════════════════════════════════════
 (function (root) {
 'use strict';
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
 const RAW = new Set(['script', 'style', 'textarea', 'title']);
 const BLOCK = new Set(['p', 'div', 'section', 'article', 'main', 'ul', 'ol', 'li', 'blockquote', 'pre', 'table', 'tr', 'figure', 'figcaption', 'dl', 'dt', 'dd', 'address', 'details', 'summary', 'fieldset', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'caption', 'thead', 'tbody', 'tfoot']);
+// Implied end tags by start tag: walking the open elements from the innermost, the first in `close` is
+// closed with all inside it, the first in `keep` stays open with all inside it closed, one in `stop` ends
+// the walk unchanged. So <td>a<td>b is two cells, <tr> ends the open row and its cell, and a list or a
+// table nested in a cell is its own scope.
+const sets = (o) => ({ close: new Set(o.close || []), keep: new Set(o.keep || []), stop: new Set(o.stop || []) });
+const CELL = sets({ keep: ['tr', 'thead', 'tbody', 'tfoot', 'table'] });
+const GROUP = sets({ keep: ['table'] });
+const IMPLIED = {
+    li: sets({ close: ['li'], stop: ['ul', 'ol', 'menu', 'table', 'caption', 'td', 'th'] }),
+    td: CELL, th: CELL,
+    tr: sets({ keep: ['thead', 'tbody', 'tfoot', 'table'] }),
+    thead: GROUP, tbody: GROUP, tfoot: GROUP,
+};
 const MAX_DEPTH = 256;          // deeper nesting is flattened into the parent: no recursion blow-ups
 
 // Named references are case-sensitive, as in a browser: &Eacute; is É and &eacute; is é. The table is
@@ -98,13 +111,19 @@ function parse(html) {
         } else if (m[2]) {                                    // <tag ...>
             const name = m[2].toLowerCase();
             const attrs = parseAttrs(m[3] || '');
-            // Implied end tags: a new <li> closes the open one in the same list, a new block closes an open <p>.
-            if (name === 'li') {
+            // Implied end tags, as a browser reads them: a new <li> closes the open one in the same list, a new
+            // cell the open cell of its row, a new row the open row, a new row group the open group of its
+            // table; a new block closes an open <p>. A nested list or table is its own scope.
+            const ends = IMPLIED[name];
+            if (ends) {
                 for (let i = open.length - 1; i >= 0; i--) {
-                    if (/^(ul|ol|menu)$/.test(open[i].tag)) break;
-                    if (open[i].tag === 'li') { open.length = i; cur = i ? open[i - 1] : root; depth = open.length; break; }
+                    const t = open[i].tag;
+                    if (ends.close.has(t)) { open.length = i; cur = i ? open[i - 1] : root; depth = open.length; break; }
+                    if (ends.keep.has(t)) { open.length = i + 1; cur = open[i]; depth = open.length; break; }
+                    if (ends.stop.has(t)) break;
                 }
-            } else if (cur.tag === 'p' && BLOCK.has(name)) {
+            }
+            if (!ends && cur.tag === 'p' && BLOCK.has(name)) {
                 open.pop(); cur = open.length ? open[open.length - 1] : root; depth = open.length;
             }
             const node = { tag: name, attrs, children: [], parent: cur };
