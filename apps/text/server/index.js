@@ -12,7 +12,7 @@ const config = require('./config');
 // ── Analytics ────────────────────────────────────────────────
 const { AnalyticsTrackerPg } = require('openvibe-shared/analytics/pg'); // ADR-021: no IP/user id, route templates, raw rows pruned after 30 days, Sec-GPC/DNT not recorded
 const { requireInternalAccess } = require('../../_shared/internal-token');
-const { hostGuard } = require('../../_shared/host-role');
+const { hostGuard, canonicalHostFor } = require('../../_shared/host-role');
 const { createToolsApi, exceptRegistry } = require('../../_shared/tools/http');
 const { createLocalRegistry, requiresStatus } = require('../../_shared/tools/local');
 const { createGuard, TRUST_PROXY } = require('../../_shared/guard');
@@ -137,6 +137,11 @@ app.get('/api/health', (_req, res) => {
 
 // ── Static assets (CSS/JS) ──────────────────────────────────
 // The .html files go out with the look first in <head>, not raw (apps/_shared/look.js; express.static would send the old script).
+// ice.html is only half a page until the server writes its words in (server/ice.js): its path gets the page itself.
+app.get('/ice.html', (req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
+    res.type('html').send(require('./seo').renderPage('ice.html', canonicalHostFor(req, 'ice.openvibe.tools')));
+});
 app.use(require('../../_shared/look').lookPages(path.join(__dirname, '..', 'public'), require('openvibe-shared/look-boot')));
 app.use(express.static(path.join(__dirname, '..', 'public'), {
     index: false, // Disable auto index.html — hostname routing handles /

@@ -71,7 +71,7 @@ const freshIp = () => `198.51.${(ip >> 8) & 255}.${ip++ & 255}`;
 
         // ── An unknown tool, and a tool whose page only exists ──
         problem(await run('nosuchtool', { input: {} }), 404, 'tools.tool.not_found');
-        problem(await run('ice', { input: {} }), 404, 'tools.tool.not_runnable');
+        problem(await run('peso', { input: {} }), 404, 'tools.tool.not_runnable');
 
         // ── Only POST runs a tool ──
         r = await call('/api/v1/tools/count/run', { method: 'GET' });

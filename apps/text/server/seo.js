@@ -22,6 +22,8 @@ const { canonicalHostFor, ownHost } = require('../../_shared/host-role');
 const { lookFirst } = require('../../_shared/look');
 const lookBoot = require('openvibe-shared/look-boot');
 const { frameAround } = require('./frame');
+// Pages whose words the server writes in (the ICE page's cards and lists: server/ice.js).
+const FILL = { 'ice.html': require('./ice').fill };
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 let HOSTNAME_MAP = {};
@@ -48,6 +50,7 @@ function renderPage(file, primaryHost, hostnameMap) {
 
     let html;
     try { html = fs.readFileSync(path.join(PUBLIC, file), 'utf8'); } catch { return null; }
+    if (FILL[file]) html = FILL[file](html);
 
     const url = `https://${primaryHost}`;
     const rawTitle = (html.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] || 'OpenVibe Text Tools';

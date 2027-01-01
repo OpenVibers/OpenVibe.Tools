@@ -18,7 +18,8 @@ const server = http.createServer((req, res) => {
     const f = path.join(pub, path.normalize(req.url.split('?')[0]));
     if (!f.startsWith(pub) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { res.writeHead(404); return res.end(); }
     res.writeHead(200, { 'Content-Type': f.endsWith('.css') ? 'text/css' : f.endsWith('.html') ? 'text/html; charset=utf-8' : 'application/octet-stream' });
-    res.end(fs.readFileSync(f));
+    // The ICE page's words are written in by the text server (server/ice.js): measure the page it sends.
+    res.end(f.endsWith('ice.html') ? require('../server/ice').fill(fs.readFileSync(f, 'utf8')) : fs.readFileSync(f));
 });
 const WIDE = `(() => { const de = document.documentElement; if (de.scrollWidth <= de.clientWidth + 1) return null;
   const e = [...document.body.querySelectorAll('*')].find((x) => x.getBoundingClientRect().right > de.clientWidth + 2 && x.parentElement.getBoundingClientRect().right <= de.clientWidth + 2);

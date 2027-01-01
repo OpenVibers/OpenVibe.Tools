@@ -169,7 +169,9 @@ answers for every tool; each satellite answers the same routes for its own tools
   side and 8 million pixels, Latin text only), and answer a PNG or WebP as base64 that matches the page's picture for
   the same fields (`apps/text/test/picture-makers-api.test.js` compares them in Chrome). The thumbnail and watermark
   makers do too, over one picture of the caller's own as base64 (PNG, JPEG or WebP, 700 KB; its width and height are
-  read from its header and checked before it is decoded). The ICE card and the peso converter say `api: false`, as do the webhook bins, the maps, the food finder, pastes and the
+  read from its header and checked before it is decoded). The ICE rights page's words live in
+  `apps/text/server/ice.js`: the text server writes them into the page, and the run API answers them as plain text, one
+  section or all. The peso converter says `api: false`, as do the webhook bins, the maps, the food finder, pastes and the
   YouTube downloader (page-only by decision); each of these descriptors' `output.schema.description` says in one
   sentence what to use instead.
 

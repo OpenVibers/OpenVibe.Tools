@@ -9,12 +9,13 @@
 // slang dictionary search the page's own lists (public/js/phrase-engine.js). The logo, wordmark, title,
 // badge and transparent makers draw with public/js/logo-engine.js on the server too (server/pictures.js)
 // and answer the picture as base64; so do the thumbnail and watermark makers, over a picture of the
-// caller's own sent as base64. The ICE card and the peso converter (which asks an exchange-rate service
-// from the browser) have no engine to run elsewhere yet: api false.
+// caller's own sent as base64. The ICE rights page answers its own words (server/ice.js, which the text
+// server writes into the page). The peso converter (which asks an exchange-rate service from the browser)
+// has no engine to run elsewhere yet: api false.
 // The enums below come from the engines themselves, so a new style or case shows up here too.
 // ═══════════════════════════════════════════════════════════════
 
-const { STYLE_SETS, MAX_DIFF_LINES, CASES, ESCAPES, SYMBOL_CATEGORIES, MOODS, PHRASE_CATEGORIES, SLANG_VIBES } = require('./engines');
+const { STYLE_SETS, MAX_DIFF_LINES, CASES, ESCAPES, SYMBOL_CATEGORIES, MOODS, ICE_SECTIONS, PHRASE_CATEGORIES, SLANG_VIBES } = require('./engines');
 const { MAX_LINES, MAX_IMAGE_BYTES, MAX_IMAGE_CHARS } = require('./pictures');
 const LOGO = require('../public/js/logo-engine');
 
@@ -248,8 +249,22 @@ const SPECS = [
     }, ['image'], { image: EXAMPLE_PICTURE, text: '© OpenVibe', position: 'bottom-right' }),
     picture('transparent', { font: { ...FIELDS.font, default: 'Inter' }, fontSize: int(16, 200, 'Default 96'), fontWeight: { ...FIELDS.fontWeight, default: 700 }, color: colour('Text colour (default #ffffff)') },
         { text: 'TRANSPARENT', font: 'Bebas Neue', color: '#c0965c' }, 'TRANSPARENT'),
-    // A reference page and a converter that asks an exchange-rate service from the browser.
-    page('peso', { kind: 'text' }), page('ice', { kind: 'text' }),
+    // A converter that asks an exchange-rate service from the browser.
+    page('peso', { kind: 'text' }),
+    // The rights page: its words, the ones it shows, as plain text.
+    engine('ice', {
+        input: obj({ section: { enum: ICE_SECTIONS, description: 'One part of the page (default: all of them): rights, donts (what not to do), scenarios (step by step), checklist (to prepare), card (the wallet card), hotlines, legal (legal aid), apps, phrases (English and Spanish)' } }, []),
+        output: {
+            kind: 'json', schema: {
+                type: 'object', required: ['notice', 'sections'],
+                properties: {
+                    notice: { type: 'string', description: 'Not legal advice: the page\'s notice, to show with the words' },
+                    sections: { type: 'object', description: 'The sections asked for, by name', properties: Object.fromEntries(ICE_SECTIONS.map((n) => [n, { type: n === 'card' ? 'object' : 'array' }])) },
+                },
+            },
+        },
+        maxChars: 0, example: { section: 'phrases' },
+    }),
 ];
 
 // The run API reuses an engine's answer for 10 minutes (same tool, same input): not for these, whose
