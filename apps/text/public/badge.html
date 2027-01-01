@@ -19,26 +19,22 @@
     <link rel="stylesheet" href="/css/shared.css">
     <script src="/shared/theme-loader.js" defer></script>
     <style>
-        .badge-layout { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 2rem; align-items: start; }
-        .badge-controls { display: flex; flex-direction: column; gap: 1rem; }
         .ctrl-group { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.25rem; }
         .ctrl-group h3 { margin: 0 0 .75rem; color: var(--accent); font-size: .9rem; }
-        .ctrl-row { display: flex; gap: .75rem; align-items: center; margin-bottom: .6rem; }
+        .ctrl-row { display: flex; gap: .75rem; align-items: center; }
         .ctrl-row label { min-width: 72px; font-size: .82rem; color: var(--text-secondary); }
         .ctrl-row select, .ctrl-row input[type="text"] { flex: 1; min-width: 0; }
         .ctrl-row input[type="color"] { width: 38px; height: 32px; border: 1px solid var(--border); background: var(--bg-secondary); border-radius: 8px; cursor: pointer; padding: 2px; }
         .ctrl-row input[type="range"] { flex: 1; }
         .ctrl-row .val { min-width: 32px; text-align: right; font-size: .78rem; color: var(--text-muted); font-family: monospace; }
-        .preview-area { display: flex; flex-direction: column; align-items: center; gap: 1.5rem; }
         .canvas-wrap { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 2rem; text-align: center; width: 100%; display: flex; align-items: center; justify-content: center; min-height: 250px; background-image: linear-gradient(45deg, #111 25%, transparent 25%), linear-gradient(-45deg, #111 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #111 75%), linear-gradient(-45deg, transparent 75%, #111 75%); background-size: 14px 14px; background-position: 0 0, 0 7px, 7px -7px, -7px 0; }
         .canvas-wrap canvas { max-width: 100%; height: auto; }
         .shape-pills { display: flex; gap: .5rem; flex-wrap: wrap; }
         .shape-pill { padding: .4rem .9rem; border-radius: 20px; border: 1px solid var(--border); background: var(--bg-tertiary); color: var(--text-secondary); font-size: .8rem; cursor: pointer; transition: all var(--ov-dur-2, .2s); }
         .shape-pill:hover, .shape-pill.active { border-color: var(--accent); color: var(--accent); background: rgba(192,150,92,0.1); }
-        .quick-colors { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .5rem; }
-        .quick-color { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--border); cursor: pointer; transition: all var(--ov-dur-2, .15s); }
+        .quick-colors { display: flex; gap: .4rem; flex-wrap: wrap; }
+        .quick-color { width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 2px solid var(--border); cursor: pointer; transition: all var(--ov-dur-2, .15s); }
         .quick-color:hover { transform: scale(1.15); border-color: #fff; }
-        @media (max-width: 768px) { .badge-layout { grid-template-columns: minmax(0, 1fr); } }
     </style>
 </head>
 <body>
@@ -48,8 +44,8 @@
             <p class="subtitle">Design badges, stickers, and labels with custom shapes, colors, and fonts.</p>
         </div>
 
-        <div class="badge-layout">
-            <div class="badge-controls">
+        <div class="maker">
+            <div class="maker-set">
                 <div class="ctrl-group">
                     <h3><i class="fas fa-keyboard"></i> Text</h3>
                     <div class="ctrl-row"><label>Text</label><input type="text" id="text" value="NEW" placeholder="Badge text..."></div>
@@ -69,7 +65,7 @@
                         <button class="shape-pill" data-shape="pill">Pill</button>
                         <button class="shape-pill" data-shape="circle">Circle</button>
                     </div>
-                    <div class="ctrl-row" id="radiusRow" style="margin-top: .75rem;">
+                    <div class="ctrl-row" id="radiusRow">
                         <label>Radius</label>
                         <input type="range" id="radius" min="0" max="60" value="16">
                         <span class="val" id="radiusVal">16</span>
@@ -85,16 +81,16 @@
                     <h3><i class="fas fa-palette"></i> Colors</h3>
                     <div class="ctrl-row"><label>BG Color</label><input type="color" id="bgColor" value="#c0965c"></div>
                     <div class="quick-colors" id="quickBg"></div>
-                    <div class="ctrl-row" style="margin-top: .75rem;"><label>Text Color</label><input type="color" id="textColor" value="#0b0c12"></div>
+                    <div class="ctrl-row"><label>Text Color</label><input type="color" id="textColor" value="#0b0c12"></div>
                     <div class="ctrl-row"><label>Stroke</label><input type="color" id="strokeColor" value="#000000"> <input type="range" id="strokeWidth" min="0" max="8" value="0" style="flex:.5;"> <span class="val" id="strokeWidthVal">0</span></div>
                 </div>
             </div>
 
-            <div class="preview-area">
-                <div class="canvas-wrap">
+            <div class="maker-view">
+                <div class="canvas-wrap maker-pic">
                     <canvas id="canvas"></canvas>
                 </div>
-                <div style="display: flex; gap: .75rem;">
+                <div class="maker-get">
                     <button class="btn btn-primary" onclick="dl('png')"><i class="fas fa-download"></i> Download PNG</button>
                     <button class="btn btn-secondary" onclick="dl('webp')"><i class="fas fa-download"></i> WebP</button>
                 </div>
@@ -123,8 +119,10 @@
         const bgColors = ['#c0965c', '#e74c3c', '#3498db', '#2ecc71', '#9b59b6', '#f39c12', '#1abc9c', '#e91e63', '#ffffff', '#0b0c12'];
         const quickBg = document.getElementById('quickBg');
         bgColors.forEach(c => {
-            const el = document.createElement('div');
+            const el = document.createElement('button');
+            el.type = 'button';
             el.className = 'quick-color';
+            el.setAttribute('aria-label', 'Background ' + c);
             el.style.background = c;
             el.onclick = () => { document.getElementById('bgColor').value = c; renderPreview(); };
             quickBg.appendChild(el);
