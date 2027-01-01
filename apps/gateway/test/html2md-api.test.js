@@ -1,0 +1,100 @@
+'use strict';
+// HTML to Markdown by API (POST /api/v1/tools/html2md/run) on a real gateway process:
+//   • it runs with no account, with a schema, an example and limits, and answers tools.run@1
+//   • the page's own P.html2md, run in a context with no DOM (the scripts dev.html loads: html-tree.js
+//     and dev-engine.js), gives exactly the API's answer
+//   • the walk keeps what the page kept: headings, emphasis, links, images, nested lists, code with its
+//     language, quotes, tables; scripts, styles, the <head> and javascript: links give nothing
+//   • the reader (server/dev/reader.js) walks the same tree
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const vm = require('vm');
+const contracts = require('openvibe-contracts');
+const { startApp } = require('../../_shared/test/spawn');
+const { SPECS } = require('../server/dev/descriptors');
+
+const PUB = path.join(__dirname, '..', 'public');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-html2md-api-'));
+const html = fs.readFileSync(path.join(PUB, 'dev.html'), 'utf8');
+const example = SPECS.find(s => s.id === 'html2md').example.input;
+
+// The page's scripts, as a browser with no DOMParser would run them.
+const at = (tag) => html.indexOf(tag);
+assert.ok(at('<script src="/js/html-tree.js"></script>') > 0 && at('<script src="/js/html-tree.js"></script>') < at('<script src="/js/dev-engine.js"></script>'), 'dev.html loads the tree before the engine');
+const page = vm.createContext({ P: {} });
+page.window = page;
+for (const f of ['html-tree.js', 'dev-engine.js']) vm.runInContext(fs.readFileSync(path.join(PUB, 'js', f), 'utf8'), page, { filename: f });
+vm.runInContext(html.split('\n').find(l => l.startsWith('P.html2md=')), page);
+assert.ok(!/DOMParser/.test(html.split('\n').find(l => l.startsWith('P.html2md='))), 'the page needs no DOMParser');
+
+const rich = [
+    '<!doctype html><html><head><title>Not this</title><style>p{color:red}</style><script>alert(1)</script></head><body>',
+    '<h2>A &amp; B</h2><p>one<br>two</p>',
+    '<pre><code class="language-js">if (a < b) go();\n</code></pre>',
+    '<table><tr><th>Name</th><th>Size</th></tr><tr><td>a.txt</td><td>2 KB</td></tr></table>',
+    '<ol><li>First<ul><li>inside</li></ul></li><li>Second</li></ol>',
+    '<blockquote><p>Quoted</p></blockquote>',
+    '<p><a href="javascript:alert(1)">no link</a> <img src="/i.png" alt="a*b"> <code>x_y</code> <del>old</del></p>',
+    '<form><input value="secret"><button>Send</button></form>',
+    '</body></html>',
+].join('');
+const RICH = [
+    '## A & B', '', 'one  ', 'two', '',
+    '```js', 'if (a < b) go();', '```', '',
+    '| Name | Size |', '| --- | --- |', '| a.txt | 2 KB |', '',
+    '1. First', '  - inside', '2. Second', '',
+    '> Quoted', '',
+    'no link ![a\\*b](/i.png) `x_y` ~~old~~',
+].join('\n');
+
+(async () => {
+    const gw = await startApp('gateway', {
+        DATA_DIR: tmp, TOOLS_GUARD: 'enforce',
+        OV_DOMAINS_URL: 'http://127.0.0.1:9/api/domains', OV_REGISTRY_URL: 'http://127.0.0.1:9/registry',
+    });
+    try {
+        let ipN = 1;
+        const run = async (input) => {
+            const r = await fetch(`${gw.base}/api/v1/tools/html2md/run`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': `198.51.100.${ipN++}` },
+                body: JSON.stringify({ input }),
+            });
+            const body = await r.json();
+            assert.strictEqual(r.status, 200, JSON.stringify(body));
+            const v = contracts.validate('tools.run@1', body);
+            assert.ok(v.valid, `tools.run@1 ${JSON.stringify(v.errors && v.errors.slice(0, 3))}`);
+            assert.strictEqual(body.state, 'succeeded', JSON.stringify(body));
+            return body.result.text;
+        };
+        const tree = await fetch(`${gw.base}/js/html-tree.js`, { headers: { Host: 'html-to-markdown.openvibe.tools' } });
+        assert.strictEqual(tree.status, 200, 'the tool host serves the tree the page loads');
+        assert.strictEqual(await tree.text(), fs.readFileSync(path.join(PUB, 'js', 'html-tree.js'), 'utf8'));
+        const d = await (await fetch(`${gw.base}/api/v1/tools/html2md`)).json();
+        assert.deepStrictEqual([d.api, d.execution, d.output.kind, d.input.required], [true, 'client', 'text', ['text']]);
+        assert.ok(d.limits.timeoutMs > 0 && d.limits.maxInputBytes > 0, 'limits');
+
+        // The example, as the 12-31 audit saw the page answer it.
+        const got = await run(example);
+        assert.strictEqual(got, '# Hello World\n\nThis is **bold** and [a link](https://openvibe.network).\n\n- One\n- Two');
+        assert.strictEqual(page.P.html2md(example.text), got, 'the page gives the same');
+
+        const full = await run({ text: rich });
+        assert.strictEqual(full, RICH);
+        assert.strictEqual(page.P.html2md(rich), full, 'the page gives the same');
+        assert.ok(!/Not this|alert|secret|color/.test(full), 'nothing from the head, scripts, styles or forms');
+
+        // Deep nesting is flattened, not a stack overflow.
+        const deep = '<div>'.repeat(5000) + 'deep' + '</div>'.repeat(5000);
+        assert.strictEqual(await run({ text: deep }), 'deep');
+    } finally {
+        await gw.kill('SIGTERM');
+        fs.rmSync(tmp, { recursive: true, force: true });
+    }
+
+    // The reader walks the same tree.
+    const { readHtml } = require('../server/dev/reader');
+    assert.strictEqual(readHtml('<main><h1>T</h1><p>x &amp; y</p></main>').text, '# T\n\nx & y');
+    console.log('HTML to Markdown by API: the example and a rich page run, the page gives the same answer with no DOM, deep nesting is flattened');
+})().catch((err) => { console.error(err); process.exit(1); });

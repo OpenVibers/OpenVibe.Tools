@@ -156,6 +156,7 @@ a{color:inherit;text-decoration:none}
 <script src="/shared/footer.js"></script>
 <script src="/shared/theme-loader.js" defer></script>
 <script src="/shared/web-runtime.js"></script>
+<script src="/js/html-tree.js"></script>
 <script src="/js/dev-engine.js"></script>
 <script>
 'use strict';
@@ -436,25 +437,7 @@ P.jsonvalidate=(s)=>{const j=DevEngine.jsonStats(s);
     return{title:'Valid JSON',badge:{text:'Valid',tone:'ok'},rows:[['Top level',j.kind],['Size',size],['Values',j.values.toLocaleString()],['Deepest nesting',String(j.depth)]],html:'<p>No syntax error. The document parses as JSON.</p>'}};
 P.jsonparse=(s,m)=>DevEngine.jsonParse(s,m);
 P.jsonstringify=(s,m)=>DevEngine.jsonStringify(s,m);
-P.html2md=(s)=>{const doc=new DOMParser().parseFromString(s,'text/html');const esc=(t)=>t.replace(/([\\`*_{}\[\]#|])/g,'\\$1');
-    const inline=(n)=>[...n.childNodes].map(node).join('');
-    const list=(n,ord,depth)=>[...n.children].filter(c=>c.tagName==='LI').map((li,i)=>'  '.repeat(depth)+(ord?(i+1)+'. ':'- ')+[...li.childNodes].map(c=>c.nodeType===1&&/^(UL|OL)$/.test(c.tagName)?'\n'+list(c,c.tagName==='OL',depth+1):node(c)).join('').trim()).join('\n');
-    function node(n){if(n.nodeType===3)return esc(n.nodeValue.replace(/\s+/g,' '));if(n.nodeType!==1)return'';const t=n.tagName;
-        if(/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|IFRAME|FORM|INPUT|BUTTON|SELECT|TEXTAREA|SVG|HEAD)$/.test(t))return'';
-        if(/^H[1-6]$/.test(t))return'\n\n'+'#'.repeat(+t[1])+' '+inline(n).trim()+'\n\n';
-        if(t==='P'||t==='DIV'||t==='SECTION'||t==='ARTICLE'||t==='HEADER'||t==='FOOTER'||t==='MAIN')return'\n\n'+inline(n).trim()+'\n\n';
-        if(t==='BR')return'  \n';if(t==='HR')return'\n\n---\n\n';
-        if(t==='STRONG'||t==='B'){const x=inline(n).trim();return x?'**'+x+'**':''}if(t==='EM'||t==='I'){const x=inline(n).trim();return x?'*'+x+'*':''}
-        if(t==='DEL'||t==='S')return'~~'+inline(n).trim()+'~~';
-        if(t==='CODE'&&n.parentNode.tagName!=='PRE')return'`'+n.textContent+'`';
-        if(t==='PRE'){const c=n.querySelector('code');const lang=c&&(/language-([\w-]+)/.exec(c.className)||[])[1]||'';return'\n\n```'+lang+'\n'+n.textContent.replace(/\n$/,'')+'\n```\n\n'}
-        if(t==='A'){const h=n.getAttribute('href')||'';const x=inline(n).trim();return h&&!/^javascript:/i.test(h)?'['+(x||h)+']('+h+')':x}
-        if(t==='IMG'){const src=n.getAttribute('src')||'';return src?'!['+esc(n.getAttribute('alt')||'')+']('+src+')':''}
-        if(t==='UL'||t==='OL')return'\n\n'+list(n,t==='OL',0)+'\n\n';
-        if(t==='BLOCKQUOTE')return'\n\n'+inline(n).trim().split('\n').map(l=>'> '+l).join('\n')+'\n\n';
-        if(t==='TABLE'){const rows=[...n.querySelectorAll('tr')].map(r=>[...r.children].map(c=>inline(c).trim().replace(/\|/g,'\\|').replace(/\n+/g,' ')));if(!rows.length)return'';const w=Math.max(...rows.map(r=>r.length));const line=(r)=>'| '+Array.from({length:w},(_,i)=>r[i]||'').join(' | ')+' |';return'\n\n'+line(rows[0])+'\n|'+' --- |'.repeat(w)+'\n'+rows.slice(1).map(line).join('\n')+'\n\n'}
-        return inline(n)}
-    return node(doc.body).replace(/[ \t]+\n/g,(m)=>m.startsWith('  ')?'  \n':'\n').replace(/\n{3,}/g,'\n\n').trim()};
+P.html2md=(s)=>DevEngine.html2md(s);
 P.md2html=(s,m)=>{const h=DevEngine.md2html(s);return m==='Preview'?{html:'<div style="line-height:1.8">'+h+'</div>'}:h};
 P.minify=(s,m)=>DevEngine.minify(s,m);
 

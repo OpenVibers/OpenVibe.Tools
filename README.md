@@ -155,8 +155,9 @@ answers for every tool; each satellite answers the same routes for its own tools
   those tools say `execution: client, api: true` (the pages stay browser-only). The regex tester runs there too:
   its worker is stopped at 3 s and the run says the pattern probably backtracks without end. The JS
   minifier/beautifier run terser there (10 s, 512 KiB); the page loads the same pinned copy from the gateway's
-  `/vendor/terser@<v>/terser.min.js`. Tools that need a DOM or a canvas (HTML to Markdown, the graphics makers)
-  say `api: false`, as does the YouTube downloader (page-only by decision).
+  `/vendor/terser@<v>/terser.min.js`. HTML to Markdown walks `apps/gateway/public/js/html-tree.js`, a small
+  parser with no DOM (the reader uses it too). Tools that need a canvas (the graphics makers) say `api: false`,
+  as does the YouTube downloader (page-only by decision).
 
 ## Run API (ADR-027)
 

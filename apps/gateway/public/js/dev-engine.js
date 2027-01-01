@@ -6,8 +6,8 @@
 // pure: no DOM, no network, no storage. The browser globals it uses exist in Node 22 as well
 // (atob, btoa, escape, unescape, TextEncoder, URL, crypto.subtle, crypto.randomUUID).
 //
-// What is NOT here needs a browser: HTML to Markdown (DOMParser) and HTML entity decoding (a DOM
-// element). Those stay in dev.html. The JavaScript minifier and beautifier are here, over terser: the
+// What is NOT here needs a browser: HTML entity decoding (a DOM element) stays in dev.html. HTML to
+// Markdown walks public/js/html-tree.js (window.HtmlTree on the page, required on the server). The JavaScript minifier and beautifier are here, over terser: the
 // caller hands it in (the page loads the gateway's pinned copy from /vendor/, the server requires it). The regex tester is here: on the server it runs in a worker thread that is
 // stopped at the tool's time limit, so a pattern that backtracks without end cannot hold the server.
 // ═══════════════════════════════════════════════════════════════
@@ -77,6 +77,48 @@ E.html = (s, m) => {
     if (m === 'Entities') return s.replace(/[\u00A0-\u9999<>&'"]/g, c => '&#' + c.charCodeAt(0) + ';');
     if (m === 'Minify') return s.replace(/\s+/g, ' ').replace(/>\s+</g, '><').trim();
     return indentTags(s);
+};
+
+// HTML to Markdown: headings, paragraphs, emphasis, links, images, lists (nested), code, quotes,
+// tables. Scripts, styles, forms and the <head> give nothing; a javascript: link keeps only its text.
+const MD_DROP = /^(script|style|noscript|template|iframe|form|input|button|select|textarea|svg|head|title)$/;
+const MD_BLOCK = /^(p|div|section|article|header|footer|main)$/;
+E.html2md = (s) => {
+    const T = (typeof module !== 'undefined' && module.exports) ? require('./html-tree') : root.HtmlTree;
+    const esc = (t) => t.replace(/([\\`*_{}\[\]#|])/g, '\\$1');
+    const els = (n) => n.children.filter(c => c.tag);
+    const inline = (n) => n.children.map(node).join('');
+    const list = (n, ord, depth) => els(n).filter(c => c.tag === 'li').map((li, i) => '  '.repeat(depth) + (ord ? (i + 1) + '. ' : '- ') +
+        li.children.map(c => c.tag === 'ul' || c.tag === 'ol' ? '\n' + list(c, c.tag === 'ol', depth + 1) : node(c)).join('').trim()).join('\n');
+    function node(n) {
+        if (n.text !== undefined) return esc(n.text.replace(/\s+/g, ' '));
+        const t = n.tag;
+        if (MD_DROP.test(t)) return '';
+        if (/^h[1-6]$/.test(t)) return '\n\n' + '#'.repeat(+t[1]) + ' ' + inline(n).trim() + '\n\n';
+        if (MD_BLOCK.test(t)) return '\n\n' + inline(n).trim() + '\n\n';
+        if (t === 'br') return '  \n';
+        if (t === 'hr') return '\n\n---\n\n';
+        if (t === 'strong' || t === 'b') { const x = inline(n).trim(); return x ? '**' + x + '**' : ''; }
+        if (t === 'em' || t === 'i') { const x = inline(n).trim(); return x ? '*' + x + '*' : ''; }
+        if (t === 'del' || t === 's') return '~~' + inline(n).trim() + '~~';
+        if (t === 'code' && n.parent.tag !== 'pre') return '`' + T.rawText(n) + '`';
+        if (t === 'pre') { const c = T.find(n, x => x.tag === 'code'); const lang = (c && (/language-([\w-]+)/.exec(c.attrs.class || '') || [])[1]) || ''; return '\n\n```' + lang + '\n' + T.rawText(n).replace(/\n$/, '') + '\n```\n\n'; }
+        if (t === 'a') { const h = n.attrs.href || ''; const x = inline(n).trim(); return h && !/^javascript:/i.test(h) ? '[' + (x || h) + '](' + h + ')' : x; }
+        if (t === 'img') { const src = n.attrs.src || ''; return src ? '![' + esc(n.attrs.alt || '') + '](' + src + ')' : ''; }
+        if (t === 'ul' || t === 'ol') return '\n\n' + list(n, t === 'ol', 0) + '\n\n';
+        if (t === 'blockquote') return '\n\n' + inline(n).trim().split('\n').map(l => '> ' + l).join('\n') + '\n\n';
+        if (t === 'table') {
+            const trs = []; (function walk(x) { for (const c of els(x)) { if (c.tag === 'tr') trs.push(c); if (c.tag !== 'table') walk(c); } })(n);
+            const rows = trs.map(r => els(r).map(c => inline(c).trim().replace(/\|/g, '\\|').replace(/\n+/g, ' ')));
+            if (!rows.length) return '';
+            const w = Math.max(...rows.map(r => r.length));
+            const line = (r) => '| ' + Array.from({ length: w }, (_, i) => r[i] || '').join(' | ') + ' |';
+            return '\n\n' + line(rows[0]) + '\n|' + ' --- |'.repeat(w) + '\n' + rows.slice(1).map(line).join('\n') + '\n\n';
+        }
+        return inline(n);
+    }
+    const doc = T.parse(s);
+    return node(T.find(doc, x => x.tag === 'body') || doc).replace(/[ \t]+\n/g, (m) => m.startsWith('  ') ? '  \n' : '\n').replace(/\n{3,}/g, '\n\n').trim();
 };
 
 // ── Encoding & crypto ────────────────────────────────────────

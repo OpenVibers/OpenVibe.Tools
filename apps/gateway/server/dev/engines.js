@@ -48,6 +48,7 @@ const ENGINES = {
     jsonstringify: ({ text, mode = 'stringify' }) => ({ text: D.jsonStringify(text, mode === 'parse' ? 'Parse string' : 'Stringify') }),
     md2html: ({ text }) => ({ text: D.md2html(text) }),
     xmlminify: ({ text }) => ({ text: D.xmlMinify(text) }),
+    html2md: ({ text }) => ({ text: D.html2md(text) }),
     // terser is the gateway's pinned copy, the one the page loads from /vendor/ (codes/vendor.js).
     jsminify: async ({ text, mode = 'minify' }) => ({ text: await D.jsMinify(require('terser'), text, mode) }),
     jsformat: async ({ text }) => ({ text: await D.jsFormat(require('terser'), text) }),

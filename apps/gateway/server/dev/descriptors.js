@@ -5,10 +5,10 @@
 //
 // The pages (public/dev.html) run the tools in the browser. A pure transform also has a server engine
 // for the API (server/dev/engines.js over public/js/dev-engine.js, named by `engine`): api true,
-// answered inline, the page unchanged. api false where the engine needs the browser: HTML to
-// Markdown (DOMParser). The JavaScript minifier and beautifier run terser, the page's and the
-// server's the same pinned copy, stopped at 10 s and the pool's heap limit. The regex tester runs isolated: its worker is stopped at a 3 s limit and the run says why
-// (run/index.js reads engines.STOPPED). Open Graph fetches a URL from the server (sync, egress);
+// answered inline, the page unchanged. HTML to Markdown walks public/js/html-tree.js, no DOM. The
+// JavaScript minifier and beautifier run terser, the page's and the server's the same pinned copy,
+// stopped at 10 s and the pool's heap limit. The regex tester runs isolated: its worker is stopped at
+// a 3 s limit and the run says why (run/index.js reads engines.STOPPED). Open Graph fetches a URL from the server (sync, egress);
 // the webhook tester keeps request bins on the server, which a single run cannot express (api false).
 // ═══════════════════════════════════════════════════════════════
 
@@ -142,7 +142,8 @@ const SPECS = [
         { kind: 'json', schema: { type: 'object', required: ['valid'], properties: { valid: { type: 'boolean' }, error: { type: 'string', description: 'Where and why it does not parse' }, kind: { enum: ['object', 'array', 'string', 'number', 'boolean', 'null'] }, size: { type: ['integer', 'null'] }, values: { type: 'integer' }, depth: { type: 'integer' } } } },
         { text: '{"a":1,}' }),
     engine('jsonstringify', obj({ text: text(), mode: mode(['stringify', 'parse'], 'stringify', 'parse: turn an escaped string literal back into JSON') }), TEXT, { text: '{"a":"b"}' }),
-    page('html2md'),
+    engine('html2md', obj({ text: text('HTML: a fragment or a whole page') }), TEXT,
+        { text: '<h1>Hello World</h1>\n<p>This is <strong>bold</strong> and <a href="https://openvibe.network">a link</a>.</p>\n<ul><li>One</li><li>Two</li></ul>' }),
     engine('md2html', obj({ text: text() }), TEXT, { text: '# Hi\n\n- one' }),
 ];
 
