@@ -6,13 +6,15 @@
 
 const ffmpeg = require('fluent-ffmpeg');
 const path = require('path');
-const { tmpFile, probe, getDuration, getMime } = require('./ffmpeg-helper');
+const { tmpFile, probe, getDuration, getMime, levels } = require('./ffmpeg-helper');
 
 /**
- * Apply distortion effect.
+ * Apply distortion: the recording is driven past full scale and soft-clipped (the clipped peaks are the harmonics
+ * a distorted guitar has), then set back to the source's own loudness, so it sounds rougher, not louder.
+ * ffmpeg has no `overdrive` (that is SoX): this is volume + asoftclip + a level at the end.
  * @param {string} inputPath
  * @param {Object} options
- * @param {number} [options.gain] - Drive amount (1-100, default 20)
+ * @param {number} [options.gain] - Drive (1-100, default 20): the peaks go gain/2 dB past full scale
  * @param {string} [options.format]
  */
 async function distortion(inputPath, options = {}) {
@@ -21,10 +23,16 @@ async function distortion(inputPath, options = {}) {
     const ext = options.format || path.extname(inputPath).slice(1) || 'mp3';
     const outputPath = tmpFile(ext);
 
-    // overdrive filter simulates distortion
+    const source = await levels(inputPath);
+    const peak = Number.isFinite(source.max) ? source.max : 0;
+    const drive = [`volume=${(gain / 2 - peak).toFixed(2)}dB`, 'asoftclip=type=tanh'];
+    const driven = await levels(inputPath, drive);
+    // Back to the source's mean level, never above what the clipper made (which tops out at full scale).
+    const level = Number.isFinite(source.mean) && Number.isFinite(driven.mean) ? Math.min(0, source.mean - driven.mean) : -6;
+
     await new Promise((resolve, reject) => {
         ffmpeg(inputPath)
-            .audioFilters(`overdrive=gain=${gain}:colour=${Math.min(gain, 50)}`)
+            .audioFilters([...drive, `volume=${level.toFixed(2)}dB`])
             .on('error', reject)
             .on('end', resolve)
             .save(outputPath);

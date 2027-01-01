@@ -15,6 +15,11 @@ const config = require('../config');
 const tmpDir = path.resolve(config.dataDir, 'tmp');
 if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
 
+/** An output format that is not a short name: refused in a sentence the job passes on. */
+function badFormat() {
+    return Object.assign(new Error('Choose an output format such as MP3, WAV or FLAC.'), { status: 400, code: 'tools.bad_format', expose: true });
+}
+
 /**
  * Generate a temp file path with the given extension. The extension often comes from a request (an output `format`),
  * so only a short alphanumeric one is accepted: anything with a path separator, a dot or `..` would write outside
@@ -22,9 +27,9 @@ if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
  */
 function tmpFile(ext) {
     const e = String(ext == null ? '' : ext).toLowerCase();
-    if (!/^[a-z0-9]{1,8}$/.test(e)) throw Object.assign(new Error('unsupported output format'), { status: 400, code: 'tools.bad_format' });
+    if (!/^[a-z0-9]{1,8}$/.test(e)) throw badFormat();
     const file = path.join(tmpDir, `${crypto.randomBytes(16).toString('hex')}.${e}`);
-    if (path.dirname(file) !== tmpDir) throw Object.assign(new Error('unsupported output format'), { status: 400, code: 'tools.bad_format' });
+    if (path.dirname(file) !== tmpDir) throw badFormat();
     return file;
 }
 
@@ -99,6 +104,22 @@ function runFfmpeg(buildCmd) {
 }
 
 /**
+ * The mean and peak level of a file (dB) after the given filters, from ffmpeg's volumedetect: nothing is written.
+ * Only the first `seconds` are read, so a long recording costs no more than a short one.
+ */
+function levels(filePath, filters = [], seconds = 120) {
+    return new Promise((resolve, reject) => {
+        ffmpeg(filePath).setDuration(seconds).audioFilters([...filters, 'volumedetect']).format('null').output('-')
+            .on('error', reject)
+            .on('end', (stdout, stderr) => {
+                const at = (name) => { const m = String(stderr || '').match(new RegExp(`${name}:\\s*(-?[\\d.]+|-inf) dB`)); return m ? (m[1] === '-inf' ? -Infinity : parseFloat(m[1])) : null; };
+                resolve({ mean: at('mean_volume'), max: at('max_volume') });
+            })
+            .run();
+    });
+}
+
+/**
  * Clean up temporary files (best-effort).
  */
 function cleanTmp(...paths) {
@@ -131,4 +152,51 @@ function getMime(format) {
     return FORMAT_MIME[format] || 'application/octet-stream';
 }
 
-module.exports = { tmpFile, probe, getAudioStream, getDuration, runFfmpeg, cleanTmp, getMime, tmpDir };
+/** A number option: the default only when the option is missing or not a number (0 stays 0). */
+function num(value, dflt) {
+    const n = parseFloat(value);
+    return Number.isFinite(n) ? n : dflt;
+}
+
+/** A tool's own mistake or limit, in a sentence a person reads as it is (the job passes it on unchanged). */
+function say(message, code = 'tools.audio.options') {
+    return Object.assign(new Error(message), { status: 422, code, expose: true });
+}
+
+/**
+ * A start and an end (seconds) held to the recording: the end is at most its length, the start before the end.
+ * @returns {{start: number, end: number}}
+ */
+function span(start, end, total) {
+    const s = Math.max(0, start || 0);
+    const e = total > 0 ? Math.min(end, total) : end;
+    if (total > 0 && s >= total) throw say(`The start is after the end of the recording, which is ${Math.round(total * 10) / 10} s long.`);
+    if (!(e > s)) throw say('The end must come after the start.');
+    return { start: s, end: e };
+}
+
+/**
+ * The one table of what a person reads when ffmpeg fails: its own text (command lines, codes, paths) never
+ * reaches them. The first line whose pattern matches ffmpeg's message wins; the last line catches the rest.
+ */
+const FFMPEG_SAYS = [
+    [/Invalid data found|could not find codec parameters|moov atom not found|does not contain any stream|Output file #0 does not contain/i, 'This file has no sound we can read. Try an MP3, WAV or another common recording.', 'tools.audio.unreadable'],
+    [/Unable to (choose|find a suitable) an? output format|Unknown encoder|Requested output format|Error (initializing the muxer|opening output)/i, 'We cannot make that format from this recording. Choose another output format.', 'tools.audio.format'],
+    [/No such filter|Filter not found/i, 'This effect is not working on our server right now. Try another tool meanwhile.', 'tools.audio.effect'],
+    [/Cannot allocate memory|Killed|SIGKILL|out of memory/i, 'This recording needs more memory than we can give one file. Try a shorter one.', 'tools.audio.memory'],
+    [/./, 'We could not change this recording. Try another file or other settings.', 'tools.audio.failed'],
+];
+
+/**
+ * An error from a tool, as the person reads it: a sentence the tool chose (expose), or else the table's line. Any
+ * other error (ffmpeg's, a file system's, a message a tool did not write for a person) gets the table's line too:
+ * its own text never reaches the person, the caller logs it.
+ */
+function plain(err) {
+    if (err && err.expose) return err;
+    const text = String((err && err.message) || '');
+    const [, sentence, code] = FFMPEG_SAYS.find(([re]) => re.test(text)) || FFMPEG_SAYS[FFMPEG_SAYS.length - 1];
+    return Object.assign(new Error(sentence), { status: 422, code, expose: true, cause: err });
+}
+
+module.exports = { tmpFile, probe, getAudioStream, getDuration, runFfmpeg, cleanTmp, getMime, tmpDir, levels, num, say, span, plain, FFMPEG_SAYS };

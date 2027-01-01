@@ -7,7 +7,7 @@
 
 const ffmpeg = require('fluent-ffmpeg');
 const path = require('path');
-const { tmpFile, probe, getDuration, getMime } = require('./ffmpeg-helper');
+const { tmpFile, probe, getDuration, span } = require('./ffmpeg-helper');
 
 /**
  * Create a ringtone from audio.
@@ -31,14 +31,16 @@ async function ringtone(inputPath, options = {}) {
     const inputInfo = await probe(inputPath);
     const totalDuration = getDuration(inputInfo);
 
-    const start = parseTime(options.start) || 0;
-    let end = parseTime(options.end) || Math.min(totalDuration, start + 30);
+    const from = parseTime(options.start) || 0;
+    let { start, end } = span(from, parseTime(options.end) || from + 30, totalDuration);
     // Cap at 40s for iPhone
     if (isIphone && (end - start) > 40) end = start + 40;
     if ((end - start) > 60) end = start + 60;
 
-    const fadeIn = parseFloat(options.fadeIn) || 0;
-    const fadeOut = parseFloat(options.fadeOut) || 0.5; // default light fade out for ringtones
+    // The fades fit in the ringtone (a light fade out by default).
+    const room = (end - start) / 2;
+    const fadeIn = Math.min(room, Math.max(0, parseFloat(options.fadeIn) || 0));
+    const fadeOut = Math.min(room, Math.max(0, options.fadeOut == null || options.fadeOut === '' ? 0.5 : parseFloat(options.fadeOut) || 0));
 
     const outputPath = tmpFile(ext);
 
@@ -60,8 +62,9 @@ async function ringtone(inputPath, options = {}) {
             cmd = cmd.audioFilters(filters);
         }
 
+        // ffmpeg does not know the .m4r extension: it is an MPEG-4 file for the ipod muxer.
         if (isIphone) {
-            cmd = cmd.outputOption('-movflags', '+faststart');
+            cmd = cmd.format('ipod').outputOption('-movflags', '+faststart');
         }
 
         cmd.on('error', reject)

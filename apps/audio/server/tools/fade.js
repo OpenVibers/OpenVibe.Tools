@@ -7,25 +7,30 @@
 
 const ffmpeg = require('fluent-ffmpeg');
 const path = require('path');
-const { tmpFile, probe, getDuration, getMime } = require('./ffmpeg-helper');
+const { tmpFile, probe, getDuration, getMime, num, say } = require('./ffmpeg-helper');
 
 /**
  * Add fade in/out to audio.
  * @param {string} inputPath
  * @param {Object} options
- * @param {number} [options.fadeIn] - Fade-in duration in seconds (0 = none)
- * @param {number} [options.fadeOut] - Fade-out duration in seconds (0 = none)
+ * @param {number} [options.fadeIn] - Fade-in duration in seconds (default 2, 0 = none)
+ * @param {number} [options.fadeOut] - Fade-out duration in seconds (default 2, 0 = none)
  * @param {string} [options.format]
  * @returns {Promise<{ outputPath, mime, ext, duration }>}
  */
 async function fade(inputPath, options = {}) {
-    const fadeIn = Math.max(0, parseFloat(options.fadeIn) || 0);
-    const fadeOut = Math.max(0, parseFloat(options.fadeOut) || 0);
+    let fadeIn = Math.max(0, num(options.fadeIn, 2));
+    let fadeOut = Math.max(0, num(options.fadeOut, 2));
 
-    if (fadeIn === 0 && fadeOut === 0) throw new Error('Specify a fade-in and/or fade-out duration');
+    if (fadeIn === 0 && fadeOut === 0) throw say('Set a fade in or a fade out longer than 0 seconds.');
 
     const inputInfo = await probe(inputPath);
     const totalDuration = getDuration(inputInfo);
+    // The two fades share the recording: together they are never longer than it.
+    if (totalDuration > 0 && fadeIn + fadeOut > totalDuration) {
+        const k = totalDuration / (fadeIn + fadeOut);
+        fadeIn *= k; fadeOut *= k;
+    }
 
     const ext = options.format || path.extname(inputPath).slice(1) || 'mp3';
     const outputPath = tmpFile(ext);

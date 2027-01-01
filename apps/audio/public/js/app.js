@@ -113,7 +113,11 @@
         if (sampleLink && window.OVToolFrame) {
             sampleLink.addEventListener('click', (e) => {
                 e.preventDefault();
-                window.OVToolFrame.sample(sampleLink.getAttribute('data-ovk-sample'), (file) => handleFiles([file]));
+                // A tool that joins files (data-min-files > 1) brings two samples ("/sample.mp3 /sample-2.mp3"), in
+                // that order, after the recordings already chosen; any other tool's sample replaces the one it holds.
+                const form = document.querySelector('#ovk-audio-form');
+                const joins = Number(form && form.dataset.minFiles) > 1;
+                window.OVToolFrame.sample(sampleLink.getAttribute('data-ovk-sample'), (file) => handleFiles(joins ? [...selectedFiles, file] : [file]));
             });
         }
     }
@@ -131,7 +135,6 @@
         }
         selectedFiles = files;
         if (optionsPanel) optionsPanel.hidden = false;
-        if (processBtn) processBtn.disabled = false;
         hideAnswer();
     }
 
@@ -140,7 +143,7 @@
         if (fileInput) fileInput.value = '';
         if (clearPicker && uploadUI) uploadUI.clear();
         if (optionsPanel) optionsPanel.hidden = true;
-        if (processBtn) processBtn.disabled = true;
+        if (processBtn) processBtn.disabled = false;
         hideAnswer();
     }
 
@@ -165,9 +168,38 @@
         return input;
     }
 
+    /** The picker, opened as if the person had pressed it (the button's press lets the browser open it). */
+    function openPicker() {
+        const picker = document.querySelector('.ov-upload__picker');
+        if (picker) { picker.focus(); picker.click(); } else if (fileInput) fileInput.click();
+    }
+
+    /**
+     * Before anything is sent: the files the tool waits for (data-min-files) and what only the person can type
+     * (data-ovk-needs). The page says which, and points at it. → true when the button may send.
+     */
+    function ready() {
+        const form = document.querySelector('#ovk-audio-form');
+        const min = Number(form && form.dataset.minFiles) || 1;
+        if (selectedFiles.length < min) {
+            const more = min - selectedFiles.length;
+            point(selectedFiles.length ? `Choose ${more} more recording${more === 1 ? '' : 's'} to join.` : 'Choose a file first.');
+            openPicker();
+            return false;
+        }
+        const names = form && form.dataset.ovkNeeds ? form.dataset.ovkNeeds.split(',') : [];
+        const fields = names.map((n) => form.querySelector(`[name="${n}"]`)).filter(Boolean);
+        if (fields.length && fields.every((el) => !String(el.value).trim())) {
+            point(form.dataset.ovkNeedsSay);
+            fields[0].focus();
+            return false;
+        }
+        return true;
+    }
+
     // ── Process ──────────────────────────────────────────────
     async function processAudio() {
-        if (!selectedFiles.length) return;
+        if (!ready()) return;
 
         const input = collectInput();
         if (processBtn) {
@@ -239,7 +271,7 @@
 
     function failProcessing(message) {
         resetVerb();
-        if (processBtn) processBtn.disabled = !selectedFiles.length;
+        if (processBtn) processBtn.disabled = false;
         if (message) fail(message);
         else hideAnswer();
     }
@@ -270,6 +302,13 @@
         const out = document.querySelector('.ovk-tool-out');
         if (!out || !kit()) return;
         out.innerHTML = kit().answer({ title: 'That did not work', tone: 'bad', body: `<p>${escapeHtml(message)}</p>` });
+    }
+
+    /** What the person does next, said where the answer goes (not an error: nothing was sent). */
+    function point(message) {
+        const out = document.querySelector('.ovk-tool-out');
+        if (!out || !kit()) return;
+        out.innerHTML = kit().answer({ title: message, body: '' });
     }
 
     function showResult(data) {

@@ -7,7 +7,7 @@
 
 const ffmpeg = require('fluent-ffmpeg');
 const path = require('path');
-const { tmpFile, probe, getDuration, getMime } = require('./ffmpeg-helper');
+const { tmpFile, probe, getDuration, getMime, say } = require('./ffmpeg-helper');
 
 const EQ_PRESETS = {
     bass_boost:    'bass=g=8:f=100,treble=g=-2:f=4000',
@@ -35,7 +35,7 @@ const EQ_PRESETS = {
 async function equalizer(inputPath, options = {}) {
     const preset = String(options.preset || 'bass_boost').toLowerCase().replace(/[\s-]/g, '_');
     const filterStr = EQ_PRESETS[preset];
-    if (!filterStr) throw new Error(`Unknown EQ preset: ${options.preset}. Available: ${Object.keys(EQ_PRESETS).join(', ')}`);
+    if (!filterStr) throw say(`Choose one of the presets: ${Object.keys(EQ_PRESETS).map((p) => p.replace(/_/g, ' ')).join(', ')}.`);
 
     const ext = options.format || path.extname(inputPath).slice(1) || 'mp3';
     const outputPath = tmpFile(ext);
