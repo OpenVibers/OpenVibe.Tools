@@ -15,6 +15,11 @@ const config = require('../config');
 const tmpDir = path.resolve(config.dataDir, 'tmp');
 if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
 
+/** An output format that is not a short name: refused in a sentence the job passes on. */
+function badFormat() {
+    return Object.assign(new Error('Choose an output format such as MP3, WAV or FLAC.'), { status: 400, code: 'tools.bad_format', expose: true });
+}
+
 /**
  * Generate a temp file path with the given extension. The extension often comes from a request (an output `format`),
  * so only a short alphanumeric one is accepted: anything with a path separator, a dot or `..` would write outside
@@ -22,9 +27,9 @@ if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
  */
 function tmpFile(ext) {
     const e = String(ext == null ? '' : ext).toLowerCase();
-    if (!/^[a-z0-9]{1,8}$/.test(e)) throw Object.assign(new Error('unsupported output format'), { status: 400, code: 'tools.bad_format' });
+    if (!/^[a-z0-9]{1,8}$/.test(e)) throw badFormat();
     const file = path.join(tmpDir, `${crypto.randomBytes(16).toString('hex')}.${e}`);
-    if (path.dirname(file) !== tmpDir) throw Object.assign(new Error('unsupported output format'), { status: 400, code: 'tools.bad_format' });
+    if (path.dirname(file) !== tmpDir) throw badFormat();
     return file;
 }
 
@@ -182,12 +187,15 @@ const FFMPEG_SAYS = [
     [/./, 'We could not change this recording. Try another file or other settings.', 'tools.audio.failed'],
 ];
 
-/** An error from a tool, as the person reads it: a sentence the tool chose, or the table's line for an ffmpeg failure. */
+/**
+ * An error from a tool, as the person reads it: a sentence the tool chose (expose), or else the table's line. Any
+ * other error (ffmpeg's, a file system's, a message a tool did not write for a person) gets the table's line too:
+ * its own text never reaches the person, the caller logs it.
+ */
 function plain(err) {
     if (err && err.expose) return err;
     const text = String((err && err.message) || '');
-    if (!/ffmpeg|ffprobe|exited with code|Error (opening|initializing)|\[[a-z_]+ @ 0x/i.test(text)) return err;
-    const [, sentence, code] = FFMPEG_SAYS.find(([re]) => re.test(text));
+    const [, sentence, code] = FFMPEG_SAYS.find(([re]) => re.test(text)) || FFMPEG_SAYS[FFMPEG_SAYS.length - 1];
     return Object.assign(new Error(sentence), { status: 422, code, expose: true, cause: err });
 }
 

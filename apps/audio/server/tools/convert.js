@@ -6,7 +6,7 @@
 // ═══════════════════════════════════════════════════════════════
 
 const ffmpeg = require('fluent-ffmpeg');
-const { tmpFile, probe, getDuration, getMime, cleanTmp } = require('./ffmpeg-helper');
+const { tmpFile, probe, getDuration, getMime, cleanTmp, say } = require('./ffmpeg-helper');
 
 // Format → ffmpeg output options
 const FORMAT_CONFIG = {
@@ -36,7 +36,7 @@ const FORMAT_CONFIG = {
 async function convert(inputPath, options = {}) {
     const format = String(options.format || 'mp3').toLowerCase();
     const cfg = FORMAT_CONFIG[format];
-    if (!cfg) throw new Error(`Unsupported output format: ${format}`);
+    if (!cfg) throw say(`We cannot make that format. Choose ${Object.keys(FORMAT_CONFIG).map((f) => f.toUpperCase()).join(', ').replace(/, (\w+)$/, ' or $1')}.`, 'tools.audio.format');
 
     const bitrate = parseInt(options.bitrate, 10) || 192;
     const sampleRate = parseInt(options.sampleRate, 10) || 0;

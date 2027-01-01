@@ -113,10 +113,11 @@
         if (sampleLink && window.OVToolFrame) {
             sampleLink.addEventListener('click', (e) => {
                 e.preventDefault();
-                // A tool that joins files brings two samples ("/sample.mp3 /sample-2.mp3").
-                sampleLink.getAttribute('data-ovk-sample').split(' ').filter(Boolean).forEach((url) => {
-                    window.OVToolFrame.sample(url, (file) => handleFiles([...selectedFiles, file]));
-                });
+                // A tool that joins files (data-min-files > 1) brings two samples ("/sample.mp3 /sample-2.mp3"), in
+                // that order, after the recordings already chosen; any other tool's sample replaces the one it holds.
+                const form = document.querySelector('#ovk-audio-form');
+                const joins = Number(form && form.dataset.minFiles) > 1;
+                window.OVToolFrame.sample(sampleLink.getAttribute('data-ovk-sample'), (file) => handleFiles(joins ? [...selectedFiles, file] : [file]));
             });
         }
     }

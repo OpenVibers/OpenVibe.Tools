@@ -5,8 +5,8 @@
 //   • every tool runs for real (ffmpeg as installed) with the defaults its page sends, on the page's own sample, and
 //     the output is checked: the format by its bytes, its length, its size, not silent, not the input again;
 //   • distortion adds the harmonics of a clipped sound, has no silence and is no louder than the source (+3 dB);
-//   • times are held to the recording's length; a tool's own limits and every ffmpeg failure reach a person as a
-//     sentence, never as ffmpeg's text;
+//   • times are held to the recording's length; a tool's own limits, every ffmpeg failure and any other error reach a
+//     person as a sentence, never as ffmpeg's or the code's own text;
 //   • the pages: the button is never disabled for want of a file, Merge's sample brings two recordings and its form
 //     waits for two, metadata's form names the fields only the person can fill.
 //   node apps/audio/test/first-press.test.js
@@ -26,7 +26,7 @@ process.env.DATA_DIR = data;   // the tools' temp files go here
 const quiet = console.log; console.log = (...a) => { if (!String(a[0]).startsWith('[FFmpeg]')) quiet(...a); };
 const { SPECS } = require('../server/descriptors');
 const { runTool } = require('../server/process');
-const { FFMPEG_SAYS } = require('../server/tools/ffmpeg-helper');
+const { FFMPEG_SAYS, plain, tmpFile } = require('../server/tools/ffmpeg-helper');
 const { frameFor } = require('../server/frame');
 
 const PUB = path.join(__dirname, '..', 'public');
@@ -153,6 +153,17 @@ const pageInput = (s) => ({ ...Object.fromEntries(Object.entries(s.input.propert
     await said('trim', { start: '40' }, /start is after the end of the recording, which is 12 s long/);
     await said('metadata', {}, /Type a title/);
     await said('trim', { format: 'xyz' }, new RegExp(FFMPEG_SAYS[1][1].replace(/\./g, '\\.')));   // ffmpeg cannot write .xyz
+    // A tool's own refusals that used to pass on their raw text ("Unsupported output format: exe", "Unknown EQ preset: …").
+    await said('convert', { format: 'exe' }, /^We cannot make that format\. Choose MP3, WAV, .* or WEBM\.$/);
+    await said('equalizer', { preset: 'nope' }, /^Choose one of the presets: bass boost, treble boost, .*\.$/);
+    await said('voice', { preset: 'nope' }, /^Choose one of the voices: chipmunk, deep, .*\.$/);
+    // Any other error a tool meets (not ffmpeg's text, not a sentence) reaches the person as the table's last line.
+    for (const raw of [new Error("ENOENT: no such file or directory, open '/var/tmp/x.wav'"), new TypeError("Cannot read properties of undefined (reading 'streams')"), new Error(''), null]) {
+        const p = plain(raw);
+        assert.ok(p.expose && p.status === 422 && p.code === 'tools.audio.failed', `plain(${raw && raw.message}) is a sentence the job passes on`);
+        assert.strictEqual(p.message, FFMPEG_SAYS[FFMPEG_SAYS.length - 1][1], `plain(${raw && raw.message}): the table's last line`);
+    }
+    assert.throws(() => tmpFile('../x'), (e) => e.expose && e.status === 400 && e.code === 'tools.bad_format' && e.message === 'Choose an output format such as MP3, WAV or FLAC.', 'a format that is no short name: a sentence');
     console.log('audio first press: defaults, distortion, lengths and sentences ok');
 
     // ── The pages ──
