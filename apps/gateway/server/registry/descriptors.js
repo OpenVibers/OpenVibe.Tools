@@ -27,7 +27,7 @@ const { MERGED } = require('./hosts');
 const APPS = path.join(__dirname, '..', '..', '..');
 const PASTE = {
     id: 'pastes', execution: 'sync', api: false, input: null, files: null,
-    output: { kind: 'json', schema: { type: 'object', description: 'Pastes live on OpenVibe.Community, which has its own API' } },
+    output: { kind: 'json', schema: { type: 'object', description: 'No run API: pastes live on OpenVibe.Community (https://openvibe.community), which has its own API for them.' } },
     limits: { timeoutMs: 10000 }, auth: { anonymous: true, capability: 'tools.tool.run' }, quotaClass: 'tools-run', cost: 1, egress: false,
 };
 

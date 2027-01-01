@@ -77,7 +77,8 @@ const SPECS = [
     engine('curlconvert', obj({ command: { type: 'string', maxLength: 64 * KiB }, to: mode(['fetch', 'python', 'node', 'parsed'], 'fetch') }, ['command']), TEXT, { command: 'curl -X POST https://api.example.com -d x=1' }),
     {
         id: 'webhook', execution: 'sync', api: false, input: null, files: null,
-        output: { kind: 'json', schema: { type: 'object', description: 'A request bin: its id and the requests it caught (in memory, 1 hour)', properties: { binId: { type: 'string' }, requests: { type: 'array' } } } },
+        // No run API: a bin catches requests over time, which one run cannot wait for.
+        output: { kind: 'json', schema: { type: 'object', description: 'No run API: use the webhook bins\' own API, where POST https://dev.openvibe.tools/api/dev/webhook/bins makes a bin, anything sent to /api/dev/webhook/bins/{binId}/in is caught for an hour, and GET /api/dev/webhook/bins/{binId}, with the token or cookie that made the bin, reads what it caught.', properties: { binId: { type: 'string' }, requests: { type: 'array' } } } },
         limits: { timeoutMs: 5000 }, auth: ANYONE, quotaClass: 'tools-run', cost: 1, egress: false,
         route: { method: 'POST', path: '/api/dev/webhook/bins' },
     },
