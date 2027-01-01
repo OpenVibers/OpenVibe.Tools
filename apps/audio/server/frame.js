@@ -134,7 +134,17 @@ function optionsFor(rec) {
 }
 
 /**
- * The box: a drop zone for the recording, the tool's options and the one button.
+ * What only the person can know, per operation: the page points at the first of these fields, with this sentence,
+ * when they are all empty, before anything is sent.
+ */
+const NEEDS = {
+    metadata: { fields: ['title', 'artist', 'album', 'genre', 'year', 'track', 'comment'], say: 'Type a title, an artist or another tag first.' },
+};
+
+/**
+ * The box: a drop zone for the recording, the tool's options and the one button. The form says how many files
+ * the button waits for (data-min-files) and what it needs typed (data-ovk-needs); a multi-file tool's sample
+ * brings two recordings.
  * @param {object} rec the tool record
  */
 function boxFor(rec, host) {
@@ -142,9 +152,12 @@ function boxFor(rec, host) {
     const many = (spec && spec.files && spec.files.max) > 1;
     const accept = (spec && spec.files && spec.files.accept) || AUDIO_ACCEPT;
     const drop = frame.upload({ accept: accept.join(','), label: many ? 'Choose recordings' : 'Choose a recording', hint: 'MP3, WAV, FLAC, OGG, M4A, AAC, Opus, WMA, AIFF, MP4 or WebM', multiple: many, maxBytes: config.upload.maxFileSize, maxFiles: many ? 5 : 1 });
-    return `<form class="ovk-tool-form" id="ovk-audio-form" enctype="multipart/form-data" data-ovk-tool-form>`
+    const need = NEEDS[rec.op];
+    const needs = need ? ` data-ovk-needs="${need.fields.join(',')}" data-ovk-needs-say="${kit.esc(need.say)}"` : '';
+    const sample = many ? '/sample.mp3 /sample-2.mp3' : '/sample.mp3';
+    return `<form class="ovk-tool-form" id="ovk-audio-form" enctype="multipart/form-data" data-ovk-tool-form data-min-files="${(spec && spec.files && spec.files.min) || 1}"${needs}>`
         + drop
-        + `<p class="ovk-try"><span>Try</span><a href="/sample.mp3" data-ovk-sample="/sample.mp3">A sample recording</a></p>`
+        + `<p class="ovk-try"><span>Try</span><a href="/sample.mp3" data-ovk-sample="${sample}">${many ? 'Two sample recordings' : 'A sample recording'}</a></p>`
         + `<div id="options-panel" hidden>${optionsFor(rec)}</div>`
         + `<div class="ovk-tool-buttons">${frame.verbButton(verbFor(rec, host), { id: 'process-btn', icon: 'wave' })}`
         + `<button type="button" class="ovk-btn ovk-btn--quiet ovk-btn--small" id="clear-btn">${kit.icon('close')}<span>Clear</span></button></div>`

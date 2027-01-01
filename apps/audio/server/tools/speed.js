@@ -7,20 +7,19 @@
 
 const ffmpeg = require('fluent-ffmpeg');
 const path = require('path');
-const { tmpFile, probe, getDuration, getMime } = require('./ffmpeg-helper');
+const { tmpFile, probe, getDuration, getMime, num, say } = require('./ffmpeg-helper');
 
 /**
  * Change audio speed/tempo.
  * @param {string} inputPath
  * @param {Object} options
- * @param {number} options.speed - Speed multiplier (0.25 to 4.0, where 1.0 = normal)
+ * @param {number} options.speed - Speed multiplier (0.25 to 4.0, where 1.0 = normal; default 1.25)
  * @param {string} [options.format] - Output format
  * @returns {Promise<{ outputPath, mime, ext, duration }>}
  */
 async function speed(inputPath, options = {}) {
-    let spd = parseFloat(options.speed) || 1.0;
-    spd = Math.max(0.25, Math.min(4.0, spd));
-    if (spd === 1.0) throw new Error('Specify a speed other than 1.0x');
+    const spd = Math.max(0.25, Math.min(4.0, num(options.speed, 1.25)));
+    if (spd === 1.0) throw say('Choose a speed other than 1x: 1x is the recording as it is.');
 
     const ext = options.format || path.extname(inputPath).slice(1) || 'mp3';
     const outputPath = tmpFile(ext);
