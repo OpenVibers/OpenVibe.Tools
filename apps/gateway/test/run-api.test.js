@@ -6,7 +6,7 @@
 //   • every answer is a tools.run@1 document; refusals are problem+json with the contract's codes
 //     (400 tools.run.invalid, 401/403 auth, 404 not_found / not_runnable, 405, 409, 413, 422 with
 //     errors[], 429 with Retry-After, 503 tools.tool.unavailable vs tools.unavailable)
-//   • probes need a token with tools.net.probe; tools that need a session refuse the anonymous
+//   • probes need a token with tools.net.probe; a PDF tool runs without an account, its link keyed
 //   • job tools stream through the gateway to their satellite: multipart uploads as `file` parts,
 //     wait_ms (200 finished) or not (202 + Location), Idempotency-Key replays (same job) and
 //     conflicts, file references ({ job_id, index }) across satellites and their owner check
@@ -226,11 +226,16 @@ function checkProblem(r, status, code, where) {
         assert.deepStrictEqual([r.body.state, r.body.error.status, r.body.error.code], ['failed', 503, 'tools.unavailable'], JSON.stringify(r.body.error));
         checkProblem(await run('heic', { input: {} }, { headers: as }), 503, 'tools.tool.unavailable', 'the heic tool itself');
 
-        // Docs: a session, a sign-in or a token (auth.anonymous false).
+        // Docs without an account (auth.anonymous false is for the pages' job routes): the run streams through the
+        // gateway, and its file link carries the session the run started (docs/test/run-no-account.test.js).
         const pdf = async (pages) => { const d = await PDFDocument.create(); for (let i = 0; i < pages; i++) d.addPage([100, 100]); return Buffer.from(await d.save()); };
         const p1 = await pdf(1), p2 = await pdf(2);
-        r = await call('/api/v1/tools/mergepdf/run', { form: upload({}, [{ name: 'a.pdf', data: p1 }, { name: 'b.pdf', data: p2 }]) });
-        checkProblem(r, 401, 'tools.session_required', 'merge, anonymous');
+        r = await call('/api/v1/tools/mergepdf/run', { form: upload({ wait_ms: '15000' }, [{ name: 'a.pdf', data: p1 }, { name: 'b.pdf', data: p2 }]) });
+        checkRun(r.body, 'merge, no account');
+        assert.strictEqual(r.body.state, 'succeeded', JSON.stringify(r.body.error || r.body));
+        const keyed = /^<([^>]+)>; rel="enclosure"; type="application\/pdf"$/.exec(r.h.get('link') || '');
+        assert.ok(keyed && keyed[1].startsWith(`${r.body.result.files[0].url}?key=`), r.h.get('link'));
+        assert.strictEqual((await fetch(`${G}${keyed[1]}`)).status, 200, 'the keyed link works through the gateway, no cookie');
         r = await call('/api/v1/tools/mergepdf/run', { form: upload({ input: { order: [1, 0] }, wait_ms: '15000' }, [{ name: 'a.pdf', data: p1 }, { name: 'b.pdf', data: p2 }]), headers: as });
         checkRun(r.body, 'merge');
         assert.deepStrictEqual([r.body.state, r.body.result.data.pageCount, r.body.job.service], ['succeeded', 3, 'docs']);

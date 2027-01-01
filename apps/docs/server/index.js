@@ -40,7 +40,8 @@ const { requireInternalAccess } = require('../../_shared/internal-token');
 // Who is asking (Network sign-in with aud openvibe.tools, service tokens, the browser session, else
 // the address), tiered quotas by each tool's descriptor, upload sniffing, the sync semaphore and the
 // abuse log (PostgreSQL guard_abuse). TOOLS_GUARD=enforce (default) refuses; report records what it would
-// refuse. Every PDF tool needs a browser session, a sign-in or a token (descriptor auth.anonymous false).
+// refuse. Every PDF tool's page and job routes need a browser session, a sign-in or a token (descriptor
+// auth.anonymous false); its run API takes a caller without one, with a smaller allowance (apps/_shared/tools/run.js).
 const SPECS = require('./descriptors').SPECS;
 // The one `tools` database and the shared Valkey (plan T8, decisions 3 and 4).
 const toolsDb = require('../../_shared/db').openToolsDb({ createDb: require('openvibe-sdk/db').createDb, service: 'tools-docs' });

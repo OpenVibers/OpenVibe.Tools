@@ -29,6 +29,11 @@ const USER_ID_RE = /^usr_[0-9A-HJKMNP-TV-Z]{26}$/;
 const JOB_CAPS = { create: 'tools.job.create', read: 'tools.job.read', cancel: 'tools.job.cancel' };
 const COOKIE = 'ov_tools_jobs';
 
+/** A browser session's job owner: only the hash of the cookie's value is kept. */
+function sessionOwnerOf(value) {
+    return `session:${crypto.createHash('sha256').update(String(value)).digest('hex').slice(0, 40)}`;
+}
+
 /**
  * @param {object} o
  * @param {() => string|null} o.getPublicKey
@@ -55,9 +60,7 @@ function createCallerResolver(o) {
         return crypto.createHmac('sha256', salt()).update(ipBucket(ip) || 'unknown').digest('hex').slice(0, 32);
     }
 
-    function sessionOwner(value) {
-        return `session:${crypto.createHash('sha256').update(value).digest('hex').slice(0, 40)}`;
-    }
+    const sessionOwner = sessionOwnerOf;
 
     /** Mint the browser-session cookie now (pages call this so their first job already has one). */
     function ensureSession(req, res) {
@@ -153,4 +156,4 @@ function jobOwnerResolver(callers) {
     };
 }
 
-module.exports = { createCallerResolver, jobOwnerResolver, JOB_CAPS, SESSION_RE, COOKIE };
+module.exports = { createCallerResolver, jobOwnerResolver, sessionOwnerOf, JOB_CAPS, SESSION_RE, COOKIE };

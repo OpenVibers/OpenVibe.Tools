@@ -36,7 +36,11 @@
 // Who may run what (always enforced, whatever TOOLS_GUARD says, because it is authorization, not a
 // quota): an app or service token needs the tool's auth.capability (tools.tool.run, or tools.net.probe
 // for the network probes, which nobody else runs through the API: people keep the probe pages); a
-// tool with auth.anonymous false needs a browser session, a sign-in or a token. Quotas (the tool's
+// tool with auth.anonymous false needs a browser session, a sign-in or a token, except a file tool on a
+// satellite that runs it (o.noAccount): a caller without an account runs it there with a smaller allowance
+// than a token or a sign-in gets (NO_ACCOUNT below); the answer's Link header names its file links (and a
+// running job's) with a key, the session the run started, so they work without the cookie until the job
+// expires (one hour). Accept: application/octet-stream answers the one result file's bytes. Quotas (the tool's
 // quotaClass × the caller's tier, weighted by its cost), the Origin check on cookie-authenticated
 // calls and the job bounds follow the guard's mode; the per-target throttle and upload sniffing are
 // hard limits in both.
@@ -57,6 +61,7 @@ const fs = require('fs');
 const fsp = require('fs/promises');
 const path = require('path');
 const { canonical } = require('../jobs/system');
+const { contentDisposition } = require('../jobs/http');
 
 const RUN_RE = /^\/api\/v1\/tools\/([a-z][a-z0-9-]{0,39})\/run\/?$/;
 const FIELDS = new Set(['input', 'files', 'wait_ms', 'idempotency_key']);
@@ -66,6 +71,21 @@ const JOB_ID_RE = /^job_[0-9A-HJKMNP-TV-Z]{26}$/;
 const MAX_WAIT_MS = 60_000;
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled']);
 const REPLAY_TTL_MS = 15 * 60 * 1000;
+// Without an account (no token, no sign-in): one file, or up to three for a tool that takes several, 10 MB together.
+const NO_ACCOUNT = Object.freeze({ one: 1, many: 3, bytes: 10 * 1024 * 1024 });
+const MB = (n) => Math.round(n / 1024 / 1024);
+/**
+ * A job tool's files for a caller without an account, where its satellite runs it (satelliteRunApi) → { max, maxBytes,
+ * total, more } or null (no files, or not a job tool). more: a token or a sign-in gets more than this.
+ */
+function noAccountFiles(d) {
+    const spec = d && d.execution === 'job' && ((d.run && d.run.job) || d.job) ? d.files : null;   // a descriptor, or an app's spec
+    if (!spec) return null;
+    const max = Math.min(spec.max, spec.max > 1 ? NO_ACCOUNT.many : NO_ACCOUNT.one);
+    const maxBytes = Math.min(spec.maxBytes || NO_ACCOUNT.bytes, NO_ACCOUNT.bytes);
+    return { max, maxBytes, total: NO_ACCOUNT.bytes, more: spec.max > max || (spec.maxBytes || 0) > maxBytes };
+}
+const wantsBytes = (req) => /^\s*application\/octet-stream\s*(;|,|$)/i.test(String(req.headers.accept || ''));
 
 const isRunPath = (p) => RUN_RE.test(String(p || ''));
 
@@ -291,13 +311,43 @@ function createRunApi(o) {
             guard.record(req, c, { reason: 'capability', tool: d.id, enforced: true });
             throw new Refusal(401, 'token.missing', `${d.id} runs through the API only with a token holding ${cap}, or a signed-in person on its page.`);
         }
-        if (d.auth && d.auth.anonymous === false && c.kind === 'anonymous') {
+        if (d.auth && d.auth.anonymous === false && c.kind === 'anonymous' && !(o.noAccount && noAccountFiles(d))) {
             guard.record(req, c, { reason: 'session', tool: d.id, enforced: true });
             throw new Refusal(401, 'tools.session_required', `${d.id} needs a browser session (open its page first), a sign-in or an API token.`);
         }
         // A person running a tool through the API counts in their recent tools (tools.usage).
         if (!dry && c.kind === 'user' && c.claims && c.claims.subject_id) { try { require('../usage').recorder().record(c.claims.subject_id, d.id); } catch { /* best-effort */ } }
         return c;
+    }
+
+    /** The files a caller may send: the descriptor's, or the smaller allowance without an account. */
+    function allowanceOf(d, c) {
+        const spec = d.files;
+        const n = o.noAccount && c.kind !== 'principal' && c.kind !== 'user' ? noAccountFiles(d) : null;
+        if (!n) return { spec, total: null, why: '' };
+        const why = n.more ? ` without an account (with a token or a sign-in: ${spec.max} file${spec.max === 1 ? '' : 's'}, ${MB(spec.maxBytes)} MB each)` : '';
+        return { spec: { ...spec, max: n.max, maxBytes: n.maxBytes }, total: n.total, why };
+    }
+
+    /** A finished run's one result file as the answer's body (Accept: application/octet-stream). */
+    async function sendResultFile(req, res, system, row, body) {
+        const files = (body.result && body.result.files) || [];
+        if (files.length !== 1) throw new Refusal(406, 'tools.run.not_one_file', `This run made ${files.length} files; ask for JSON to get a link to each.`, { job: body.job });
+        const f = system.resultFile(row, 0);
+        const head = { 'Content-Type': f.mime, 'Content-Disposition': contentDisposition('attachment', f.name), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-OV-Job': row.id };
+        if (f.path && fs.existsSync(f.path)) {
+            res.writeHead(200, { ...head, 'Content-Length': String((await fsp.stat(f.path)).size) });
+            return new Promise((resolve) => fs.createReadStream(f.path).on('error', () => { res.destroy(); resolve(); }).on('end', resolve).pipe(res));
+        }
+        if (f.storage === 'media' && f.media && system.media) {
+            const signed = await system.media.downloadUrl(f.media.media_id);
+            const up = await fetch(signed.internal_url, { signal: AbortSignal.timeout(120_000) });
+            if (up.ok && up.body) {
+                res.writeHead(200, { ...head, ...(up.headers.get('content-length') && { 'Content-Length': up.headers.get('content-length') }) });
+                return new Promise((resolve) => require('stream').Readable.fromWeb(up.body).on('error', () => { res.destroy(); resolve(); }).on('end', resolve).pipe(res));
+            }
+        }
+        throw new Refusal(410, 'tools.job.file_gone', 'The result file could not be read.');
     }
 
     function answerRefusal(req, res, err) {
@@ -423,10 +473,12 @@ function createRunApi(o) {
         return { state: row.state, tool: d.id, job, location: job.links.self };
     }
 
-    async function runJob(req, res, d, c, fields, uploads) {
+    async function runJob(req, res, d, c, fields, uploads, allow) {
         counts.jobs++;
         const system = o.jobs.system();
-        const { input, refs, wait, key } = fields;
+        const { input, refs, key } = fields;
+        const bytes = wantsBytes(req);
+        const wait = bytes && !fields.wait ? MAX_WAIT_MS : fields.wait;
         const dir = o.jobs.uploadsDir;
         const files = uploads.map(f => ({ path: f.path, buffer: f.path ? undefined : f.buffer, name: f.originalname, mime: f.mimetype, size: f.size, originalname: f.originalname, mimetype: f.mimetype }));
         const cleanup = () => { for (const f of files) if (f.path) fs.unlink(f.path, () => {}); };
@@ -435,15 +487,20 @@ function createRunApi(o) {
             const who = guard.resolveCaller(req, res, { create: true });
             const owner = who.owner;
             if (!owner) throw new Refusal(401, 'tools.session_required', `${d.id} needs a browser session, a sign-in or an API token.`);
+            // A session this run started (the caller sent no cookie): its value is the key of the file links.
+            const linkKey = c.kind === 'anonymous' && who.kind === 'session' && guard.cookieName ? req.cookies && req.cookies[guard.cookieName] : null;
             for (const ref of refs) files.push(await resolveRef(req, ref, owner, dir));
-            const spec = d.files;
+            const { spec, total, why } = allow;
             if (!spec && files.length) throw new Refusal(400, 'tools.run.invalid', `${d.id} takes no files.`);
             if (spec && (files.length < spec.min || files.length > spec.max)) {
-                throw new Refusal(400, 'tools.run.invalid', `${d.id} takes ${spec.min === spec.max ? spec.min : `${spec.min} to ${spec.max}`} file${spec.max === 1 ? '' : 's'}; this request has ${files.length}.`);
+                throw new Refusal(400, 'tools.run.invalid', `${d.id} takes ${spec.min === spec.max ? spec.min : `${spec.min} to ${spec.max}`} file${spec.max === 1 ? '' : 's'}${why}; this request has ${files.length}.`);
             }
             if (spec && spec.maxBytes) {
                 const big = files.find(f => (f.size || 0) > spec.maxBytes);
-                if (big) throw new Refusal(413, 'tools.file.too_large', `${big.name} is over ${Math.round(spec.maxBytes / 1024 / 1024)} MB, the limit for ${d.id}.`);
+                if (big) throw new Refusal(413, 'tools.file.too_large', `${big.name} is over ${MB(spec.maxBytes)} MB, the limit for ${d.id}${why}.`);
+            }
+            if (total && files.reduce((n, f) => n + (f.size || 0), 0) > total) {
+                throw new Refusal(413, 'tools.file.too_large', `Together the files are over ${MB(total)} MB, the limit for ${d.id}${why || ' without an account'}.`);
             }
             // The bytes against files.accept (hard; a misleading name or type is corrected).
             if (spec && !guard.checkFiles(req, res, files, spec.accept, d.id)) return undefined;
@@ -472,6 +529,14 @@ function createRunApi(o) {
             if (wait > 0) await waitFor(system, row.id, wait, res);
             const fresh = (await system.get(row.id)) || row;
             const body = await runView(system, d, fresh);
+            // tools.run@1 keeps url and location bare, so the keyed links go in a Link header.
+            if (linkKey) {
+                const k = `?key=${encodeURIComponent(linkKey)}`;
+                const links = ((body.result && body.result.files) || []).map(f => `<${f.url}${k}>; rel="enclosure"; type="${String(f.mime).replace(/[^\w.+/-]/g, '')}"`);
+                if (body.location) links.push(`<${body.location}${k}>; rel="monitor"`);
+                if (links.length) res.setHeader('Link', links.join(', '));
+            }
+            if (bytes && body.state === 'succeeded') return await sendResultFile(req, res, system, fresh, body);
             const headers = replayed ? { 'Idempotent-Replayed': 'true' } : {};
             if (body.location) headers.Location = body.location;
             return send(res, replayed || !body.location ? 200 : 202, body, headers);
@@ -554,8 +619,9 @@ function createRunApi(o) {
                 if (bad) throw new Refusal(bad.status === 413 ? 413 : 400, bad.status === 413 ? 'tools.input.too_large' : 'tools.run.invalid', bad.status === 413 ? 'The request body is larger than 1 MB.' : 'The body is not valid JSON.');
             }
             let uploads = [];
+            const allow = allowanceOf(d, c);
             if (multipart) {
-                const err = await new Promise((resolve) => o.jobs.receive(d)(req, res, (e) => resolve(e || null)));
+                const err = await new Promise((resolve) => o.jobs.receive({ ...d, files: allow.spec, why: allow.why })(req, res, (e) => resolve(e || null)));
                 uploads = uploadsOf(req);
                 if (err) { for (const f of uploads) if (f.path) fs.unlink(f.path, () => {}); throw err.refusal ? err : new Refusal(400, 'tools.run.invalid', err.message); }
             }
@@ -567,7 +633,7 @@ function createRunApi(o) {
             const errors = o.validate(d, fields.input);
             if (errors.length) { for (const f of uploads) if (f.path) fs.unlink(f.path, () => {}); throw new Refusal(422, 'tools.input.invalid', `The input does not match ${d.id}'s input schema (GET /api/v1/tools/${d.id}/schema).`, { errors }); }
             if (mode === 'inline') return await runInline(req, res, d, c, fields, t0);
-            return await runJob(req, res, d, c, fields, uploads);
+            return await runJob(req, res, d, c, fields, uploads, allow);
         } catch (err) {
             if (err && err.refusal) return answerRefusal(req, res, err);
             log.error(`[Run] ${id}:`, err && err.message);
@@ -611,8 +677,8 @@ function createRunUploads(multer, dir) {
         const mw = byTool.get(k);
         return (req, res, next) => mw(req, res, (err) => {
             if (!err) return next();
-            if (err.code === 'LIMIT_FILE_SIZE') return next(new Refusal(413, 'tools.file.too_large', `A file is over ${Math.round(maxBytes / 1024 / 1024)} MB, the limit for ${d.id}.`));
-            if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') return next(new Refusal(400, 'tools.run.invalid', `${d.id} takes at most ${max} file${max === 1 ? '' : 's'}, as "file" parts.`));
+            if (err.code === 'LIMIT_FILE_SIZE') return next(new Refusal(413, 'tools.file.too_large', `A file is over ${Math.round(maxBytes / 1024 / 1024)} MB, the limit for ${d.id}${d.why || ''}.`));
+            if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') return next(new Refusal(400, 'tools.run.invalid', `${d.id} takes at most ${max} file${max === 1 ? '' : 's'}${d.why || ''}, as "file" parts.`));
             return next(new Refusal(400, 'tools.run.invalid', err.message));
         });
     };
@@ -671,6 +737,7 @@ function satelliteRunApi(o) {
         guard: o.guard, contracts: o.contracts, snapshot: o.snapshot, log: o.log,
         validate: createInputValidator(o.Ajv, o.addFormats),
         runs: (d) => (d.execution === 'job' && d.run && d.run.job ? 'job' : null),
+        noAccount: true,
         jobs: {
             system: o.system,
             limiters: o.limiters || [],
@@ -693,4 +760,4 @@ function ajvFrom(appRequire) {
     return { Ajv: Ajv.default || Ajv, addFormats: addFormats && (addFormats.default || addFormats) };
 }
 
-module.exports = { ajvFrom, createRunApi, satelliteRunApi, createRunUploads, createSiblingFetch, createInputValidator, createTtlStore, readRequest, isRunPath, asksDryRun, dryRunOf, Refusal, RUN_RE };
+module.exports = { ajvFrom, noAccountFiles, NO_ACCOUNT, createRunApi, satelliteRunApi, createRunUploads, createSiblingFetch, createInputValidator, createTtlStore, readRequest, isRunPath, asksDryRun, dryRunOf, Refusal, RUN_RE };

@@ -14,6 +14,15 @@ const C = 'https://openvibe.network/contracts/tools';
 const ref = (name) => ({ $ref: `${C}/${name}.v1.json` });
 const problem = { description: 'RFC 9457 problem (application/problem+json)', content: { 'application/problem+json': { schema: { type: 'object', required: ['type', 'title', 'status'], properties: { type: { type: 'string' }, title: { type: 'string' }, status: { type: 'integer' }, code: { type: 'string' }, detail: { type: 'string' } } } } } };
 const idParam = { name: 'id', in: 'path', required: true, schema: { type: 'string', pattern: '^[a-z][a-z0-9-]{0,39}$' } };
+const { noAccountFiles } = require('../../_shared/tools/run');
+const mb = (bytes) => `${Math.round(bytes / 1048576)} MB`;
+/** Who may run t, in words: a job tool with files also runs without an account, with a smaller allowance. */
+function whoRuns(t) {
+    const cap = `Capability ${t.auth ? t.auth.capability : 'tools.tool.run'}`;
+    const open = noAccountFiles(t);
+    if (open) return `${cap} (no account needed for ${open.max === 1 ? 'one file' : `up to ${open.max} files`} of ${mb(open.total)}${open.max > 1 ? ' together' : ''}, on the lowest quota tier${open.more ? `; a token or a sign-in takes up to ${t.files.max}, ${mb(t.files.maxBytes)} each` : ''}).`;
+    return `${cap}${t.auth && t.auth.anonymous ? ' (anonymous callers allowed, on the lowest quota tier)' : ' (a token or browser session is required)'}.`;
+}
 const jobParam = { name: 'id', in: 'path', required: true, schema: { type: 'string', pattern: '^job_[0-9A-HJKMNP-TV-Z]{26}$' } };
 
 function runPath(t) {
@@ -23,13 +32,13 @@ function runPath(t) {
     const body = withFiles
         ? { 'multipart/form-data': { schema: { type: 'object', required: ['file'], properties: { file: { type: 'array', items: { type: 'string', format: 'binary' }, minItems: t.files.min || 0, maxItems: t.files.max }, input: { type: 'string', description: 'JSON of the input object' }, wait_ms: { type: 'integer' }, idempotency_key: { type: 'string' } } } } }
         : { 'application/json': { schema: json, ...(t.examples && t.examples[0] ? { example: { input: t.examples[0].input } } : {}) } };
-    const security = t.auth && t.auth.anonymous ? [{}, { bearer: [] }] : [{ bearer: [] }];
+    const security = (t.auth && t.auth.anonymous) || noAccountFiles(t) ? [{}, { bearer: [] }] : [{ bearer: [] }];
     return {
         post: {
             operationId: `run_${t.id.replace(/-/g, '_')}`,
             summary: `${t.name}: ${t.summary}`.slice(0, 200),
             tags: [t.family],
-            description: [`Capability ${t.auth ? t.auth.capability : 'tools.tool.run'}${t.auth && t.auth.anonymous ? ' (anonymous callers allowed, on the lowest quota tier)' : ' (a token or browser session is required)'}.`,
+            description: [whoRuns(t),
                 `Runs as a ${t.execution === 'job' ? `job (${t.run && t.run.job ? t.run.job.type : 'job'}): 202 with the job unless it finishes within wait_ms` : 'direct call'}; timeout ${t.limits.timeoutMs} ms.`,
                 t.egress ? 'Reaches out to the host you name; throttled per target.' : null].filter(Boolean).join(' '),
             security,
