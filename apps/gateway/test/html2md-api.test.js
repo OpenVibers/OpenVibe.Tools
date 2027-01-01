@@ -10,6 +10,7 @@
 //   • padded-numeric: a numeric reference takes every digit, &#00008531; is ⅓; the value is bounded
 //   • cells, rows and row groups left open end as a browser ends them (<td>a<td>b is two cells)
 //   • an unquoted value keeps its slash and the tag stays open: <a href=/docs/>Help</a> is the link Help
+//   • implied-body: </head> and <body> may both be left out, as HTML permits; body content ends the head
 //   • the reader (server/dev/reader.js) walks the same tree
 const assert = require('assert');
 const fs = require('fs');
@@ -141,6 +142,22 @@ const RICH = [
         assert.deepStrictEqual([kids('<a href=/docs/>x</a>'), kids('<a href=/docs/ />x'), kids('<a href="/docs/"/>x'), kids('<x y/>z')], [1, 0, 0, 0], 'only a / after the last attribute self-closes');
         assert.strictEqual(T.parse('<a href=/docs/>x</a>').children[0].attrs.href, '/docs/');
 
+        // implied-body: HTML lets a page leave out </head> and <body>; the first body content ends the head and
+        // begins the body, as a browser reads it, so the paragraph is not dropped with the head. A <body> tag
+        // that comes later only adds attributes, and a <head> after body content is ignored.
+        const IMPLIED_BODY = '<!doctype html><html><head><title>T</title><p>Hi</p></html>';
+        for (const h of [IMPLIED_BODY, IMPLIED_BODY.replace('<p>', '</head><p>'), IMPLIED_BODY.replace('<p>', '<body><p>')]) {
+            assert.strictEqual(await run({ text: h }), 'Hi', `the API keeps the body: ${h}`);
+            assert.strictEqual(page.P.html2md(h), 'Hi', `the page gives the same: ${h}`);
+        }
+        const loose2 = '<html><head><meta charset=utf-8>\n<title>T</title>Hi <b>there</b><body class=x><p>More</p>';
+        assert.strictEqual(await run({ text: loose2 }), 'Hi **there**\n\nMore', 'text ends the head too');
+        assert.strictEqual(page.P.html2md(loose2), 'Hi **there**\n\nMore', 'the page gives the same');
+        const bodyOf = (h) => T.find(T.parse(h), n => n.tag === 'body');
+        assert.strictEqual(bodyOf(loose2).attrs.class, 'x', 'a later <body> adds its attributes');
+        assert.strictEqual(T.find(T.parse(IMPLIED_BODY), n => n.tag === 'head').children.map(c => c.tag).join(), 'title', 'the head holds only the title');
+        assert.strictEqual(page.P.html2md('<p>x</p><head><title>t</title></head><p>y</p>'), 'x\n\ny', 'a <head> after body content is ignored');
+
         // Deep nesting is flattened, not a stack overflow.
         const deep = '<div>'.repeat(5000) + 'deep' + '</div>'.repeat(5000);
         assert.strictEqual(await run({ text: deep }), 'deep');
@@ -155,6 +172,8 @@ const RICH = [
     assert.strictEqual(readHtml('<main><h1>&Eacute;cole</h1><p>&Ccedil;a</p></main>').text, '# \u00c9cole\n\n\u00c7a', 'the reader keeps accented capitals');
     const q = readHtml('<main><h1>&frac13; cup</h1><p><a href="/q?a=1&amp;copy=2&amp;amp;x">q</a></p></main>', { baseUrl: 'https://x.example/' });
     assert.deepStrictEqual([q.title, q.text], ['\u2153 cup', '# \u2153 cup\n\n[q](https://x.example/q?a=1&copy=2&amp;x)'], 'the reader reads the table and decodes a value once');
+    const r = readHtml('<!doctype html><html><head><title>T</title><p>Hi</p></html>');
+    assert.deepStrictEqual([r.title, r.text], ['T', 'Hi'], 'the reader keeps a body whose <body> and </head> are left out');
     assert.strictEqual(readHtml('<main><table><tr><th>Name<th>Size<tr><td>a.txt<td>2 KB</table></main>').text, 'Name | Size\n\na.txt | 2 KB', 'the reader ends unclosed rows');
     console.log('HTML to Markdown by API: the example and a rich page run, the page gives the same answer with no DOM, deep nesting is flattened');
 })().catch((err) => { console.error(err); process.exit(1); });

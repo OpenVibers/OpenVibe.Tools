@@ -3,8 +3,8 @@
 //
 // parse(html) → { tag: '#root', children } where an element is { tag, attrs, children, parent } and
 // text is { text } (entities decoded). A forgiving tokenizer: void elements, raw-text elements,
-// implied </p>, </li>, </td>, </th>, </tr> and row-group ends, comments dropped, nesting past 256
-// flattened into the parent (no recursion blow-ups). The reader (server/dev/reader.js) and HTML to Markdown (public/js/dev-engine.js) walk it.
+// implied </p>, </li>, </td>, </th>, </tr> and row-group ends, an implied </head> and <body> where body
+// content begins, comments dropped, nesting past 256 flattened into the parent (no recursion blow-ups). The reader (server/dev/reader.js) and HTML to Markdown (public/js/dev-engine.js) walk it.
 // ═══════════════════════════════════════════════════════════════
 (function (root) {
 'use strict';
@@ -24,6 +24,10 @@ const IMPLIED = {
     tr: sets({ keep: ['thead', 'tbody', 'tfoot', 'table'] }),
     thead: GROUP, tbody: GROUP, tfoot: GROUP,
 };
+// What the head holds. Any other start tag, or text that is not white space, ends an open <head> (its
+// </head> may be left out) and begins the body (so may its <body>), as a browser reads them: in
+// <head><title>T</title><p>Hi</p> the paragraph is in the body. A later <body> tag only adds attributes.
+const HEAD = new Set(['base', 'basefont', 'bgsound', 'link', 'meta', 'title', 'noscript', 'noframes', 'style', 'script', 'template']);
 const MAX_DEPTH = 256;          // deeper nesting is flattened into the parent: no recursion blow-ups
 
 // Named references are read as a browser reads them, from the whole case-sensitive table of the HTML
@@ -290,7 +294,25 @@ function parse(html) {
     const root = { tag: '#root', attrs: {}, children: [], parent: null };
     let cur = root, depth = 0;
     const open = [];                       // element stack (cur is its top)
-    const pushText = (t) => { if (t) cur.children.push({ text: decodeEntities(t) }); };
+    let head = null, body = null;          // the document's <head> and <body>, given or implied
+    let content = false;                   // body content seen: a <head> after it is ignored
+    const setCur = (n) => { const i = open.indexOf(n); open.length = i + 1; cur = n; depth = open.length; };
+    // Body content begins: end an open <head>; after a head, put the content in a <body>, implied if need be.
+    const beginBody = () => {
+        if (body || !head) return;
+        if (cur === head) setCur(head.parent);
+        if (cur !== head.parent) return;
+        body = { tag: 'body', attrs: {}, children: [], parent: cur };
+        cur.children.push(body); open.push(body); cur = body; depth++;
+    };
+    const pushText = (t) => {
+        if (!t) return;
+        if (/[^\t\n\f\r ]/.test(t)) {
+            content = true;
+            if (!body && head && (cur === head || cur === head.parent)) beginBody();
+        }
+        cur.children.push({ text: decodeEntities(t) });
+    };
     const tokens = /<!--[\s\S]*?(?:-->|$)|<![^>]*>|<\?[^>]*>|<\/([a-zA-Z][^\s>\/]*)[^>]*>|<([a-zA-Z][^\s>\/]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>/g;
     let last = 0, m;
     while ((m = tokens.exec(html))) {
@@ -304,6 +326,15 @@ function parse(html) {
         } else if (m[2]) {                                    // <tag ...>
             const name = m[2].toLowerCase();
             const { attrs, selfClose } = parseAttrs(m[3] || '');
+            if (name === 'head') {                            // a second <head>, or one after body content, is ignored
+                if (head || body || content) continue;
+            } else if (name === 'body') {
+                if (body) { for (const k in attrs) if (body.attrs[k] === undefined) body.attrs[k] = attrs[k]; continue; }
+                if (head && cur === head) setCur(head.parent);
+            } else if (!HEAD.has(name) && name !== 'html' && name !== 'frameset') {
+                content = true;
+                if (head && !body && (cur === head || cur === head.parent)) beginBody();
+            }
             // Implied end tags, as a browser reads them: a new <li> closes the open one in the same list, a new
             // cell the open cell of its row, a new row the open row, a new row group the open group of its
             // table; a new block closes an open <p>. A nested list or table is its own scope.
@@ -321,6 +352,8 @@ function parse(html) {
             }
             const node = { tag: name, attrs, children: [], parent: cur };
             cur.children.push(node);
+            if (name === 'head') head = node;
+            else if (name === 'body' && !body) body = node;
             if (VOID.has(name) || (selfClose && !RAW.has(name))) continue;
             if (RAW.has(name)) {                              // everything up to the matching close tag is text
                 const close = new RegExp('</' + name + '\\s*>', 'ig');
