@@ -39,19 +39,20 @@ const ok = (xml, out, what) => assert.strictEqual(E.xmlMinify(xml), out, what);
 ok('<名前>1</名前>', '<名前>1</名前>', 'a name that starts with a non-ASCII letter');
 ok('<données><élément attribut="é">x</élément></données>', '<données><élément attribut="é">x</élément></données>');
 ok('<!DOCTYPE r SYSTEM "x>y.dtd">\n<r/>', '<!DOCTYPE r SYSTEM "x>y.dtd"><r/>', 'a > in the DOCTYPE system literal');
-ok('<!DOCTYPE r [\n  <!ENTITY e "a]>b">\n  <!-- ] > -->\n]>\n<r>&e;</r>', '<!DOCTYPE r [\n  <!ENTITY e "a]>b">\n  <!-- ] > -->\n]><r>&e;</r>', '] and > in an entity value and a comment of the internal subset; the entity is declared');
-ok('<?xml version="1.0"?>\n<!-- c -->\n<a xmlns:p="urn:p">\n  <p:b p:x="1 &amp; &#x41;"/>\n  <![CDATA[ <kept>  ]]>\n</a>', '<?xml version="1.0"?><a xmlns:p="urn:p"><p:b p:x="1 &amp; &#x41;"/><![CDATA[ <kept>  ]]></a>', 'namespaces, references, CDATA kept');
+ok('<!DOCTYPE r [\n  <!ENTITY e "a]>b">\n  <!-- ] > -->\n]>\n<r>&e;</r>', '<!DOCTYPE r [\n  <!ENTITY e "a]>b">\n  <!-- ] > -->\n]>\n<r>&e;</r>', '] and > in an entity value and a comment of the internal subset; the entity is declared');
+ok('<?xml version="1.0"?>\n<!-- c -->\n<a xmlns:p="urn:p">\n  <p:b p:x="1 &amp; &#x41;"/>\n  <![CDATA[ <kept>  ]]>\n</a>', '<?xml version="1.0"?><a xmlns:p="urn:p"><p:b p:x="1 &amp; &#x41;"/>\n  <![CDATA[ <kept>  ]]>\n</a>', 'namespaces, references, CDATA kept');
 ok('\uFEFF<r> x <!-- c --> y </r>', '<r> x  y </r>', 'a BOM and text around a comment');
-ok('<a>\n  <![CDATA[Hello]]> <!-- c --><![CDATA[world]]>\n</a>', '<a><![CDATA[Hello]]> <![CDATA[world]]></a>', 'the space between two CDATA sections is text; the indentation around them goes');
+ok('<a>\n  <![CDATA[Hello]]> <!-- c --><![CDATA[world]]>\n</a>', '<a>\n  <![CDATA[Hello]]> <![CDATA[world]]>\n</a>', 'a space beside a CDATA section may be text: it stays');
 ok('<a><![CDATA[Hello]]> <b>world</b></a>', '<a><![CDATA[Hello]]> <b>world</b></a>', 'a space after CDATA on the same line stays');
 ok('<a><b>Hello</b> <![CDATA[world]]></a>', '<a><b>Hello</b> <![CDATA[world]]></a>', 'and one before it');
 ok('<a><![CDATA[Hello]]><b>world</b></a>', '<a><![CDATA[Hello]]><b>world</b></a>', 'no space, none made');
-ok('<a xml:space="preserve">\n  <![CDATA[Hello]]>\n<b> </b>\n<c xml:space="default">\n  <d/>\n</c>\n</a>', '<a xml:space="preserve">\n  <![CDATA[Hello]]>\n<b> </b>\n<c xml:space="default"><d/></c>\n</a>', 'xml:space keeps every space inside, until default');
+ok('<a xml:space="preserve">\n  <![CDATA[Hello]]>\n<b> </b>\n<c xml:space="default">\n  <d/>\n</c>\n</a>', '<a xml:space="preserve">\n  <![CDATA[Hello]]>\n<b> </b>\n<c xml:space="default">\n  <d/>\n</c>\n</a>', 'a document that names xml:space keeps every space it has');
 ok('<a xml:space="pre&#115;er&#x76;e"><![CDATA[Hello]]>\n<b>world</b></a>', '<a xml:space="pre&#115;er&#x76;e"><![CDATA[Hello]]>\n<b>world</b></a>', 'its value may be written with references');
 {
     const dtd = '<!DOCTYPE a [<!ATTLIST a xml:space (default|preserve) "preserve">]>';
     ok(dtd + '<a>\n<b/>\n</a>', dtd + '<a>\n<b/>\n</a>', 'the DOCTYPE may give it');
-    ok(dtd + '<a xml:space="default">\n<b/>\n</a>', dtd + '<a xml:space="default"><b/></a>', 'what the element says itself comes first');
+    ok(dtd + '<a xml:space="default">\n<b/>\n</a>', dtd + '<a xml:space="default">\n<b/>\n</a>', 'a document with rules of its own keeps every space');
+    ok('<a title="see xml:space=default">\n<b/>\n</a>', '<a title="see xml:space=default">\n<b/>\n</a>', 'named anywhere: nothing is guessed');
 }
 ok('<r>x<!--c--> </r>', '<r>x </r>', 'text that runs into a comment is kept whole');
 
