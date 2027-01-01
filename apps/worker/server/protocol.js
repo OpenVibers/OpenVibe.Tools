@@ -22,4 +22,12 @@ function bytes(file) {
     if (!b.length || b.length > MAX_BYTES || b.toString('base64') !== file.bytes) throw new Error('file exceeds worker transfer limit');
     return b;
 }
-module.exports = { MAX_BYTES, MAX_FRAME, TYPES, hash, sign, verify, bytes };
+// A fault of the person's own file or options, as a tool says it on the host: a 4xx it chose, its tools.* code and
+// its sentence. Cancel (409), too many (429) and timeouts (408) are never the person's fault here.
+function problem(p) {
+    if (!p || typeof p !== 'object' || !Number.isInteger(p.status) || p.status < 400 || p.status > 499 || [408, 409, 429].includes(p.status)) return null;
+    if (typeof p.code !== 'string' || !/^tools\.[a-z0-9_.]{1,80}$/.test(p.code) || p.code === 'tools.job.cancelled') return null;
+    if (typeof p.detail !== 'string' || !p.detail.trim() || p.detail.length > 500 || /[\u0000-\u001f\u007f]/.test(p.detail)) return null;
+    return { status: p.status, code: p.code, detail: p.detail };
+}
+module.exports = { MAX_BYTES, MAX_FRAME, TYPES, hash, sign, verify, bytes, problem };

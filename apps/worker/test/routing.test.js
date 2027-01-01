@@ -35,7 +35,7 @@ const worker = (id, free = 2, latency_ms = 10) => ({ id, location: 'home', free,
         seen = []; connections.delete('b');
         const fallback = await router.route('test', signal); assert.equal(fallback.mode, 'host'); assert.equal(fallback.attempts.length, 1);
         connections.set('b', b); hub.dispatch = async w => { seen.push(w.id); throw Object.assign(new Error('gone'), { code: 'worker.disconnected' }); };
-        seen = []; assert.equal((await router.route('test', signal)).mode, 'failed'); assert.equal(seen.length, 2);
+        seen = []; assert.equal((await router.route('test', signal)).mode, 'host', 'two lost workers, then the host'); assert.equal(seen.length, 2);
         hub.dispatch = async () => ({ ok: false, error: 'worker.transfer_limit' });
         assert.equal((await router.route('test', signal)).mode, 'host', 'expanded audio/PDF outputs retry on the host');
         row.type = 'yt.download'; seen = []; assert.equal((await router.route('test', signal)).mode, 'host'); assert.equal(seen.length, 0);
