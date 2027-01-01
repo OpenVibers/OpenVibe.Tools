@@ -153,9 +153,10 @@ answers for every tool; each satellite answers the same routes for its own tools
   `apps/gateway/public/js/dev-engine.js`, `apps/text/public/js/text-engine.js` and `format-engine.js`, which the
   pages load; `apps/gateway/server/dev/engines.js` and `apps/text/server/engines.js` run the same code in Node, so
   those tools say `execution: client, api: true` (the pages stay browser-only). The regex tester runs there too:
-  its worker is stopped at 3 s and the run says the pattern probably backtracks without end. Tools that need a
-  DOM or a CDN library (HTML to Markdown, the JS minifier/beautifier, the canvas graphics makers) say
-  `api: false`, as does the YouTube downloader (page-only by decision).
+  its worker is stopped at 3 s and the run says the pattern probably backtracks without end. The JS
+  minifier/beautifier run terser there (10 s, 512 KiB); the page loads the same pinned copy from the gateway's
+  `/vendor/terser@<v>/terser.min.js`. Tools that need a DOM or a canvas (HTML to Markdown, the graphics makers)
+  say `api: false`, as does the YouTube downloader (page-only by decision).
 
 ## Run API (ADR-027)
 

@@ -421,11 +421,11 @@ P.beautify=(s,m)=>DevEngine.beautify(s,m);
 
 // ── Single-purpose tools ─────────────────────────────────────
 const loadScript=(src)=>RT.loadScript(src).catch(()=>{throw new Error('Could not load the minifier. Check your connection and try again.')});
-const terser=async()=>{if(!window.Terser)await loadScript('https://cdn.jsdelivr.net/npm/terser@5/dist/bundle.min.js');return window.Terser};
+const terser=async()=>{if(!window.Terser)await loadScript('/vendor/terser@5.51.4/terser.min.js');return window.Terser};
 const saved=(a,b)=>{const x=new Blob([a]).size,y=new Blob([b]).size;return x?`${x.toLocaleString()} to ${y.toLocaleString()} bytes (${Math.max(0,Math.round((1-y/x)*100))}% smaller)`:''};
 const withNote=(code,note)=>({html:(note?'<div style="color:var(--tx2);font-size:.8rem;margin-bottom:8px">'+H(note)+'</div>':'')+'<pre style="margin:0;white-space:pre-wrap;word-break:break-word">'+H(code)+'</pre>'});
-P.jsminify=async(s,m)=>{const T=await terser();const r=await T.minify(s,m==='Whitespace only'?{compress:false,mangle:false}:{compress:true,mangle:m==='Minify + mangle'});return withNote(r.code||'',saved(s,r.code||''))};
-P.jsformat=async(s)=>{const T=await terser();const r=await T.minify(s,{compress:false,mangle:false,format:{beautify:true,comments:'all',indent_level:2}});return r.code||''};
+P.jsminify=async(s,m)=>{const o=await DevEngine.jsMinify(await terser(),s,{'Minify + mangle':'mangle','Whitespace only':'whitespace'}[m]||'minify');return withNote(o,saved(s,o))};
+P.jsformat=async(s)=>DevEngine.jsFormat(await terser(),s);
 P.cssminify=(s)=>{const o=DevEngine.cssMinify(s);return withNote(o,saved(s,o))};
 P.cssformat=(s)=>DevEngine.cssFormat(s);
 P.htmlminify=(s)=>{const o=DevEngine.htmlMinify(s);return withNote(o,saved(s,o))};

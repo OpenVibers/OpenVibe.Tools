@@ -6,9 +6,9 @@
 // pure: no DOM, no network, no storage. The browser globals it uses exist in Node 22 as well
 // (atob, btoa, escape, unescape, TextEncoder, URL, crypto.subtle, crypto.randomUUID).
 //
-// What is NOT here needs a browser: HTML to Markdown (DOMParser), HTML entity decoding (a DOM
-// element) and the terser-based JavaScript minifier and beautifier (loaded from a CDN on demand).
-// Those stay in dev.html. The regex tester is here: on the server it runs in a worker thread that is
+// What is NOT here needs a browser: HTML to Markdown (DOMParser) and HTML entity decoding (a DOM
+// element). Those stay in dev.html. The JavaScript minifier and beautifier are here, over terser: the
+// caller hands it in (the page loads the gateway's pinned copy from /vendor/, the server requires it). The regex tester is here: on the server it runs in a worker thread that is
 // stopped at the tool's time limit, so a pattern that backtracks without end cannot hold the server.
 // ═══════════════════════════════════════════════════════════════
 (function (root) {
@@ -202,6 +202,18 @@ E.curlconvert = (s, m) => {
     if (m === 'To Python') return "import requests\n\nresponse = requests." + method.toLowerCase() + "(\n    '" + url + "',\n    headers=" + JSON.stringify(hd) + ',' + (body ? "\n    data='" + body + "'," : '') + '\n)\nprint(response.json())';
     return "const https = require('https');\n\nconst req = https.request('" + url + "', {\n  method: '" + method + "',\n  headers: " + JSON.stringify(hd, null, 4).replace(/\n/g, '\n  ') + "\n}, res => {\n  let data = '';\n  res.on('data', c => data += c);\n  res.on('end', () => console.log(data));\n});\n" + (body ? "req.write('" + body + "');\n" : '') + 'req.end();';
 };
+
+// JavaScript, over terser (the caller passes it: window.Terser on the page, require('terser') on the server).
+const JS_MODES = { minify: { compress: true, mangle: false }, mangle: { compress: true, mangle: true }, whitespace: { compress: false, mangle: false } };
+/** terser's parse error names the line and column; any other failure keeps its own message. */
+async function terse(T, s, options) {
+    try { return (await T.minify(s, options)).code || ''; } catch (err) {
+        throw new Error(err && err.line ? 'Line ' + err.line + ', column ' + (err.col + 1) + ': ' + err.message : (err && err.message) || String(err));
+    }
+}
+/** mode 'minify' (default), 'mangle' (also shortens local names) or 'whitespace' (only removes space and comments). */
+E.jsMinify = (T, s, m) => terse(T, s, JS_MODES[m] || JS_MODES.minify);
+E.jsFormat = (T, s) => terse(T, s, { compress: false, mangle: false, format: { beautify: true, comments: 'all', indent_level: 2 } });
 
 // ── Frontend ─────────────────────────────────────────────────
 /** '#rrggbb' or 'rgb(r, g, b)' → { hex, r, g, b, rgb, hsl, complement }. */

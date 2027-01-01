@@ -6,8 +6,8 @@
 // The pages (public/dev.html) run the tools in the browser. A pure transform also has a server engine
 // for the API (server/dev/engines.js over public/js/dev-engine.js, named by `engine`): api true,
 // answered inline, the page unchanged. api false where the engine needs the browser: HTML to
-// Markdown (DOMParser) and the JavaScript minifier and beautifier (terser, loaded from a CDN by the
-// page). The regex tester runs isolated: its worker is stopped at a 3 s limit and the run says why
+// Markdown (DOMParser). The JavaScript minifier and beautifier run terser, the page's and the
+// server's the same pinned copy, stopped at 10 s and the pool's heap limit. The regex tester runs isolated: its worker is stopped at a 3 s limit and the run says why
 // (run/index.js reads engines.STOPPED). Open Graph fetches a URL from the server (sync, egress);
 // the webhook tester keeps request bins on the server, which a single run cannot express (api false).
 // ═══════════════════════════════════════════════════════════════
@@ -15,7 +15,8 @@
 const KiB = 1024;
 const MAX = 1024 * KiB;                       // the gateway's JSON body limit
 const obj = (properties, required = ['text']) => ({ type: 'object', additionalProperties: false, required, properties });
-const text = (description) => ({ type: 'string', maxLength: MAX, ...(description && { description }) });
+const text = (description, max = MAX) => ({ type: 'string', maxLength: max, ...(description && { description }) });
+const JS_MAX = 512 * KiB;                     // terser on more than this would pass its time limit
 const mode = (values, dflt, description) => ({ enum: values, default: dflt, ...(description && { description }) });
 const TEXT = { kind: 'text' };
 const ANYONE = { anonymous: true, capability: 'tools.tool.run' };
@@ -125,7 +126,12 @@ const SPECS = [
         route: { method: 'GET', path: '/api/dev/read', query: { url: '{url}' } },
         example: { input: { url: 'https://openvibe.tools' } },
     },
-    page('jsminify'), page('jsformat'),
+    engine('jsminify', obj({ text: text('JavaScript', JS_MAX), mode: mode(['minify', 'mangle', 'whitespace'], 'minify', 'minify: compress; mangle: also shorten local names; whitespace: only remove spaces and comments') }), TEXT,
+        { text: 'function greet(name) {\n  // say hello\n  const message = "Hello, " + name + "!";\n  console.log(message);\n  return message;\n}\ngreet("OpenVibe");' },
+        { limits: { timeoutMs: 10000, maxInputBytes: JS_MAX + 4 * KiB } }),
+    engine('jsformat', obj({ text: text('JavaScript', JS_MAX) }), TEXT,
+        { text: 'function greet(n){const m="Hello, "+n+"!";console.log(m);return m}greet("OpenVibe");' },
+        { limits: { timeoutMs: 10000, maxInputBytes: JS_MAX + 4 * KiB } }),
     engine('cssminify', obj({ text: text() }), TEXT, { text: '.a { color: #aabbcc; margin: 0px; }' }),
     engine('cssformat', obj({ text: text() }), TEXT, { text: '.a{color:red}' }),
     engine('htmlminify', obj({ text: text() }), TEXT, { text: '<!-- c -->\n<div>\n  <p>Hi</p>\n</div>' }),
