@@ -173,6 +173,36 @@ if (!global.gc) process.exit(require('node:child_process').spawnSync(process.exe
     assert.equal(hashed, 1); assert.equal(runs, 1); assert.equal(hostRuns, 0);
     assert.equal(await gotResult.promise, false, 'no success after a cancel');
     assert.equal(runtime.status().free, 1); assert.deepEqual(await fs.readdir(nodeRoot), [], 'the node keeps nothing');
+    hold = null;
+
+    // pieces::cancel-during-result-mkdir. The node has said it holds a big result and the gateway is making the
+    // directory to pull it into: the hub no longer listens for a cancel and the pieces have not started. A cancel
+    // then still reaches the node, which keeps nothing, and the host does not run the job.
+    const mkdir = fs.mkdir, toNode = [], gw = hub.connections.get(worker.id).ws, gwSend = gw.send.bind(gw);
+    let atMkdir = null;
+    fs.mkdir = async (p, ...rest) => { if (p === path.join(dir, 'results')) await atMkdir?.(); return mkdir(p, ...rest); };
+    gw.send = (data, ...rest) => { if (typeof data === 'string') toNode.push(JSON.parse(data)); return gwSend(data, ...rest); };
+    listen(); runs = 0; hostRuns = 0;
+    let waited = 0;
+    const slow = deferred();
+    atMkdir = async () => { waited++; setImmediate(slow.resolve); await slow.promise; }; // no abort: held, then on
+    const onward = await job(20);
+    assert.equal(waited, 1); assert.equal(runs, 1); assert.equal(hostRuns, 0); assert.equal(onward.receipt.worker, worker.id);
+    assert.equal(await pieces.digest(onward.out.files[0].path), onward.sha256, 'byte-exact after a held mkdir');
+    assert.equal(toNode.filter(m => m.type === 'done').length, 1, 'done'); assert.equal(toNode.filter(m => m.type === 'cancel').length, 0);
+    await gotRelease.promise; assert.deepEqual(await fs.readdir(nodeRoot), [], 'done let it go');
+    listen(); runs = 0; toNode.length = 0;
+    const early = new AbortController();
+    atMkdir = async () => { await gotResult.promise; early.abort(); }; // abort, then release mkdir
+    await assert.rejects(job(20, early.signal));
+    assert.equal(await gotResult.promise, true, 'the node had a result to hold');
+    const told = toNode.filter(m => m.type === 'cancel' || m.type === 'done');
+    assert.equal(told.length, 1, 'the node is told once'); assert.equal(told[0].type, 'cancel', 'the cancel reaches the node');
+    assert.equal(await gotCancel.promise, told[0].id);
+    assert.equal(runs, 1); assert.equal(hostRuns, 0, 'no host run');
+    assert.equal(runtime.status().free, 1); assert.deepEqual(await fs.readdir(nodeRoot), [], 'the node keeps nothing');
+    assert.deepEqual(await fs.readdir(path.join(dir, 'results')), [], 'the gateway keeps nothing');
+    fs.mkdir = mkdir; gw.send = gwSend;
     pieces.digest = digest; runtime.cancel = cancel; runtime.release = release; onSend = null; runs = 0;
 
     // The worker goes away in the middle: the host finishes the job.
@@ -208,5 +238,5 @@ if (!global.gc) process.exit(require('node:child_process').spawnSync(process.exe
     worker.ws.terminate(); hub.close(); router.close(); await runtime.close();
     await new Promise(r => server.close(r));
     await fs.rm(dir, { recursive: true, force: true }); await fs.rm(nodeRoot, { recursive: true, force: true });
-    console.log(`pieces: checksums, a broken piece again, cancel, a lost worker, flat memory at 90 MiB (peak +${Math.round(peak / MiB)} MiB), the node/host choice, a cancel while the node hashes its result and the choice for the worker that gets the file passed`);
+    console.log(`pieces: checksums, a broken piece again, cancel, a lost worker, flat memory at 90 MiB (peak +${Math.round(peak / MiB)} MiB), the node/host choice, a cancel while the node hashes its result, a cancel while the gateway makes the result directory and the choice for the worker that gets the file passed`);
 })().catch(e => { console.error(e); process.exit(1); });

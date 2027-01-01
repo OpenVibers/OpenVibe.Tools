@@ -90,11 +90,17 @@ function createRouter({ hub, store, db, now = Date.now, measure = createMeasure(
                 const started = now();
                 const attempt = { worker: worker.id, location: worker.location, took_ms: 0, state: 'failed' };
                 attempts.push(attempt);
+                // From the moment the node says it has a result until it hears done, one handler covers the handoff:
+                // an abort at any await (the result directory, a piece) and any failure tell the node to let it go.
+                let held = null;
+                const stop = () => { if (!held) return; const job = held; held = null; try { worker.ws.send(JSON.stringify({ type: 'cancel', id: job })); } catch { /* gone */ } worker.link.drop(job); };
                 // Commit the assignment before sending bytes so cancellation/restart receipts retain its location.
                 await db.prepare('INSERT INTO tool_worker_attempts (job_id,job_attempt,attempt,worker_id,location,took_ms,state,at) VALUES (?,?,?,?,?,0,?,?) ON CONFLICT DO NOTHING').run(id, Number(row.attempts), n, worker.id, worker.location, 'running', started);
                 try {
                     if (signal.aborted) throw new Error('cancelled');
                     const reply = await hub.dispatch(worker, big ? { type: row.type, input, files, source: pieced } : { type: row.type, input, files }, signal);
+                    if (reply.ok) { held = reply.job; signal.addEventListener('abort', stop, { once: true }); }
+                    if (signal.aborted) throw new Error('cancelled'); // aborted after the hub let go, before this listener
                     const t = reply.timing || {};
                     if (t.received) measure.line(worker.id, 'up', total, t.received - t.sent);
                     attempt.took_ms = now() - started;
@@ -116,14 +122,13 @@ function createRouter({ hub, store, db, now = Date.now, measure = createMeasure(
                         const ref = crypto.randomBytes(16).toString('hex'), file = path.join(dir, ref), started = now();
                         await fs.mkdir(dir, { recursive: true, mode: 0o700 });
                         made.push(file);
-                        const stop = () => { try { worker.ws.send(JSON.stringify({ type: 'cancel', id: reply.job })); } catch { /* gone */ } worker.link.drop(reply.job); };
-                        signal.addEventListener('abort', stop, { once: true });
-                        try { await pieces.receive({ pull: n => worker.link.pull(reply.job, 1, i, n), size: f.size, sha256: f.sha256, file, signal }); }
-                        finally { signal.removeEventListener('abort', stop); }
+                        await pieces.receive({ pull: n => worker.link.pull(reply.job, 1, i, n), size: f.size, sha256: f.sha256, file, signal });
                         down += f.size; downMs += now() - started;
                         refs.set(ref, { file, size: f.size, at: now() });
                         result.files[i] = { name: f.name, mime: f.mime, size: f.size, sha256: f.sha256, ref };
                     }
+                    if (signal.aborted) throw new Error('cancelled');
+                    held = null; signal.removeEventListener('abort', stop);
                     if (down) { measure.line(worker.id, 'down', down, downMs); try { worker.ws.send(JSON.stringify({ type: 'done', id: reply.job })); } catch { /* the node lets it go in ten minutes */ } }
                     else if (t.sending) measure.line(worker.id, 'down', size, t.at - t.sending);
                     made.length = 0;
@@ -135,6 +140,7 @@ function createRouter({ hub, store, db, now = Date.now, measure = createMeasure(
                     attempt.state = signal.aborted ? 'cancelled' : err.code === 'worker.disconnected' ? 'disconnected' : 'failed';
                     if (signal.aborted) return { mode: 'failed', attempts };
                 } finally {
+                    signal.removeEventListener('abort', stop); stop(); // not handed over whole: the node keeps nothing
                     await db.prepare('UPDATE tool_worker_attempts SET took_ms=?,state=?,at=? WHERE job_id=? AND job_attempt=? AND attempt=? AND state=?').run(attempt.took_ms, attempt.state, now(), id, Number(row.attempts), n, 'running');
                 }
             }
