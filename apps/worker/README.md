@@ -19,7 +19,7 @@ sudo bash install.sh --worker-id WORKER_ID --token-file /private/path/worker-tok
 
 The id above is a placeholder, not a credential. The installer copies the credential to `/etc/openvibe-tools-worker/token` (root-only), then systemd supplies it through `LoadCredential`. Remove your temporary token file after installation. The root-only config contains the id, gateway and slots, never the token. A trusted alternative gateway can be selected with `--gateway https://your-gateway.example`.
 
-4. Check `systemctl status openvibe-tools-worker` and confirm the worker appears with free slots in the owner console. Enable routing there when ready. Default order is home, then host. Drain before planned maintenance; a disconnect retries a job once elsewhere.
+4. Check `systemctl status openvibe-tools-worker` and confirm the worker appears with free slots in the owner console. Enable routing there when ready. Default order is home, then host. Drain before planned maintenance. A failure that is the person's own (an unreadable file, a bad option) comes back with the tool's code and sentence, as from the host; any other failure (a disconnect, a missing program, a full disk, a crash, a timeout) goes once to another worker and then to the host before anybody sees an error.
 
 ## Updates and maintenance
 
@@ -41,4 +41,4 @@ For an already installed checkout: `node apps/worker/server/index.js --dry-run`.
 
 ## Routing API
 
-The owner can GET/PUT `/api/v1/owner/worker-routing` with `{ "enabled": false, "order": ["home", "host"] }`; mutations require the owner and same origin. Order entries may name a worker id. Workers within a group rank by free slots, then recent latency. Run requests accept `X-Tools-Prefer: auto|home|host`; `host` stays on the host and `home` respects owner order. Receipts are at `result.data.execution` on success or `error.execution` on failure/cancellation. See [the API guide](https://openvibe.tools/developers#worker-routing).
+The owner routes need `OWNER_USERNAME` in the gateway's environment; with it unset they are closed. The owner can GET/PUT `/api/v1/owner/worker-routing` with `{ "enabled": false, "order": ["home", "host"] }`; mutations require the owner and same origin. Order entries may name a worker id. Workers within a group rank by free slots, then recent latency. Run requests accept `X-Tools-Prefer: auto|home|host`; `host` stays on the host and `home` respects owner order. Receipts are at `result.data.execution` on success or `error.execution` on failure/cancellation. See [the API guide](https://openvibe.tools/developers#worker-routing).
