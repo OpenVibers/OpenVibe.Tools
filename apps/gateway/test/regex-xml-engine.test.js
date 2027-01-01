@@ -43,6 +43,9 @@ ok('<!DOCTYPE r [\n  <!ENTITY e "a]>b">\n  <!-- ] > -->\n]>\n<r>&e;</r>', '<!DOC
 ok('<?xml version="1.0"?>\n<!-- c -->\n<a xmlns:p="urn:p">\n  <p:b p:x="1 &amp; &#x41;"/>\n  <![CDATA[ <kept>  ]]>\n</a>', '<?xml version="1.0"?><a xmlns:p="urn:p"><p:b p:x="1 &amp; &#x41;"/><![CDATA[ <kept>  ]]></a>', 'namespaces, references, CDATA kept');
 ok('\uFEFF<r> x <!-- c --> y </r>', '<r> x  y </r>', 'a BOM and text around a comment');
 ok('<a>\n  <![CDATA[Hello]]> <!-- c --><![CDATA[world]]>\n</a>', '<a><![CDATA[Hello]]> <![CDATA[world]]></a>', 'the space between two CDATA sections is text; the indentation around them goes');
+ok('<a><![CDATA[Hello]]> <b>world</b></a>', '<a><![CDATA[Hello]]> <b>world</b></a>', 'a space after CDATA on the same line stays');
+ok('<a><b>Hello</b> <![CDATA[world]]></a>', '<a><b>Hello</b> <![CDATA[world]]></a>', 'and one before it');
+ok('<a><![CDATA[Hello]]><b>world</b></a>', '<a><![CDATA[Hello]]><b>world</b></a>', 'no space, none made');
 ok('<r>x<!--c--> </r>', '<r>x </r>', 'text that runs into a comment is kept whole');
 
 // ── XML a browser rejects ──
