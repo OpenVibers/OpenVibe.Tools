@@ -19,6 +19,8 @@
 // ═══════════════════════════════════════════════════════════════
 
 const { quotas } = require('./guard/limits');
+const { noAccountFiles } = require('./tools/run');
+const { sampleFiles, resultFileName } = require('./tools/descriptor');
 
 const SITE = 'https://openvibe.tools';
 
@@ -166,7 +168,8 @@ module.exports = function createFrame({ kit, serve }) {
 
     /**
      * The folds: About the tool, Questions, and the real call from code.
-     * @param {object} rec { name, about, bullets, faq: [[q, a]], api: { path, fields, needsAccount, capability, input, build } }
+     * @param {object} rec { name, about, bullets, faq: [[q, a]], api: { path, fields, needsAccount, capability, input, build, spec } }
+     *   api.spec: a file tool's job spec (its files, execution and job): its curl line is multipart
      *   api.build: the tool takes no file, so it is a step of a tool people make (and, run for anyone, takes triggers)
      */
     function folds(rec) {
@@ -183,11 +186,25 @@ module.exports = function createFrame({ kit, serve }) {
         if (rec.api) {
             const a = rec.api;
             const lines = [`curl -X POST ${SITE}${a.path}`];
-            if (a.needsAccount) lines.push(`-H 'Authorization: Bearer $OPENVIBE_TOKEN'`);
-            lines.push(`-H 'Content-Type: application/json'`, `-d ${shq(JSON.stringify(a.payload || {}))}`);
-            const who = a.needsAccount
-                ? 'Needs a signed-in browser session or a token with <code>tools.tool.run</code>.'
-                : 'No account needed within the free limit; a token with <code>tools.tool.run</code> raises it.';
+            // A file tool (a.spec: its job spec) is one multipart POST, and runs without an account with a smaller allowance.
+            const open = a.spec ? noAccountFiles(a.spec) : null;
+            if (open) {
+                for (const f of sampleFiles(a.spec.files)) lines.push(`-F ${shq(`file=@${f.name}`)}`);
+                // The descriptor's example input (checked against its schema), not the page's empty fields.
+                const input = (a.spec.example && a.spec.example.input) || {};
+                if (Object.keys(input).length) lines.push(`-F ${shq(`input=${JSON.stringify(input)}`)}`);
+                // The result is often named like the upload, so it is saved apart from it.
+                const out = resultFileName(a.spec.output);
+                lines.push(`-H 'Accept: application/octet-stream' --fail-with-body ${out ? `-o ${out}` : '--create-dirs --output-dir result -OJ'}`);
+            } else {
+                if (a.needsAccount) lines.push(`-H 'Authorization: Bearer $OPENVIBE_TOKEN'`);
+                lines.push(`-H 'Content-Type: application/json'`, `-d ${shq(JSON.stringify(a.payload || {}))}`);
+            }
+            const who = open
+                ? `Without an account: ${open.max === 1 ? `one file up to ${size(open.total)}` : `up to ${open.max} files, ${size(open.total)} together`}. The answer is the file.${open.more ? ' A sign-in or a token with <code>tools.tool.run</code> takes more.' : ''}`
+                : a.needsAccount
+                    ? 'Needs a signed-in browser session or a token with <code>tools.tool.run</code>.'
+                    : 'No account needed within the free limit; a token with <code>tools.tool.run</code> raises it.';
             out.push(kit.fold({
                 title: 'Use it from code', meta: 'API',
                 body: `<p>Input: <code>${esc(a.fields || 'none')}</code>. ${who}</p>${kit.snippet({ code: lines.join(' \\\n  ') })}`

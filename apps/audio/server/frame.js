@@ -203,7 +203,7 @@ function frameFor(host) {
         about, faq,
         api: {
             id: apiId, path: `/api/v1/tools/${apiId}/run`, fields, payload: { input },
-            needsAccount: !!(spec && spec.auth && spec.auth.anonymous === false),
+            needsAccount: !!(spec && spec.auth && spec.auth.anonymous === false), spec,
         },
         related: relatedFor(rec),
     });

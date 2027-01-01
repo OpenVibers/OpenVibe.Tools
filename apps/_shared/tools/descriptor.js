@@ -57,18 +57,29 @@ function keywordsOf(list) {
     return out;
 }
 
+/** The files a sample run of a tool takes ({ name, mime } × files.min), named after its accepted types; [] for none. */
+function sampleFiles(f) {
+    if (!f || !(f.min > 0)) return [];
+    const mime = (f.accept || []).find(m => !m.endsWith('/*') && SAMPLE[m]) || (f.accept || []).find(m => !m.endsWith('/*'));
+    if (!mime) return [];
+    const name = SAMPLE[mime] || `file.${mime.split('/')[1].replace(/[^a-z0-9]/g, '') || 'bin'}`;
+    return Array.from({ length: f.min }, (_, i) => ({ name: f.min > 1 ? name.replace(/(\.[^.]+)$/, `-${i + 1}$1`) : name, mime }));
+}
+
+/** Where a pasted curl line saves a tool's result: result.<ext> when it makes one type, else null (the answer's name). */
+function resultFileName(output) {
+    const mime = output && Array.isArray(output.mime) && output.mime.length === 1 ? output.mime[0] : null;
+    if (!mime) return null;
+    const ext = SAMPLE[mime] ? SAMPLE[mime].split('.').pop() : mime.split('/')[1].replace(/[^a-z0-9]/g, '');
+    return ext ? `result.${ext}` : null;
+}
+
 /** The spec's example as tools.tool@1 `examples` (API tools only); a job tool's gets sample files. */
 function examplesOf(spec, api) {
     if (!api || !spec.example || !spec.example.input) return null;
     const ex = { input: clone(spec.example.input) };
-    const f = spec.files;
-    if (f && f.min > 0) {
-        const mime = (f.accept || []).find(m => !m.endsWith('/*') && SAMPLE[m]) || (f.accept || []).find(m => !m.endsWith('/*'));
-        if (mime) {
-            const name = SAMPLE[mime] || `file.${mime.split('/')[1].replace(/[^a-z0-9]/g, '') || 'bin'}`;
-            ex.files = Array.from({ length: f.min }, (_, i) => ({ name: f.min > 1 ? name.replace(/(\.[^.]+)$/, `-${i + 1}$1`) : name, mime }));
-        }
-    }
+    const files = sampleFiles(spec.files);
+    if (files.length) ex.files = files;
     return [ex];
 }
 
@@ -125,4 +136,4 @@ function publicFields(spec) {
     return out;
 }
 
-module.exports = { SITE, JSON_SCHEMA, ANYONE, compose, refForm, schemaDoc, summaryOf, publicFields, runPath, schemaUrl, docsUrl };
+module.exports = { SITE, JSON_SCHEMA, ANYONE, compose, sampleFiles, resultFileName, refForm, schemaDoc, summaryOf, publicFields, runPath, schemaUrl, docsUrl };

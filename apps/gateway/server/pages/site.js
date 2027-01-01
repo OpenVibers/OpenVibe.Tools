@@ -399,6 +399,7 @@ function search(q) {
 }
 
 // ── The API, per tool (descriptors: run path, inputs, files, auth, an example) ──
+const { noAccountFiles } = require('../../../_shared/tools/run');
 const descriptorOf = (id) => require('../registry/descriptors').snapshot().tools.find((d) => d.id === id) || null;
 const shq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 const mb = (bytes) => `${Math.round(bytes / 1048576)} MB`;
@@ -461,7 +462,8 @@ function apiSection(t, d = descriptorOf(t.id)) {
     if (!d) return '';
     if (!d.api) return `<section aria-labelledby="api-h"><div class="sec-h"><h2 id="api-h">Use it from code</h2></div><p class="sec-p">${esc(t.name)} runs on its page only and has no API. <a href="/developers">The Tools API</a> covers the tools you can call from code.</p></section>`;
     const ex = (d.examples || [])[0] || {};
-    const token = !(d.auth && d.auth.anonymous);
+    const open = noAccountFiles(d);
+    const token = !(d.auth && d.auth.anonymous) && !open;
     const lines = [`curl -X POST ${SITE}${d.run.path}`];
     if (token) lines.push(`-H 'Authorization: Bearer $OPENVIBE_TOKEN'`);
     if (d.files) {
@@ -472,8 +474,9 @@ function apiSection(t, d = descriptorOf(t.id)) {
     }
     const who = d.auth && d.auth.capability === 'tools.net.probe'
         ? 'Needs a token with <code>tools.net.probe</code>, granted to partners only; people use the page.'
-        : token ? 'Needs a signed-in browser session or a token with <code>tools.tool.run</code>.'
-            : 'No account needed: anonymous calls run on the lowest quota tier; a token with <code>tools.tool.run</code> raises it.';
+        : open ? `Without an account: ${open.max === 1 ? `one file up to ${mb(open.total)}` : `up to ${open.max} files, ${mb(open.total)} together`}, on the lowest quota tier.${open.more ? ' A sign-in or a token with <code>tools.tool.run</code> takes more.' : ''}`
+            : token ? 'Needs a signed-in browser session or a token with <code>tools.tool.run</code>.'
+                : 'No account needed: anonymous calls run on the lowest quota tier; a token with <code>tools.tool.run</code> raises it.';
     const files = d.files ? `Takes ${d.files.min === d.files.max ? d.files.min : `${d.files.min} to ${d.files.max}`} file${d.files.max === 1 ? '' : 's'}${d.files.maxBytes ? `, up to ${mb(d.files.maxBytes)} each` : ''}.` : '';
     const how = d.execution === 'job' ? 'Long work answers 202 with a job to follow; short work answers with the result.' : 'It answers with the result.';
     return `<section class="api-box" aria-labelledby="api-h"><div class="sec-h"><h2 id="api-h">Use it from code</h2></div>
@@ -794,7 +797,7 @@ const job = await tools.jobs.get(done.job.id);
 job.result.data.execution;`)}
 <p>The <code>prefer</code> SDK option is staged for the next SDK release. Until that release, send the HTTP header directly. The <a href="/api/v1/openapi.json">OpenAPI document</a> includes the header and receipt schema.</p></section>
 <section><div class="sec-h"><h2>Access and limits</h2></div>
-<ul><li><b>Anonymous</b>: most tools, on the lowest quota tier, per address. Tools that handle files people should not share anonymously (audio, PDF) need a browser session or a token.</li>
+<ul><li><b>Anonymous</b>: most tools, on the lowest quota tier, per address. Image, PDF and audio tools take one file of up to 10 MB without an account (up to three files, 10 MB together, for a tool that takes several); the answer's <code>Link</code> header holds a link to the file that works for an hour, or send <code>Accept: application/octet-stream</code> to get the file itself.</li>
 <li><b>Apps and services</b>: a token from <a href="https://openvibe.network">OpenVibe.Network</a> for audience <code>openvibe.tools</code> with <code>tools.tool.run</code> (developer sandbox apps get it by default) raises the tier.</li>
 <li><b>Network probes</b> (port checks, ping, latency) need <code>tools.net.probe</code>, granted to partners only. The YouTube downloader has no API.</li>
 <li>Every answer carries <code>RateLimit-*</code> headers; over the limit is <b>429</b> with <code>Retry-After</code>. Errors are RFC 9457 problems with a stable <code>code</code>.</li></ul></section>`;
