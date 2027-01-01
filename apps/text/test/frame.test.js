@@ -92,9 +92,10 @@ for (const [host, file] of [['watermark.openvibe.tools', 'watermark.html'], ['th
         else process.env.TOOLS_GUARD_LIMITS = savedEnv;
     }
 
-    // A tool that runs on the device only is not rate limited at all.
-    const logo = factsOf(pageOf('logo.openvibe.tools', 'logo-hub.html'));
-    assert.ok(logo.includes('No limit: it runs on your device'), 'logo: no server, so no limit to claim');
+    // A tool that runs on the device only is not rate limited at all; the logo maker has an API now, so its page says the API's.
+    const thumbnail = factsOf(pageOf('thumbnail.openvibe.tools', 'thumbnail.html'));
+    assert.ok(thumbnail.includes('No limit: it runs on your device'), 'thumbnail: no server, so no limit to claim');
+    assert.ok(factsOf(pageOf('logo.openvibe.tools', 'logo-hub.html')).some((f) => f.startsWith('API: ')), 'logo: the API\'s limit');
 }
 
 // ── The one button says the verb ──

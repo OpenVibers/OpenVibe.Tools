@@ -11,6 +11,8 @@
 //             and beautifier in another): runs that hang fill only that lane, never the pool the other engines
 //             share, and a run there never waits behind someone else's input (503 tools.busy at once, in the
 //             words of its module's BUSY), so a run stopped at the limit is stopped for its own input and says so.
+//             The picture makers (text/server/pictures.js) have a lane too: one worker and a short queue, as a
+//             picture is bounded in size and never hangs, but its canvas is memory the heap limit does not count.
 //             Cached for 10 minutes unless the spec says cacheTtlMs: 0 (random or time-dependent output).
 //   routes    the net tools and Open Graph (execution sync): the /api/net and /api/dev route that already
 //             answers the page, called in this process with the run's input as its query (spec.route),
@@ -104,7 +106,9 @@ function createGatewayRun(o) {
     // The lanes for engines that run a caller's pattern or code (see the header). Their size and queue are fixed here,
     // not read from TOOLS_WORKER_QUEUE: a queue would make a waiting run time out for another caller's input.
     const laneOf = (name) => createPool({ name: `gateway-${name}`, module: path.join(__dirname, 'engine-worker.js'), size: 2, memoryMb: 256, maxQueue: 0 });
-    const lanes = { patterns: o.lane || laneOf('patterns'), code: o.codeLane || laneOf('code') };
+    // The picture makers' lane: one canvas at a time, and a burst of pictures never slows the text tools in the pool.
+    const pictures = o.pictureLane || createPool({ name: 'gateway-pictures', module: path.join(__dirname, 'engine-worker.js'), size: 1, memoryMb: 256, maxQueue: 8 });
+    const lanes = { patterns: o.lane || laneOf('patterns'), code: o.codeLane || laneOf('code'), pictures };
     const lane = lanes.patterns;
     const mod = (s) => require(s.engines);
     const stoppedLine = (s) => (mod(s).STOPPED || {})[s.spec.engine];
@@ -210,7 +214,7 @@ function createGatewayRun(o) {
     });
 
     return {
-        handle: api.handle, stats: () => ({ ...api.stats(), engines: pool.stats(), pattern_engines: lanes.patterns.stats(), code_engines: lanes.code.stats() }),
+        handle: api.handle, stats: () => ({ ...api.stats(), engines: pool.stats(), pattern_engines: lanes.patterns.stats(), code_engines: lanes.code.stats(), picture_engines: lanes.pictures.stats() }),
         pool, lane, lanes, api, kind, close: () => Promise.all([pool.close(), ...Object.values(lanes).map(l => l.close())]),
     };
 }

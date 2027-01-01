@@ -122,7 +122,8 @@
         window.dlFont = async function(font) {
             const cvs = document.createElement('canvas');
             const text = document.getElementById('text').value || 'openvibe tools';
-            await E.render(cvs, text, { ...getOpts(font), fontSize: 128, padding: 60 });
+            const o = getOpts(font);
+            await E.render(cvs, text, E.makers.wordmark({ font, fontWeight: o.fontWeight, color: o.color }));
             const slug = text.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase().slice(0, 30);
             E.download(cvs, `${slug}-${font.replace(/\s+/g, '-').toLowerCase()}.png`, 'png');
         };

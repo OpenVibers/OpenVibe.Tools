@@ -100,14 +100,12 @@
         E.fonts.forEach(f => { const o = document.createElement('option'); o.value = f; o.textContent = f; if (f === 'Inter') o.selected = true; fontSel.appendChild(o); });
 
         function getOpts() {
-            return {
+            return E.makers.transparent({
                 font: fontSel.value,
                 fontSize: +document.getElementById('fontSize').value,
                 fontWeight: document.getElementById('fontWeight').value,
                 color: document.getElementById('color').value,
-                bg: 'transparent',
-                padding: 30,
-            };
+            });
         }
 
         let timeout;

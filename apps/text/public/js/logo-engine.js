@@ -1,13 +1,17 @@
 // ═══════════════════════════════════════════════════════════════
 // Logo.OpenVibe — Canvas-based Logo / Title / Badge Generation
 // Text rendering with effects, transparent PNG/WebP export,
-// openvibe.design font loading, preset templates. 100% client-side.
+// openvibe.design font loading, preset templates. The pages draw in the
+// browser; the run API draws the same pictures with this file on the
+// server (server/pictures.js, on a Node canvas with the same font files).
 // ═══════════════════════════════════════════════════════════════
 
 (function (root) {
 'use strict';
 
 // ── Preset templates ─────────────────────────────────────────
+// Each names one of our own fonts (openvibe.design's files; apps/text/fonts on the server), never a
+// device font: a phone has no Impact or Courier New, and the server draws with our files only.
 const PRESETS = {
     neon: {
         name: 'Neon Glow',
@@ -51,14 +55,14 @@ const PRESETS = {
         name: 'Hacker',
         bg: 'transparent',
         color: '#00ff41',
-        font: 'Courier New',
+        font: 'VT323',
         shadowColor: '#00ff41',
         shadowBlur: 12,
     },
     fire: {
         name: 'Fire',
         bg: 'transparent',
-        font: 'Impact',
+        font: 'Anton',
         gradient: ['#ff0000', '#ff6600', '#ffcc00'],
         shadowColor: '#ff3300',
         shadowBlur: 15,
@@ -68,7 +72,7 @@ const PRESETS = {
     ice: {
         name: 'Ice',
         bg: 'transparent',
-        font: 'Georgia',
+        font: 'Merriweather',
         gradient: ['#a8d8ea', '#ffffff', '#a8d8ea'],
         shadowColor: '#66ccff',
         shadowBlur: 12,
@@ -79,7 +83,8 @@ const PRESETS = {
         name: 'Long Shadow',
         bg: 'transparent',
         color: '#ffffff',
-        font: 'Arial Black',
+        font: 'Inter',
+        fontWeight: '900',
         longShadow: true,
         longShadowColor: 'rgba(0,0,0,0.3)',
         longShadowLength: 15,
@@ -96,14 +101,15 @@ const PRESETS = {
         name: 'Glitch',
         bg: 'transparent',
         color: '#ffffff',
-        font: 'Courier New',
+        font: 'VT323',
         glitch: true,
         glitchColors: ['#ff0000', '#00ffff', '#ffff00'],
     },
     gradient: {
         name: 'Rainbow Gradient',
         bg: 'transparent',
-        font: 'Arial Black',
+        font: 'Inter',
+        fontWeight: '900',
         gradient: ['#ff0000', '#ff7700', '#ffff00', '#00ff00', '#0000ff', '#8b00ff'],
         strokeColor: 'rgba(0,0,0,0.3)',
         strokeWidth: 2,
@@ -153,17 +159,26 @@ const PRESETS = {
 };
 
 // ── openvibe.design font loader ──────────────────────────────
-const loadedFonts = new Set(['Arial', 'Arial Black', 'Courier New', 'Georgia', 'Impact', 'Times New Roman', 'Verdana']);
+const deviceFonts = new Set(['Arial', 'Arial Black', 'Courier New', 'Georgia', 'Impact', 'Times New Roman', 'Verdana']);
+const sheets = new Map();   // family → the promise of its stylesheet
 
-async function loadFont(fontName) {
-    if (loadedFonts.has(fontName)) return;
+// The family's stylesheet first (until it has arrived the browser knows no such font and load() finds
+// nothing), then the weight that is drawn: a first picture in a fallback font is a wrong download.
+async function loadFont(fontName, weight = '400') {
+    if (deviceFonts.has(fontName) || typeof document === 'undefined') return;   // on the server the files are registered already
     try {
-        const link = document.createElement('link');
-        link.rel = 'stylesheet';
-        link.href = `https://openvibe.design/fonts/css2?family=${encodeURIComponent(fontName)}:wght@400;700;900&display=swap`;
-        document.head.appendChild(link);
-        await document.fonts.load(`48px "${fontName}"`);
-        loadedFonts.add(fontName);
+        if (!sheets.has(fontName)) {
+            sheets.set(fontName, new Promise((ok) => {
+                const link = document.createElement('link');
+                link.rel = 'stylesheet';
+                link.href = `https://openvibe.design/fonts/css2?family=${encodeURIComponent(fontName)}:wght@400;700;900&display=swap`;
+                link.onload = link.onerror = ok;
+                setTimeout(ok, 3000);   // a stylesheet that never answers: draw with what there is
+                document.head.appendChild(link);
+            }));
+        }
+        await sheets.get(fontName);
+        await document.fonts.load(`${weight} 48px "${fontName}"`);
     } catch (e) {
         console.warn(`Failed to load font: ${fontName}`, e);
     }
@@ -181,7 +196,7 @@ async function render(canvas, text, options = {}) {
     const lineHeight = opts.lineHeight || 1.3;
 
     // Load font
-    await loadFont(fontFamily);
+    await loadFont(fontFamily, fontWeight);
 
     // Set up font
     ctx.font = `${fontWeight} ${fontSize}px "${fontFamily}", sans-serif`;
@@ -195,8 +210,10 @@ async function render(canvas, text, options = {}) {
 
     // Resize canvas
     const extraPad = opts.bgPadding || 0;
-    canvas.width = Math.ceil(maxWidth + padding * 2 + extraPad * 2);
-    canvas.height = Math.ceil(totalHeight + padding * 2 + extraPad * 2);
+    const width = Math.ceil(maxWidth + padding * 2 + extraPad * 2), height = Math.ceil(totalHeight + padding * 2 + extraPad * 2);
+    if (opts.limit) opts.limit(width, height);   // the server refuses a picture too big to draw before it draws it
+    canvas.width = width;
+    canvas.height = height;
 
     // Re-set font after resize (canvas reset clears context)
     ctx.font = `${fontWeight} ${fontSize}px "${fontFamily}", sans-serif`;
@@ -314,6 +331,39 @@ function roundedRect(ctx, x, y, w, h, r, fill) {
     ctx.fill();
 }
 
+// ── The makers: a page's fields → what it draws ──────────────
+// The pages and the run API both use these, so the same fields give the same picture.
+
+/** The fields the title maker sets when a preset is chosen (colours as a colour input holds them). */
+function presetFields(key) {
+    const p = PRESETS[key] || {};
+    const hex = (c, or) => (c && c.startsWith('#') ? c : or);
+    const f = {};
+    if (p.font) f.font = p.font;
+    if (p.color && p.color !== 'transparent') f.color = hex(p.color, '#ffffff');
+    if (p.strokeColor) { f.strokeColor = hex(p.strokeColor, '#000000'); f.strokeWidth = p.strokeWidth || 0; } else f.strokeWidth = 0;
+    if (p.shadowColor && p.shadowColor !== 'transparent') { f.shadowColor = hex(p.shadowColor, '#000000'); f.shadowBlur = p.shadowBlur || 0; } else f.shadowBlur = 0;
+    if (p.fontWeight) f.fontWeight = p.fontWeight;
+    return f;
+}
+
+const MAKERS = {
+    // logo.openvibe.tools: a preset, at the hub's preview size
+    logo: (f) => ({ ...PRESETS[f.preset], fontSize: 64 }),
+    // wordmark: the PNG a font's card downloads
+    wordmark: (f) => ({ font: f.font, fontSize: 128, fontWeight: f.fontWeight, color: f.color, bg: 'transparent', padding: 60 }),
+    transparent: (f) => ({ font: f.font, fontSize: f.fontSize, fontWeight: f.fontWeight, color: f.color, bg: 'transparent', padding: 30 }),
+    title: (f) => ({
+        ...PRESETS[f.preset], font: f.font, fontSize: f.fontSize, fontWeight: f.fontWeight, color: f.color, bg: f.background,
+        strokeColor: f.strokeColor, strokeWidth: f.strokeWidth, shadowColor: f.shadowColor, shadowBlur: f.shadowBlur, padding: f.padding,
+    }),
+    badge: (f) => ({
+        font: f.font, fontSize: f.fontSize, fontWeight: '700', color: f.color, bg: f.background,
+        bgShape: f.shape === 'pill' ? 'roundedRect' : f.shape, bgPadding: f.padding, bgRadius: f.shape === 'circle' ? 999 : f.radius,
+        strokeColor: f.strokeColor, strokeWidth: f.strokeWidth, padding: 10,
+    }),
+};
+
 // ── Watermark rendering ──────────────────────────────────────
 async function renderWatermark(canvas, image, text, options = {}) {
     const ctx = canvas.getContext('2d');
@@ -400,6 +450,8 @@ const POPULAR_FONTS = [
 const LogoOpenVibeEngine = {
     presets: PRESETS,
     fonts: POPULAR_FONTS,
+    makers: MAKERS,
+    presetFields,
     render,
     renderWatermark,
     loadFont,

@@ -42,12 +42,13 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-text-api-'));
         assert.ok(list.count >= 22, `the text tools are advertised (${list.count})`);
         const byId = new Map(list.tools.map((d) => [d.id, d]));
         for (const id of ['count', 'fancy', 'morse', 'compare']) assert.ok(byId.has(id), `${id} is in the registry`);
-        // A tool the API runs names its run route; a page-only tool (the canvas makers) does not.
+        // A tool the API runs names its run route; a page-only tool (the thumbnail maker, a picture of your own) does not.
         assert.deepStrictEqual(byId.get('count').run, { method: 'POST', path: '/api/v1/tools/count/run', job: null });
         assert.strictEqual(byId.get('count').api, true);
         assert.strictEqual(byId.get('count').execution, 'client');
-        assert.strictEqual(byId.get('logo').api, false, 'a canvas maker has no API');
-        assert.strictEqual(byId.get('logo').run, null);
+        assert.strictEqual(byId.get('thumbnail').api, false, 'the thumbnail maker has no API');
+        assert.strictEqual(byId.get('thumbnail').run, null);
+        assert.deepStrictEqual(byId.get('logo').run, { method: 'POST', path: '/api/v1/tools/logo/run', job: null }, 'the logo maker has');
         for (const d of list.tools.filter((t) => t.api)) {
             assert.ok(d.run && d.run.path === `/api/v1/tools/${d.id}/run`, `${d.id}: an API tool names its run path`);
         }
