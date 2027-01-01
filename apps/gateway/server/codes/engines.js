@@ -8,11 +8,20 @@
 // (server/run/engine-worker.js). Input is already checked against the tool's schema; text bwip-js cannot
 // encode (a letter in an EAN-13, an ISBN with the wrong number of digits) throws, and the run fails with
 // bwip-js's reason.
+//
+// The scanner reads one picture (base64 in the input) with the page's zxing-wasm reader and options
+// (public/js/codes/read.js), its WebAssembly read from this app's node_modules, never a CDN. The bulk generator
+// makes the page's list, codes and ZIP (public/js/codes/draw.js) and answers the ZIP as base64.
 // ═══════════════════════════════════════════════════════════════
 
+const fs = require('fs');
 const bwipjs = require('bwip-js');
 const S = require('../../public/js/codes/smart.js');
-const { barText } = require('../../public/js/codes/draw.js');
+const D = require('../../public/js/codes/draw.js');
+const R = require('../../public/js/codes/read.js');
+const { detect } = require('../../../_shared/guard/sniff');
+
+const { barText } = D;
 
 // Every symbology bwip-js draws, by its id: { bcid, desc, text (a sample), opts }.
 const SYMBOLS = new Map(bwipjs.symbolList.map((s) => [s.bcid, s]));
@@ -72,7 +81,81 @@ const gtin = (len) => (t) => {
 
 const qrDraw = (payload, input) => draw(input.gs1 ? 'gs1qrcode' : 'qrcode', payload, { ...input, eclevel: input.ecc || 'M', rotate: 'N' });
 
+// ── Scan: the codes in one picture ───────────────────────────
+const SCAN = { maxBytes: 700 * 1024, maxPixels: 12e6, reads: ['image/png', 'image/jpeg', 'image/gif', 'image/bmp'] };
+const bad = (msg) => Object.assign(new Error(msg), { status: 422 });
+let zxingReady = null;
+
+/** zxing-wasm's reader, prepared once per worker from the wasm file in node_modules. */
+function zxing() {
+    if (!zxingReady) {
+        zxingReady = (async () => {
+            const Z = require('zxing-wasm/reader');
+            const wasm = fs.readFileSync(require.resolve('zxing-wasm/reader/zxing_reader.wasm'));
+            await Z.prepareZXingModule({ overrides: { wasmBinary: wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.length) }, fireImmediately: true });
+            return Z;
+        })();
+        zxingReady.catch(() => { zxingReady = null; });
+    }
+    return zxingReady;
+}
+
+/** A PNG, JPEG, GIF or BMP's width and height from its header, or null: checked before anything decodes it. */
+function pictureSize(b, mime) {
+    if (mime === 'image/png') return b.length >= 24 ? { width: b.readUInt32BE(16), height: b.readUInt32BE(20) } : null;
+    if (mime === 'image/gif') return b.length >= 10 ? { width: b.readUInt16LE(6), height: b.readUInt16LE(8) } : null;
+    if (mime === 'image/bmp') {
+        if (b.length < 26) return null;
+        return b.readUInt32LE(14) === 12 ? { width: b.readUInt16LE(18), height: b.readUInt16LE(20) } : { width: Math.abs(b.readInt32LE(18)), height: Math.abs(b.readInt32LE(22)) };
+    }
+    for (let i = 2; i + 9 < b.length;) {   // JPEG: the first start-of-frame segment
+        if (b[i] !== 0xff) return null;
+        const m = b[i + 1];
+        if (m === 0xff) { i++; continue; }
+        if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { width: b.readUInt16BE(i + 7), height: b.readUInt16BE(i + 5) };
+        i += m === 0x01 || (m >= 0xd0 && m <= 0xd8) ? 2 : 2 + b.readUInt16BE(i + 2);
+    }
+    return null;
+}
+
+async function scan({ image, max = 24 }) {
+    const buf = Buffer.from(String(image).replace(/^data:[^,]*;base64,/, '').replace(/\s+/g, ''), 'base64');
+    if (buf.length > SCAN.maxBytes) throw bad(`The picture is ${Math.round(buf.length / 1024)} KB; the scanner takes up to 700 KB. Make it smaller or crop it to the code.`);
+    const kind = detect(buf);
+    if (!kind || !SCAN.reads.includes(kind.mime)) throw bad('image is a PNG, JPEG, GIF or BMP picture as base64 (a data: URL is fine).');
+    const size = pictureSize(buf, kind.mime);
+    if (!size || !size.width || !size.height) throw bad('The picture\'s size cannot be read: the file is cut short or damaged.');
+    if (size.width * size.height > SCAN.maxPixels) throw bad(`The picture is ${size.width} × ${size.height}; the scanner takes up to 12 million pixels. Make it smaller.`);
+    const Z = await zxing();
+    const codes = R.fromZxing(await Z.readBarcodes(new Uint8Array(buf.buffer, buf.byteOffset, buf.length), R.zxingOptions({ tryHarder: true, max })));
+    return { data: { codes, ...size } };
+}
+
+// ── Bulk: a list in, a ZIP out ───────────────────────────────
+const BULK_MAX = 200;
+
+async function bulkbarcodes(input) {
+    const bcid = input.symbology || 'code128';
+    if (!SYMBOLS.has(bcid)) throw bad(`Unknown symbology "${bcid}"`);
+    const list = D.bulkValues({ sequence: input.sequence || null, text: input.text, csv: input.csv }, BULK_MAX, S.gs1CheckDigit);
+    if (!list.length) throw bad('Give text (one value a line) or a sequence.');
+    const twoD = TWO_D.test(bcid), format = input.format || 'png';
+    const files = [], failed = [];
+    for (const v of list) {
+        const o = D.bulkOptions(bcid, v.value, input.include_text !== false, twoD);
+        try {
+            if (format === 'svg') files.push({ name: `${D.slug(v.value)}.svg`, data: bwipjs.toSVG(o) });
+            else files.push({ name: `${D.slug(v.value)}.png`, data: D.pngWithDpi(await bwipjs.toBuffer({ ...o, scale: 4 }), 300) });
+        } catch (err) { failed.push({ value: v.value, error: failure(err).message }); }
+    }
+    if (!files.length) throw bad(`None of the ${list.length} values can be drawn as ${bcid}: ${failed[0].error}`);
+    const zip = Buffer.from(D.zip(files));
+    return { data: { zip: zip.toString('base64'), name: `barcodes-${files.length}.zip`, bytes: zip.length, count: files.length, format, symbology: bcid, failed } };
+}
+
 const ENGINES = {
+    scan,
+    bulkbarcodes,
     barcode,
     qr: (input) => ({ data: { ...qrDraw(input.text, input), payload: input.text } }),
     wifiqr: (input) => { const payload = S.qrPayload('wifi', input); return { data: { ...qrDraw(payload, input), payload } }; },
@@ -104,4 +187,4 @@ const ENGINES = {
     },
 };
 
-module.exports = { ENGINES, SYMBOLS, draw };
+module.exports = { ENGINES, SYMBOLS, draw, pictureSize, SCAN, BULK_MAX };

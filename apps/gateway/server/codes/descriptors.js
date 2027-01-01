@@ -3,11 +3,14 @@
 // Barcode & QR tools — what each tool is, for the tool registry (tools.tool@1 specs, ADR-027;
 // apps/_shared/tools/descriptor.js joins them with the catalogue's name, summary and hosts).
 //
-// The page (public/codes.html) draws and reads every code in the browser. The generators and the GS1
-// checker also have a server engine (server/codes/engines.js, the same bwip-js and smart.js) for the API:
-// api true, answered inline with an SVG. api false for the scanner (it reads a camera or a picture, which a
-// JSON run cannot carry) and the bulk generator (its answer is a ZIP or a print sheet).
+// The page (public/codes.html) draws and reads every code in the browser. Every tool also has a server engine
+// (server/codes/engines.js, the same bwip-js, zxing-wasm, smart.js and draw.js) for the API: api true, answered
+// inline. The generators answer an SVG; the scanner takes one picture as base64 and answers the codes in it; the
+// bulk generator answers its ZIP as base64 (the print sheet stays on the page).
 // ═══════════════════════════════════════════════════════════════
+
+const fs = require('fs');
+const path = require('path');
 
 const KiB = 1024;
 const ANYONE = { anonymous: true, capability: 'tools.tool.run' };
@@ -45,10 +48,37 @@ function engine(id, input, example, output = SVG_OUT) {
     };
 }
 
-/** A browser-only tool: api false. */
-function page(id, output) {
-    return { id, execution: 'client', api: false, input: null, files: null, output, limits: { timeoutMs: 10000 }, auth: ANYONE, quotaClass: 'tools-run', cost: 1, egress: false };
-}
+// The scanner's example: a QR code of https://openvibe.tools, drawn by bwip-js.
+const SCAN_EXAMPLE = fs.readFileSync(path.join(__dirname, 'scan-example.png')).toString('base64');
+const SCAN_OUT = {
+    kind: 'json', schema: {
+        type: 'object', required: ['codes', 'width', 'height'],
+        properties: {
+            codes: {
+                type: 'array', description: 'Every code found, as the page finds them', items: {
+                    type: 'object', required: ['text', 'format', 'label'],
+                    properties: {
+                        text: { type: 'string' }, format: { type: 'string', description: 'ZXing\'s name: QRCode, EAN13, Code128, DataMatrix…' }, label: { type: 'string', description: 'The name people use: QR Code, EAN-13…' },
+                        box: { type: ['array', 'null'], description: 'Corners in picture pixels: top left, top right, bottom right, bottom left' },
+                        engine: { type: 'string' }, ecLevel: { type: 'string' }, version: { type: 'string' }, symbologyIdentifier: { type: 'string' },
+                    },
+                },
+            },
+            width: { type: 'integer' }, height: { type: 'integer' },
+        },
+    },
+};
+const BULK_OUT = {
+    kind: 'json', schema: {
+        type: 'object', required: ['zip', 'name', 'count', 'failed'],
+        properties: {
+            zip: { type: 'string', description: 'The ZIP of one PNG (300 dpi) or SVG a code, as base64: the page\'s Download ZIP' },
+            name: { type: 'string' }, bytes: { type: 'integer' }, count: { type: 'integer', description: 'Codes in the ZIP' },
+            format: { enum: ['png', 'svg'] }, symbology: { type: 'string' },
+            failed: { type: 'array', description: 'Values the symbology cannot encode, and why', items: { type: 'object', properties: { value: { type: 'string' }, error: { type: 'string' } } } },
+        },
+    },
+};
 
 const SPECS = [
     engine('barcode', obj({ text: text(3000), symbology: { type: 'string', pattern: '^[a-z0-9-]{2,40}$', description: 'A bwip-js symbology id (ean13, code128, qrcode, pdf417…); left out, the one that fits the text is chosen' }, ...BARS,
@@ -82,8 +112,27 @@ const SPECS = [
     engine('pdf417', obj({ text: text(1800), columns: { type: 'integer', minimum: 1, maximum: 30 }, eclevel: { type: 'integer', minimum: 0, maximum: 8 }, ...LOOK }), { text: 'PDF417 carries up to about 1,800 characters.' }),
     engine('aztec', obj({ text: text(3000), eclevel: { type: 'integer', minimum: 5, maximum: 95, description: 'Error correction, percent (default 23)' }, ...LOOK }), { text: 'TICKET 4471 SEAT 12A' }),
     engine('isbn', obj({ text: { type: 'string', pattern: '^(ISBN[ :-]*)?[0-9Xx -]{10,17}$', description: 'An ISBN-10 or ISBN-13' }, addon: { type: 'string', pattern: '^\\d{5}$', description: 'EAN-5 price add-on, e.g. 51995 for US $19.95' }, ...BARS }), { text: '978-0-306-40615-7', addon: '51995' }),
-    page('scan', { kind: 'json', schema: { type: 'object', description: 'The codes found in a camera frame or a picture: format, text and position (in the browser)', properties: { codes: { type: 'array' } } } }),
-    page('bulkbarcodes', { kind: 'files', mime: ['application/zip', 'image/png', 'image/svg+xml'] }),
+    {
+        ...engine('scan', obj({
+            image: { type: 'string', minLength: 16, maxLength: 960000, pattern: '^(data:image/[a-z0-9.+-]+;base64,)?[A-Za-z0-9+/=\\s]+$', description: 'One PNG, JPEG, GIF or BMP picture, up to 700 KB and 12 million pixels, as base64 or a data: URL' },
+            max: { type: 'integer', minimum: 1, maximum: 24, default: 24, description: 'Codes to find at most' },
+        }, ['image']), { image: SCAN_EXAMPLE }, SCAN_OUT),
+        limits: { timeoutMs: 10000, maxInputBytes: 1000 * 1000 },
+    },
+    {
+        ...engine('bulkbarcodes', obj({
+            text: { type: 'string', maxLength: 64 * KiB, description: 'One value a line (with csv: "value,caption" a line); the first 200 are made' },
+            csv: { type: 'boolean', default: false },
+            sequence: {
+                type: 'object', additionalProperties: false, description: 'Numbered values instead of text: prefix + start, start + step… padded with zeros + suffix',
+                properties: { count: { type: 'integer', minimum: 1, maximum: 200 }, start: { type: 'integer', minimum: 0, maximum: 1e15 }, step: { type: 'integer', minimum: 1, maximum: 1e9 }, pad: { type: 'integer', minimum: 0, maximum: 18 }, prefix: { type: 'string', maxLength: 40 }, suffix: { type: 'string', maxLength: 40 }, gtin: { type: 'boolean', description: 'Add a GS1 check digit to each number' } },
+            },
+            symbology: { type: 'string', pattern: '^[a-z0-9-]{2,40}$', default: 'code128', description: 'A bwip-js symbology id (code128, ean13, qrcode…)' },
+            format: { enum: ['png', 'svg'], default: 'png' },
+            include_text: { type: 'boolean', default: true, description: 'Print the human-readable text under a barcode' },
+        }, []), { text: 'SKU-0001\nSKU-0002\nSKU-0003', symbology: 'code128', format: 'png' }, BULK_OUT),
+        limits: { timeoutMs: 15000, maxInputBytes: 66 * KiB },
+    },
 ];
 
 module.exports = { SPECS };
