@@ -16,7 +16,7 @@ const SPECS = [{
     id: 'yt', execution: 'job', api: false,
     input: null, files: null,
     // downloader.js mimeMap for the formats the page offers (mp4, webm, mp3, m4a).
-    output: { kind: 'file', mime: ['video/mp4', 'video/webm', 'audio/mpeg', 'audio/mp4'] },
+    output: { kind: 'file', mime: ['video/mp4', 'video/webm', 'audio/mpeg', 'audio/mp4'], schema: { type: 'object', description: 'No run API: the YouTube downloader is page only, by decision (https://yt.openvibe.tools).' } },
     limits: { timeoutMs: TIMEOUT_MS, maxDurationSec: MAX_DURATION, perTargetPerMinute: 10 },
     auth: { anonymous: true, capability: 'tools.tool.run' },
     quotaClass: 'tools-download', cost: 50, egress: true,

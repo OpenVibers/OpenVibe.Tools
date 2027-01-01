@@ -111,7 +111,7 @@ let ipN = 1;
         }
         assert.strictEqual(refused.length, 1);
         assert.deepStrictEqual([refused[0].status, refused[0].body.code, refused[0].retryAfter], [503, 'tools.busy', '3'], JSON.stringify(refused[0].body));
-        assert.match(refused[0].body.detail, /Other patterns are running in this tool right now/);
+        assert.match(refused[0].body.detail, /Other patterns are running in the regex tester right now/);
         assert.ok(refused[0].ms < 1500, `the third is refused at once, not queued (${refused[0].ms} ms)`);
 
         const health = await (await fetch(`${gw.base}/api/health`)).json();

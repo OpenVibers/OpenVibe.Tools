@@ -1,6 +1,6 @@
 /* Reading codes for the Barcode & QR tools (codes.html): the ZXing reader (zxing-wasm, served from /vendor on this
    host, loaded on first use) and the browser's own BarcodeDetector where it has one. Both answer the same shape:
-   [{ text, format, label, box: [[x, y] × 4] }]. window.OVCodesRead. */
+   [{ text, format, label, box: [[x, y] × 4] }]. window.OVCodesRead; the tests and the scan API require() it. */
 (function (root) {
     'use strict';
 
@@ -48,11 +48,15 @@
 
     const boxOf = (p) => (p ? [[p.topLeft.x, p.topLeft.y], [p.topRight.x, p.topRight.y], [p.bottomRight.x, p.bottomRight.y], [p.bottomLeft.x, p.bottomLeft.y]] : null);
 
+    /** ZXing's reader options for o: { tryHarder, max, formats }; the scan API (server/codes/engines.js) uses the same. */
+    const zxingOptions = (o = {}) => ({ tryHarder: o.tryHarder !== false, tryRotate: true, tryInvert: true, tryDownscale: true, maxNumberOfSymbols: o.max || 16, ...(o.formats ? { formats: o.formats } : {}) });
+    /** ZXing's answer → the codes found, in the shape the page and the scan API give. */
+    const fromZxing = (res) => res.filter((r) => r.isValid).map((r) => ({ text: r.text, format: r.format, label: label(r.format), box: boxOf(r.position), engine: 'zxing', ecLevel: r.ecLevel || '', version: r.version || '', symbologyIdentifier: r.symbologyIdentifier || '' }));
+
     /** Every code in an ImageData, a Blob or an image file, with ZXing. o: { tryHarder, max } */
     async function readZxing(input, o = {}) {
         const Z = await zxing();
-        const res = await Z.readBarcodes(input, { tryHarder: o.tryHarder !== false, tryRotate: true, tryInvert: true, tryDownscale: true, maxNumberOfSymbols: o.max || 16, ...(o.formats ? { formats: o.formats } : {}) });
-        return res.filter((r) => r.isValid).map((r) => ({ text: r.text, format: r.format, label: label(r.format), box: boxOf(r.position), engine: 'zxing', ecLevel: r.ecLevel || '', version: r.version || '', symbologyIdentifier: r.symbologyIdentifier || '' }));
+        return fromZxing(await Z.readBarcodes(input, zxingOptions(o)));
     }
 
     let detector = null;
@@ -77,5 +81,6 @@
         return found.map((r) => ({ text: r.rawValue, format: r.format, label: label(r.format), box: (r.cornerPoints || []).map((p) => [p.x, p.y]), engine: 'native' }));
     }
 
-    root.OVCodesRead = { cfg, zxing, readZxing, native, readNative, label };
+    root.OVCodesRead = { cfg, zxing, readZxing, native, readNative, label, zxingOptions, fromZxing };
+    if (typeof module === 'object' && module.exports) module.exports = root.OVCodesRead;
 })(typeof self !== 'undefined' ? self : this);

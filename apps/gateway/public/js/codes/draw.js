@@ -1,6 +1,6 @@
 /* Drawing for the Barcode & QR tools (codes.html), with no DOM: a styled QR code as SVG from bwip-js's module
    matrix (module shapes, eye shapes, colours, a gradient and a logo), where a barcode's number goes, a PNG's print
-   resolution (pHYs), CRC-32 and a store-only ZIP for bulk downloads. The browser loads it as window.OVCodesDraw; the tests require() it. */
+   resolution (pHYs), CRC-32, a store-only ZIP and the bulk list for bulk downloads. The browser loads it as window.OVCodesDraw; the tests require() it. */
 (function (root, factory) {
     'use strict';
     const api = factory();
@@ -228,9 +228,33 @@
         return { includetext: true, textxalign: 'center', textyoffset: -2 };
     }
 
+    // ── Bulk: the values, each code's options and its file name (the page and the bulkbarcodes API) ─────────────
+    /**
+     * A bulk run's values, at most `max` → [{ value, caption }]. o.sequence { count, start, step, pad, prefix, suffix,
+     * gtin } numbers them (gtin: `checkDigit` adds a GS1 check digit); otherwise o.text has one value a line, or with
+     * o.csv "value,caption" (or a tab) a line.
+     */
+    function bulkValues(o, max, checkDigit) {
+        const q = o.sequence;
+        if (q) {
+            const n = Math.min(max, Math.max(1, +q.count || 1)), start = +q.start || 0, step = Math.max(1, +q.step || 1), pad = Math.max(0, Math.min(18, +q.pad || 0));
+            return Array.from({ length: n }, (_, i) => { let num = String(start + i * step).padStart(pad, '0'); if (q.gtin) num += checkDigit(num); return { value: `${q.prefix || ''}${num}${q.suffix || ''}`, caption: '' }; });
+        }
+        return String(o.text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, max).map((l) => {
+            if (!o.csv) return { value: l, caption: '' };
+            const m = /^("(?:[^"]|"")*"|[^,\t]*)[,\t](.*)$/.exec(l);
+            const unq = (x) => x.replace(/^"|"$/g, '').replace(/""/g, '"').trim();
+            return m ? { value: unq(m[1]), caption: unq(m[2]) } : { value: l, caption: '' };
+        });
+    }
+    /** bwip-js options for one code of a bulk run (scale 3; the PNG files are drawn at scale 4). */
+    const bulkOptions = (bcid, value, showText, twoD) => ({ bcid, text: value, scale: 3, backgroundcolor: 'ffffff', paddingwidth: twoD ? 4 : 10, paddingheight: twoD ? 4 : 6, ...(twoD ? {} : { height: 12, ...barText(bcid, showText) }) });
+    /** A file name from a value: "https://a.b/c" → "a-b-c". */
+    const slug = (s) => String(s || 'code').toLowerCase().replace(/^[a-z]+:\/*/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'code';
+
     /** Millimetres ↔ pixels at a resolution. */
     const mmToPx = (mm, dpi) => Math.round((mm / 25.4) * dpi);
     const pxToMm = (px, dpi) => (px / dpi) * 25.4;
 
-    return { matrixOf, qrSvg, crc32, pngWithDpi, zip, mmToPx, pxToMm, roundRect, barText, NO_TEXT };
+    return { matrixOf, qrSvg, crc32, pngWithDpi, zip, mmToPx, pxToMm, roundRect, barText, NO_TEXT, bulkValues, bulkOptions, slug };
 });

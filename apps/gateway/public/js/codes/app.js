@@ -52,7 +52,7 @@
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     }
-    const slug = (s) => String(s || 'code').toLowerCase().replace(/^[a-z]+:\/*/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'code';
+    const slug = D.slug;
     async function copyPng(blob) {
         try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); toast('Copied the image'); } catch { toast('Copying images is not allowed here: use Download'); }
     }
@@ -847,23 +847,10 @@
         $('bk-text').value = params.get('text') || 'SKU-0001\nSKU-0002\nSKU-0003\nSKU-0004\nSKU-0005\nSKU-0006';
         seg($('bk-src'), [['list', 'List or CSV'], ['seq', 'Sequence']], src, (v) => { src = v; $('bk-list').hidden = v !== 'list'; $('bk-seq').hidden = v !== 'seq'; run(); });
         function values() {
-            if (src === 'seq') {
-                const n = Math.min(MAX, Math.max(1, +$('bk-count').value || 1)), start = +$('bk-start').value || 0, step = Math.max(1, +$('bk-step').value || 1), pad = Math.max(0, Math.min(18, +$('bk-pad').value || 0));
-                const pre = $('bk-prefix').value, suf = $('bk-suffix').value, gtin = $('bk-gtin').checked;
-                return Array.from({ length: n }, (_, i) => { let num = String(start + i * step).padStart(pad, '0'); if (gtin) num += S.gs1CheckDigit(num); return { value: `${pre}${num}${suf}`, caption: '' }; });
-            }
-            const csv = $('bk-csv').checked;
-            return $('bk-text').value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, MAX).map((l) => {
-                if (!csv) return { value: l, caption: '' };
-                const m = /^("(?:[^"]|"")*"|[^,\t]*)[,\t](.*)$/.exec(l);
-                const unq = (s) => s.replace(/^"|"$/g, '').replace(/""/g, '"').trim();
-                return m ? { value: unq(m[1]), caption: unq(m[2]) } : { value: l, caption: '' };
-            });
+            const sequence = src === 'seq' ? { count: $('bk-count').value, start: $('bk-start').value, step: $('bk-step').value, pad: $('bk-pad').value, prefix: $('bk-prefix').value, suffix: $('bk-suffix').value, gtin: $('bk-gtin').checked } : null;
+            return D.bulkValues({ sequence, text: $('bk-text').value, csv: $('bk-csv').checked }, MAX, S.gs1CheckDigit);
         }
-        function opts(sym, value) {
-            const twoD = TWO_D.test(sym);
-            return { bcid: sym, text: value, scale: 3, backgroundcolor: 'ffffff', paddingwidth: twoD ? 4 : 10, paddingheight: twoD ? 4 : 6, ...(twoD ? {} : { height: 12, ...textOpts(sym, $('bk-showtext').checked) }) };
-        }
+        const opts = (sym, value) => D.bulkOptions(sym, value, $('bk-showtext').checked, TWO_D.test(sym));
         let gen = 0;
         async function run() {
             const g = ++gen;

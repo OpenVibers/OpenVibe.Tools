@@ -155,13 +155,17 @@ answers for every tool; each satellite answers the same routes for its own tools
   those tools say `execution: client, api: true` (the pages stay browser-only). The regex tester runs there too:
   its worker is stopped at 3 s and the run says the pattern probably backtracks without end. Patterns run in a
   lane of two workers of their own with no queue (a third at once is 503 `tools.busy`), so they never hold the
-  other engines. The page and the API give at most 1,000 matches and say when there were more. The XML minifier
+  other engines; the JS minifier and beautifier have a second such lane for code. The page and the API give at most 1,000 matches and say when there were more. The XML minifier
   accepts and refuses what a browser's DOMParser does (56 samples checked in real Chrome), and keeps every space
   that may be text (beside CDATA, with `xml:space`, in a document whose DOCTYPE has rules of its own). The JS
   minifier/beautifier run terser there (10 s, 512 KiB); the page loads the same pinned copy from the gateway's
   `/vendor/terser@<v>/terser.min.js`. HTML to Markdown walks `apps/gateway/public/js/html-tree.js`, a small
-  parser with no DOM (the reader uses it too). Tools that need a canvas (the graphics makers) say `api: false`,
-  as does the YouTube downloader (page-only by decision).
+  parser with no DOM (the reader uses it too). The barcode scanner takes one picture as base64 (PNG, JPEG, GIF or
+  BMP, 700 KB, 12 million pixels) and reads it with the page's zxing-wasm reader and options; the bulk generator
+  makes the page's list, codes and ZIP (200 codes by API) and answers the ZIP as base64. Tools that need a canvas
+  (the graphics makers) say `api: false`, as do the webhook bins, the maps, the food finder, pastes and the
+  YouTube downloader (page-only by decision); each of these descriptors' `output.schema.description` says in one
+  sentence what to use instead.
 
 ## Run API (ADR-027)
 

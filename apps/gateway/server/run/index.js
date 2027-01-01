@@ -6,10 +6,11 @@
 //   engines   dev and text tools with a server engine (execution client, api true): in the gateway's
 //             engine pool (worker threads: the descriptor's timeoutMs terminates a runaway input, a heap
 //             limit applies; an engine's STOPPED line says why, as the regex tester does), the same
-//             code the pages run. An engine with a STOPPED line runs a caller's own pattern and has a lane
-//             of its own (two workers, no queue): patterns that hang fill only that lane, never the pool the
-//             other engines share, and a run there never waits behind someone else's pattern (503 tools.busy
-//             at once), so a run stopped at the limit is stopped for its own input and says so.
+//             code the pages run. An engine its module's LANES names runs a caller's own pattern or code and
+//             has a lane of its own (two workers, no queue; the regex tester in one, the JavaScript minifier
+//             and beautifier in another): runs that hang fill only that lane, never the pool the other engines
+//             share, and a run there never waits behind someone else's input (503 tools.busy at once, in the
+//             words of its module's BUSY), so a run stopped at the limit is stopped for its own input and says so.
 //             Cached for 10 minutes unless the spec says cacheTtlMs: 0 (random or time-dependent output).
 //   routes    the net tools and Open Graph (execution sync): the /api/net and /api/dev route that already
 //             answers the page, called in this process with the run's input as its query (spec.route),
@@ -100,10 +101,13 @@ function fromRoute(out) {
 function createGatewayRun(o) {
     const internal = (id) => o.toolRegistry.internal(id);
     const pool = o.pool || poolFromEnv('gateway', path.join(__dirname, 'engine-worker.js'), { size: 2, memoryMb: 256 });
-    // The lane for engines that run a caller's pattern (see the header). Its size and queue are fixed here, not
-    // read from TOOLS_WORKER_QUEUE: a queue would make a waiting run time out for another caller's pattern.
-    const lane = o.lane || createPool({ name: 'gateway-patterns', module: path.join(__dirname, 'engine-worker.js'), size: 2, memoryMb: 256, maxQueue: 0 });
-    const stoppedLine = (s) => (require(s.engines).STOPPED || {})[s.spec.engine];
+    // The lanes for engines that run a caller's pattern or code (see the header). Their size and queue are fixed here,
+    // not read from TOOLS_WORKER_QUEUE: a queue would make a waiting run time out for another caller's input.
+    const laneOf = (name) => createPool({ name: `gateway-${name}`, module: path.join(__dirname, 'engine-worker.js'), size: 2, memoryMb: 256, maxQueue: 0 });
+    const lanes = { patterns: o.lane || laneOf('patterns'), code: o.codeLane || laneOf('code') };
+    const lane = lanes.patterns;
+    const mod = (s) => require(s.engines);
+    const stoppedLine = (s) => (mod(s).STOPPED || {})[s.spec.engine];
     const handlers = new Map();
 
     function kind(d) {
@@ -168,12 +172,13 @@ function createGatewayRun(o) {
             const s = internal(d.id);
             if (kind(d) === 'engine') {
                 const says = stoppedLine(s);   // e.g. the regex tester: why a run was stopped
+                const own = (mod(s).LANES || {})[s.spec.engine];
                 try {
-                    return await (says ? lane : pool).run('run', { module: s.engines, name: s.spec.engine, input }, { timeoutMs: ctx.timeoutMs, signal: ctx.signal });
+                    return await (lanes[own] || pool).run('run', { module: s.engines, name: s.spec.engine, input }, { timeoutMs: ctx.timeoutMs, signal: ctx.signal });
                 } catch (err) {
                     if (err.code === 'tools.busy') {
-                        const full = says && err.guardReason === 'busy.workers';   // the lane is full (not shutting down)
-                        const busy = full ? 'Other patterns are running in this tool right now; try again in a few seconds.' : err.message;
+                        const full = lanes[own] && err.guardReason === 'busy.workers';   // the lane is full (not shutting down)
+                        const busy = full ? (mod(s).BUSY || {})[own] || err.message : err.message;
                         throw new Refusal(503, 'tools.busy', busy, undefined, { 'Retry-After': String(full ? Math.max(1, Math.round(ctx.timeoutMs / 1000)) : err.retryAfter || 10) });
                     }
                     if (err.code === 'tools.run.timeout' && says) err.message = says.replace('{s}', String(Math.round(ctx.timeoutMs / 1000)));
@@ -205,8 +210,8 @@ function createGatewayRun(o) {
     });
 
     return {
-        handle: api.handle, stats: () => ({ ...api.stats(), engines: pool.stats(), pattern_engines: lane.stats() }),
-        pool, lane, api, kind, close: () => Promise.all([pool.close(), lane.close()]),
+        handle: api.handle, stats: () => ({ ...api.stats(), engines: pool.stats(), pattern_engines: lanes.patterns.stats(), code_engines: lanes.code.stats() }),
+        pool, lane, lanes, api, kind, close: () => Promise.all([pool.close(), ...Object.values(lanes).map(l => l.close())]),
     };
 }
 

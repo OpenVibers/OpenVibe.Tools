@@ -6,19 +6,20 @@
 //
 // Both are map applications rather than single transforms: their pages call several server routes
 // (geocoding, place search, weather, food banks, meal plans) answered inline, so execution is sync, and
-// there is no run API for them (api false). Their lookups go to OpenStreetMap and weather services,
+// there is no run API for them (api false; INSTEAD says what to use). Their lookups go to OpenStreetMap and weather services,
 // never to a host the caller chose (egress false).
 // ═══════════════════════════════════════════════════════════════
 
-const PLACES = {
-    type: 'object',
-    description: 'The pages\' own routes answer JSON: /api/geocode, /api/search, /api/weather, /api/terrain, /api/food-banks, /api/stores, /api/foods, /api/meal-plan',
+// What to use instead of a run, in one sentence each (the pages' own routes serve the pages and may change).
+const INSTEAD = {
+    maps: 'No run API: the survival map is a page (https://maps.openvibe.tools); for food banks and budget grocers use OpenVibe.Food (https://openvibe.food).',
+    food: 'No run API: the budget food finder moved to OpenVibe.Food (https://openvibe.food); use it there.',
 };
 
 const place = (id, legacy) => ({
     id, execution: 'sync', api: false,
     input: null, files: null,
-    output: { kind: 'json', schema: PLACES },
+    output: { kind: 'json', schema: { type: 'object', description: INSTEAD[id] } },
     limits: { timeoutMs: 30000 },
     auth: { anonymous: true, capability: 'tools.tool.run' },
     quotaClass: 'tools-map', cost: 2, egress: false,
