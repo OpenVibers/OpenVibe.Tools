@@ -91,7 +91,7 @@ const ENGINES = {
     badge: maker('badge', {
         text: 'NEW', font: 'Inter', fontSize: 48, color: '#0b0c12', background: '#c0965c', shape: 'roundedRect', radius: 16, padding: 30,
         strokeColor: '#000000', strokeWidth: 0,
-    }, (t) => `badge-${slug(t, 30)}`, (f) => ({ radius: { pill: 50, rect: 0 }[f.shape] ?? 16 })),
+    }, (t) => `badge-${slug(t, 30)}`),
 };
 
 const LANES = Object.fromEntries(Object.keys(ENGINES).map((id) => [id, 'pictures']));
