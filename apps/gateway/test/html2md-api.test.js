@@ -13,6 +13,7 @@
 //   • implied-body: </head> and <body> may both be left out, as HTML permits; body content ends the head
 //   • pre-text-fidelity: code keeps U+00A0 however it is written; one LF right after <pre> is dropped
 //   • encoded-leading-lf: that LF may be written &#10;, &#xA; or &NewLine;, as a browser decodes it first
+//   • unended-numeric: a numeric reference needs no ; : &#65x is Ax, and &#10x after <pre> is the dropped LF
 //   • inert-template-row: what a <template> holds is not the document: a row in one is no table row, an end
 //     tag in one closes nothing outside it, and the reader reads no title or meta from one
 //   • crlf-code: CR LF and a lone CR in the source are LF, as a browser reads its input (&#13; stays CR)
@@ -212,6 +213,22 @@ const RICH = [
             assert.strictEqual(await run({ text: h }), want, `the API drops an encoded LF after <pre> once: ${JSON.stringify(h)}`);
             assert.strictEqual(page.P.html2md(h), want, `the page gives the same: ${JSON.stringify(h)}`);
         }
+        // unended-numeric: a numeric reference takes its digits with no ';', as a browser reads it (a parse
+        // error, but the character stands): &#65x is Ax, &#x41x is Ax, and after <pre> &#10x is the LF that
+        // is dropped, leaving x. The references with the ';' give the same answers.
+        const UNENDED = [
+            ['<pre>&#10x</pre>', '```\nx\n```'],
+            ['<pre>&#xAx</pre>', '```\nx\n```'],
+            ['<pre>&#00010x</pre>', '```\nx\n```'],
+            ['<pre>&#10;x</pre>', '```\nx\n```'],
+            ['<p>&#65x &#x41x</p>', 'Ax Ax'],
+            ['<p>&#65;x</p>', 'Ax'],
+        ];
+        for (const [h, want] of UNENDED) {
+            assert.strictEqual(await run({ text: h }), want, `the API reads a numeric reference with no ';': ${JSON.stringify(h)}`);
+            assert.strictEqual(page.P.html2md(h), want, `the page gives the same: ${JSON.stringify(h)}`);
+        }
+        assert.strictEqual(require('../server/dev/reader').decodeEntities('&#10x&#65x&#x41x'), '\nxAxAx', 'the reader decodes a numeric reference with no \';\' the same');
 
         // inert-template-row: a browser keeps what a <template> holds out of the document (template.content), so
         // 0, 1 or 2 template rows before </table> add no row: only a.txt, as on main's page. The same rows with

@@ -255,12 +255,13 @@ const ALNUM = /[A-Za-z0-9]/;
 // inAttr: the text is an attribute value, where a legacy name with no semicolon is not read before a
 // letter, a digit or =.
 // A numeric reference takes every digit, as the HTML standard reads it: leading zeros count for nothing
-// (&#00008531; is ⅓), and it is the value, not the number of digits, that is bounded.
+// (&#00008531; is ⅓), and it is the value, not the number of digits, that is bounded. The ';' may be
+// left out (&#65x is Ax): the digits end the reference, as a browser reads them.
 // A reference gives the character it names, as a browser decodes it: &nbsp; and &#160; are U+00A0 like a
 // literal one, &shy; is U+00AD. The tree keeps them, so code is not changed; prose folds spacing itself.
 function decodeEntities(s, inAttr) {
     if (!s || s.indexOf('&') === -1) return s || '';
-    return s.replace(/&(?:#[xX]([0-9a-fA-F]+);|#([0-9]+);|([A-Za-z][A-Za-z0-9]*)(;?))/g, (m, hex, dec, name, semi, at) => {
+    return s.replace(/&(?:#[xX]([0-9a-fA-F]+);?|#([0-9]+);?|([A-Za-z][A-Za-z0-9]*)(;?))/g, (m, hex, dec, name, semi, at) => {
         if (name === undefined) {
             const digits = (hex !== undefined ? hex : dec).replace(/^0+/, '');
             const cp = digits.length > 8 ? Infinity : parseInt(digits || '0', hex !== undefined ? 16 : 10);
@@ -294,7 +295,7 @@ function parseAttrs(src) {
 }
 
 // The character reference that starts the text right after a <pre>: the same shapes decodeEntities reads.
-const PRE_REF = /&(?:#[xX][0-9a-fA-F]+;|#[0-9]+;|[A-Za-z][A-Za-z0-9]*;?)/y;
+const PRE_REF = /&(?:#[xX][0-9a-fA-F]+;?|#[0-9]+;?|[A-Za-z][A-Za-z0-9]*;?)/y;
 
 function parse(html) {
     html = String(html).replace(/\r\n?/g, '\n');   // input newlines, as a browser reads them (&#13; stays CR)
@@ -386,7 +387,7 @@ function parse(html) {
                 if (html[tokens.lastIndex] === '\n') tokens.lastIndex = last = tokens.lastIndex + 1;
                 else {
                     // A browser drops the first character of the text after the tag when it is an LF, and it
-                    // reads that text after decoding it: &#10;, &#xA; and &NewLine; are that LF too. A reference
+                    // reads that text after decoding it: &#10;, &#xA;, &NewLine; and &#10 with no ';' are that LF too. A reference
                     // that gives U+000D (&#13;) is not an LF and stays.
                     PRE_REF.lastIndex = tokens.lastIndex;
                     const ref = PRE_REF.exec(html);
