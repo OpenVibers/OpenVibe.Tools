@@ -57,20 +57,24 @@
     }
 
     /**
-     * Load a sample file into the drop zone, as if the person had chosen it.
-     * @param {string} url the sample's address
-     * @param {function} onFile called with the File
+     * Load a sample file into the drop zone, as if the person had chosen it. Several addresses (space-separated, for a
+     * tool that joins files) are fetched together and land in the order they are listed, whichever arrives first.
+     * @param {string} url the sample's address, or several separated by spaces
+     * @param {function} onFile called with each File, in the listed order
      */
     function sample(url, onFile) {
         if (!url || typeof fetch !== 'function') return;
-        fetch(url, { credentials: 'same-origin' }).then(function (r) {
-            if (!r.ok) throw new Error('sample ' + r.status);
-            return r.blob();
-        }).then(function (blob) {
-            var name = String(url).split('/').pop() || 'sample';
-            var file = new File([blob], name, { type: blob.type || 'application/octet-stream' });
-            if (currentUpload) currentUpload.add([file]);
-            else if (onFile) onFile(file);
+        var urls = String(url).split(/\s+/).filter(Boolean);
+        Promise.all(urls.map(function (one) {
+            return fetch(one, { credentials: 'same-origin' }).then(function (r) {
+                if (!r.ok) throw new Error('sample ' + r.status);
+                return r.blob();
+            }).then(function (blob) {
+                return new File([blob], one.split('/').pop() || 'sample', { type: blob.type || 'application/octet-stream' });
+            });
+        })).then(function (files) {
+            if (currentUpload) currentUpload.add(files);
+            else if (onFile) files.forEach(function (file) { onFile(file); });
         }).catch(function () { /* the sample is a convenience, not a promise */ });
     }
 

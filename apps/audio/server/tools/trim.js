@@ -7,7 +7,7 @@
 
 const ffmpeg = require('fluent-ffmpeg');
 const path = require('path');
-const { tmpFile, probe, getDuration, getMime } = require('./ffmpeg-helper');
+const { tmpFile, probe, getDuration, getMime, span } = require('./ffmpeg-helper');
 
 /**
  * Trim audio to a specified start/end time.
@@ -22,11 +22,10 @@ async function trim(inputPath, options = {}) {
     const inputInfo = await probe(inputPath);
     const totalDuration = getDuration(inputInfo);
 
-    const start = parseTime(options.start) || 0;
-    const end = parseTime(options.end) || totalDuration;
-
-    if (start >= end) throw new Error('Start time must be before end time');
-    if (start >= totalDuration) throw new Error('Start time exceeds audio duration');
+    const from = parseTime(options.start) || 0;
+    const to = parseTime(options.end);
+    // No times at all: the first ten seconds (the page shows 0 and 10); a start alone runs to the end. Never past it.
+    const { start, end } = span(from, to != null ? to : parseTime(options.start) == null ? 10 : totalDuration, totalDuration);
 
     const ext = options.format || path.extname(inputPath).slice(1) || 'mp3';
     const outputPath = tmpFile(ext);

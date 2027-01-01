@@ -48,6 +48,10 @@ const ENGINES = {
     jsonstringify: ({ text, mode = 'stringify' }) => ({ text: D.jsonStringify(text, mode === 'parse' ? 'Parse string' : 'Stringify') }),
     md2html: ({ text }) => ({ text: D.md2html(text) }),
     xmlminify: ({ text }) => ({ text: D.xmlMinify(text) }),
+    html2md: ({ text }) => ({ text: D.html2md(text) }),
+    // terser is the gateway's pinned copy, the one the page loads from /vendor/ (codes/vendor.js).
+    jsminify: async ({ text, mode = 'minify' }) => ({ text: await D.jsMinify(require('terser'), text, mode) }),
+    jsformat: async ({ text }) => ({ text: await D.jsFormat(require('terser'), text) }),
     // A pattern that backtracks without end runs until the engine pool stops its worker at the
     // descriptor's timeoutMs; STOPPED says so in the run's error.
     regex: ({ pattern, text, flags = 'gm' }) => {
@@ -60,6 +64,8 @@ const MAX_MATCHES = 1000;
 
 /** What a run says when its worker was stopped at the time limit ({s}: the limit in seconds), by engine. */
 const STOPPED = {
+    jsminify: 'The code took longer than {s} s to minify and was stopped. Try a smaller file.',
+    jsformat: 'The code took longer than {s} s to format and was stopped. Try a smaller file.',
     regex: 'The pattern ran longer than {s} s and was stopped. It probably backtracks without end: nested repeats such as (a+)+ do that on text that almost matches.',
 };
 

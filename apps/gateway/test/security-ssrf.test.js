@@ -79,6 +79,7 @@ function rawGet(port, p, headers = {}) {
             '_shared/jobs/placement.js': 'fixed loopback gateway port and dispatch path; only durable job id, never caller credentials',
             'gateway/server/workers/admin.js': 'fixed loopback satellite health paths with operator-configured ports; no caller URL',
             'worker/server/index.js': 'operator-configured HTTPS gateway only; fixed status/connect paths, never job input',
+            'worker/server/probes.js': 'operator-configured HTTPS gateway, fixed My IP run path (the node learns its own public address to refuse it); probe targets go through apps/_shared/egress.js',
             'gateway/server/auth/routes.js': 'Network JWKS, OAuth token and revoke (configured)',
             'gateway/server/index.js': 'OpenVibe.Community paste API (configured; paths held to /api/pastes) and the satellites on loopback',
             'gateway/server/net/routes.js': 'visitor-chosen hosts, through the egress guard',

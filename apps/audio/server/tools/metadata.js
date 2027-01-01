@@ -7,7 +7,7 @@
 
 const ffmpeg = require('fluent-ffmpeg');
 const path = require('path');
-const { tmpFile, probe, getDuration, getMime } = require('./ffmpeg-helper');
+const { tmpFile, probe, getDuration, getMime, say } = require('./ffmpeg-helper');
 
 /**
  * Read metadata from audio file.
@@ -63,16 +63,18 @@ async function writeMetadata(inputPath, options = {}) {
     if (options.track)   metadataArgs.push('-metadata', `track=${options.track}`);
     if (options.comment) metadataArgs.push('-metadata', `comment=${options.comment}`);
 
-    if (metadataArgs.length === 0) throw new Error('No metadata fields specified');
+    if (metadataArgs.length === 0) throw say('Type a title, an artist or another tag first.');
 
+    // Each option as its own argument: given an array, fluent-ffmpeg splits a value with one space in two
+    // ("title=A song" became "title=A" and an output file called "song").
     await new Promise((resolve, reject) => {
         ffmpeg(inputPath)
             .audioCodec('copy')
-            .outputOptions(metadataArgs)
+            .outputOptions(...metadataArgs)
             .on('error', (err) => {
                 // Codec copy may fail — retry with re-encode
                 ffmpeg(inputPath)
-                    .outputOptions(metadataArgs)
+                    .outputOptions(...metadataArgs)
                     .on('error', reject)
                     .on('end', resolve)
                     .save(outputPath);

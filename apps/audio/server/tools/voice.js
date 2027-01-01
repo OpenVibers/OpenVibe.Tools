@@ -7,7 +7,7 @@
 
 const ffmpeg = require('fluent-ffmpeg');
 const path = require('path');
-const { tmpFile, probe, getDuration, getMime } = require('./ffmpeg-helper');
+const { tmpFile, probe, getDuration, getMime, say } = require('./ffmpeg-helper');
 
 const VOICE_PRESETS = {
     chipmunk: {
@@ -63,7 +63,7 @@ const VOICE_PRESETS = {
 async function voice(inputPath, options = {}) {
     const presetName = String(options.preset || 'chipmunk').toLowerCase().replace(/[\s-]/g, '_');
     const preset = VOICE_PRESETS[presetName];
-    if (!preset) throw new Error(`Unknown voice preset: ${options.preset}. Available: ${Object.keys(VOICE_PRESETS).join(', ')}`);
+    if (!preset) throw say(`Choose one of the voices: ${Object.keys(VOICE_PRESETS).map((v) => v.replace(/_/g, ' ')).join(', ')}.`);
 
     const ext = options.format || path.extname(inputPath).slice(1) || 'mp3';
     const outputPath = tmpFile(ext);
