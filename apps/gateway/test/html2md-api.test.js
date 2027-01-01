@@ -7,6 +7,7 @@
 //     language, quotes, tables; scripts, styles, the <head> and javascript: links give nothing
 //   • named references are case-sensitive: &Eacute; is É, not é (main's page used DOMParser)
 //   • named-fractions: the whole table of the HTML standard, long names and legacy names with no ;
+//   • padded-numeric: a numeric reference takes every digit, &#00008531; is ⅓; the value is bounded
 //   • cells, rows and row groups left open end as a browser ends them (<td>a<td>b is two cells)
 //   • an unquoted value keeps its slash and the tag stays open: <a href=/docs/>Help</a> is the link Help
 //   • the reader (server/dev/reader.js) walks the same tree
@@ -105,6 +106,17 @@ const RICH = [
         assert.strictEqual(await run({ text: fractions }), FRACTIONS, 'the API reads the whole table');
         assert.strictEqual(page.P.html2md(fractions), FRACTIONS, 'the page gives the same');
         assert.strictEqual(await run({ text: '<p>&frac13; cup</p>' }), '\u2153 cup', 'the review\'s input');
+
+        // padded-numeric: a numeric reference takes every digit, as the HTML standard reads it, so leading
+        // zeros count for nothing: &#00008531; is ⅓ in 6, 7, 8 or more digits, decimal or hex. The value is
+        // bounded, not the digit count: past U+10FFFF it gives nothing however it is written.
+        const padded = '<p>&#008531; &#0008531; &#00008531; &#0000000000008531; &#x02153; &#x002153; &#x0002153; &#X00000000002153; &Foo; ' +
+            '&#1114112;x &#x110000;y &#99999999999999999999;z &#x0000000000000000000041;</p>';
+        const PADDED = '\u2153 \u2153 \u2153 \u2153 \u2153 \u2153 \u2153 \u2153 &Foo; x y z A';
+        assert.strictEqual(await run({ text: padded }), PADDED, 'the API reads padded numeric references');
+        assert.strictEqual(page.P.html2md(padded), PADDED, 'the page gives the same');
+        assert.strictEqual(await run({ text: '<p>&#00008531; cup</p>' }), '\u2153 cup', 'the review\'s padded input');
+        assert.strictEqual(require('../server/dev/reader').decodeEntities('&#00008531;&#x0002153;'), '\u2153\u2153', 'the reader decodes the same');
 
         // Cells, rows and row groups left open end as a browser ends them: <td>a.txt<td>2 KB is two cells, a
         // new <tr> ends the open row, <tbody> ends <thead>; a table nested in a cell keeps its own cells.

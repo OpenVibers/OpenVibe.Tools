@@ -249,11 +249,14 @@ const ALNUM = /[A-Za-z0-9]/;
 
 // inAttr: the text is an attribute value, where a legacy name with no semicolon is not read before a
 // letter, a digit or =.
+// A numeric reference takes every digit, as the HTML standard reads it: leading zeros count for nothing
+// (&#00008531; is ⅓), and it is the value, not the number of digits, that is bounded.
 function decodeEntities(s, inAttr) {
     if (!s || s.indexOf('&') === -1) return s || '';
-    return s.replace(/&(?:#[xX]([0-9a-fA-F]{1,6});|#([0-9]{1,7});|([A-Za-z][A-Za-z0-9]*)(;?))/g, (m, hex, dec, name, semi, at) => {
+    return s.replace(/&(?:#[xX]([0-9a-fA-F]+);|#([0-9]+);|([A-Za-z][A-Za-z0-9]*)(;?))/g, (m, hex, dec, name, semi, at) => {
         if (name === undefined) {
-            const cp = hex !== undefined ? parseInt(hex, 16) : parseInt(dec, 10);
+            const digits = (hex !== undefined ? hex : dec).replace(/^0+/, '');
+            const cp = digits.length > 8 ? Infinity : parseInt(digits || '0', hex !== undefined ? 16 : 10);
             if (!cp || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) return '';
             return cp === 0xa0 ? ' ' : String.fromCodePoint(cp);
         }
