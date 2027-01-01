@@ -285,8 +285,8 @@ function xmlScan(s) {
             else if (!xmlChar(parseInt(dec !== undefined ? dec : hex, dec !== undefined ? 10 : 16))) fail(at + r.index, `${all} is a character XML does not allow`);
         }
     };
-    const given = new Set();
-    const bound = (prefix, own) => prefix === 'xml' || given.has(prefix) || own.has(prefix) || stack.some(e => e.ns.has(prefix));
+    const given = new Map();   // element → the prefixes its DOCTYPE declares for it
+    const bound = (prefix, own) => prefix === 'xml' || own.has(prefix) || stack.some(e => e.ns.has(prefix));
     const qname = (name, at, own, what) => {
         const parts = name.split(':');
         if (parts.length > 2 || parts.some(p => !p)) fail(at, `${what} ${name} is not a namespace name (one colon at most, between a prefix and a name)`);
@@ -336,8 +336,13 @@ function xmlScan(s) {
                 const sub = m[3].replace(/"[^"]*"|'[^']*'|<!--[\s\S]*?-->/g, '""');
                 if (/%[^\s;%]+;/.test(sub)) external = true;
                 for (const d of sub.matchAll(XML.entityDecl)) ents.add(d[1]);
-                // A namespace the DOCTYPE gives an element by default: <!ATTLIST r xmlns:p CDATA "urn:p">.
-                for (const d of sub.matchAll(/[ \t\r\n]xmlns:([^ \t\r\n]+)[ \t\r\n]+CDATA[ \t\r\n]+(?:#FIXED[ \t\r\n]+)?""/g)) given.add(d[1]);
+                // A namespace the DOCTYPE gives one element by default: <!ATTLIST r xmlns:p CDATA "urn:p">. It holds in that element.
+                for (const [, el, body] of sub.matchAll(/<!ATTLIST[ \t\r\n]+([^ \t\r\n>]+)([^>]*)>/g)) {
+                    for (const d of body.matchAll(/[ \t\r\n]xmlns:([^ \t\r\n]+)[ \t\r\n]+CDATA[ \t\r\n]+(?:#FIXED[ \t\r\n]+)?""/g)) {
+                        if (!given.has(el)) given.set(el, new Set());
+                        given.get(el).add(d[1]);
+                    }
+                }
             }
             tokens.push({ t: 'doctype', a, b: XML.doctype.lastIndex }); i = XML.doctype.lastIndex; continue;
         }
@@ -359,7 +364,7 @@ function xmlScan(s) {
         }
         const [, name, attrs, self] = m;
         if (!stack.length && roots++) fail(i, `a second root element <${name}> (XML has one)`);
-        const seen = new Set(), ns = new Set(), names = [];
+        const seen = new Set(), ns = new Set(given.get(name)), names = [];
         const base = i + 1 + name.length;
         XML.attr.lastIndex = 0; let at;
         while ((at = XML.attr.exec(attrs)) !== null) {
