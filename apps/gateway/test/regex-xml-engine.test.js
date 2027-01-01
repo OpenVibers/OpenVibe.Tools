@@ -46,6 +46,7 @@ ok('<a>\n  <![CDATA[Hello]]> <!-- c --><![CDATA[world]]>\n</a>', '<a><![CDATA[He
 ok('<a><![CDATA[Hello]]> <b>world</b></a>', '<a><![CDATA[Hello]]> <b>world</b></a>', 'a space after CDATA on the same line stays');
 ok('<a><b>Hello</b> <![CDATA[world]]></a>', '<a><b>Hello</b> <![CDATA[world]]></a>', 'and one before it');
 ok('<a><![CDATA[Hello]]><b>world</b></a>', '<a><![CDATA[Hello]]><b>world</b></a>', 'no space, none made');
+ok('<a xml:space="preserve">\n  <![CDATA[Hello]]>\n<b> </b>\n<c xml:space="default">\n  <d/>\n</c>\n</a>', '<a xml:space="preserve">\n  <![CDATA[Hello]]>\n<b> </b>\n<c xml:space="default"><d/></c>\n</a>', 'xml:space keeps every space inside, until default');
 ok('<r>x<!--c--> </r>', '<r>x </r>', 'text that runs into a comment is kept whole');
 
 // ── XML a browser rejects ──

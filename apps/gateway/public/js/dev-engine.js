@@ -300,7 +300,7 @@ function xmlScan(s) {
             if (cdEnd >= 0) fail(a + cdEnd, ']]> in text (write ]]&gt;)');
             if (!stack.length && XML.content.test(x)) fail(a + x.search(XML.content), 'text outside the root element');
             refs(x, a);
-            tokens.push({ t: 'text', a, b }); i = b; continue;
+            tokens.push({ t: 'text', a, b, keep: stack.length > 0 && stack[stack.length - 1].keep }); i = b; continue;
         }
         if (s.startsWith('<!--', i)) {
             const e = s.indexOf('-->', i + 4);
@@ -365,6 +365,7 @@ function xmlScan(s) {
         const [, name, attrs, self] = m;
         if (!stack.length && roots++) fail(i, `a second root element <${name}> (XML has one)`);
         const seen = new Set(), ns = new Set(given.get(name)), names = [];
+        let keep = stack.length > 0 && stack[stack.length - 1].keep;   // xml:space holds for everything inside
         const base = i + 1 + name.length;
         XML.attr.lastIndex = 0; let at;
         while ((at = XML.attr.exec(attrs)) !== null) {
@@ -372,6 +373,7 @@ function xmlScan(s) {
             if (seen.has(an)) fail(where, `the attribute ${an} is given twice in <${name}>`);
             seen.add(an);
             refs(v, where + at[0].length - v.length - 1);
+            if (an === 'xml:space') keep = v === 'preserve' || (v !== 'default' && keep);
             if (an.startsWith('xmlns:')) {
                 if (!v) fail(where, `${an}="" does not declare a namespace`);
                 ns.add(an.slice(6));
@@ -380,7 +382,7 @@ function xmlScan(s) {
         if (name.startsWith('xmlns:')) fail(i, `<${name}>: the prefix xmlns is for declarations only`);
         qname(name, i, ns, 'the element');
         for (const [an, where] of names) qname(an, where, ns, 'the attribute');
-        if (!self) stack.push({ name, ns });
+        if (!self) stack.push({ name, ns, keep });
         tokens.push({ t: 'open', a, b: XML.open.lastIndex }); i = XML.open.lastIndex;
     }
     if (stack.length) throw new Error(`<${stack[stack.length - 1].name}> is never closed`);
@@ -391,14 +393,15 @@ function xmlScan(s) {
 /** XML well-formedness without a DOM, as DOMParser judges it (see xmlScan). Throws "Line n: …". */
 E.xmlCheck = (s) => { xmlScan(s); };
 /** XML minifier: checked first; comments out, whitespace-only text between markup out, the rest (CDATA too) as it is. A space
- *  beside a CDATA section on the same line is text of its sentence and stays; a line break is indentation. */
+ *  beside a CDATA section on the same line is text of its sentence and stays; a line break is indentation. Inside
+ *  xml:space="preserve" nothing of the text goes. */
 E.xmlMinify = (s) => {
-    let out = '', text = '', last = '';
+    let out = '', text = '', last = '', keep = false;
     for (const k of xmlScan(s)) {
         if (k.t === 'comment') continue;                      // the text on both sides of it is one text
-        if (k.t === 'text') { text += s.slice(k.a, k.b); continue; }
-        if (XML.content.test(text) || ((last === 'cdata' || k.t === 'cdata') && (last === k.t || !/[\r\n]/.test(text)))) out += text;
-        text = ''; last = k.t;
+        if (k.t === 'text') { text += s.slice(k.a, k.b); keep = k.keep; continue; }
+        if (keep || XML.content.test(text) || ((last === 'cdata' || k.t === 'cdata') && (last === k.t || !/[\r\n]/.test(text)))) out += text;
+        text = ''; last = k.t; keep = false;
         out += s.slice(k.a, k.b);
     }
     return out;
