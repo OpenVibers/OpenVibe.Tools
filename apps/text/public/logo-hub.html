@@ -151,8 +151,7 @@
 
         async function renderPreview() {
             const text = input.value || 'Logo.OpenVibe';
-            const preset = LogoOpenVibeEngine.presets[currentPreset];
-            await LogoOpenVibeEngine.render(canvas, text, { ...preset, fontSize: 64 });
+            await LogoOpenVibeEngine.render(canvas, text, LogoOpenVibeEngine.makers.logo({ preset: currentPreset }));
         }
 
         function downloadPreview() {

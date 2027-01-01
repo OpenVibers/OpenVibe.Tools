@@ -78,7 +78,7 @@ for (const d of engineTools) {
     const { HOSTNAME_MAP } = require('../../text/server/hosts');
     for (const d of engineTools.filter(x => x.family === 'text')) {
         const page = fs.readFileSync(path.join(__dirname, '..', '..', 'text', 'public', HOSTNAME_MAP[`${d.id}.openvibe.tools`]), 'utf8');
-        assert.ok(/<script src="\/js\/(text|format|phrase)-engine\.js"><\/script>/.test(page), `${d.id}: its page loads the engine the API runs`);
+        assert.ok(/<script src="\/js\/(text|format|phrase|logo)-engine\.js"><\/script>/.test(page), `${d.id}: its page loads the engine the API runs`);
     }
 }
 

@@ -146,19 +146,17 @@
         });
 
         function getOpts() {
-            return {
+            return E.makers.badge({
                 font: fontSel.value,
                 fontSize: +document.getElementById('fontSize').value,
-                fontWeight: '700',
                 color: document.getElementById('textColor').value,
-                bg: document.getElementById('bgColor').value,
-                bgShape: activeShape === 'pill' ? 'roundedRect' : activeShape,
-                bgPadding: +document.getElementById('padding').value,
-                bgRadius: activeShape === 'circle' ? 999 : +document.getElementById('radius').value,
+                background: document.getElementById('bgColor').value,
+                shape: activeShape,
+                padding: +document.getElementById('padding').value,
+                radius: +document.getElementById('radius').value,
                 strokeColor: document.getElementById('strokeColor').value,
                 strokeWidth: +document.getElementById('strokeWidth').value,
-                padding: 10,
-            };
+            });
         }
 
         function updateVals() {

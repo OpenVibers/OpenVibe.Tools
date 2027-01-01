@@ -10,6 +10,7 @@
   },
   "openvibeToolsShared": "^1.2.0",
   "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
     "express": "^4.18.2",
     "helmet": "^7.1.0",
     "cors": "^2.8.5",

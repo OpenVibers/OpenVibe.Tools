@@ -6,12 +6,15 @@
 // public/js/text-engine.js, format-engine.js and phrase-engine.js, required in Node, so a text tool whose
 // descriptor says api: true can be run by POST /api/v1/tools/:id/run (served by the gateway). Each
 // engine takes the run's input (already checked against the tool's input schema) and answers
-// { text } (output kind text) or { data } (output kind json). Nothing here touches the network or disk.
+// { text } (output kind text) or { data } (output kind json). Nothing here touches the network or disk,
+// except the picture makers reading our font files (server/pictures.js: logo-engine.js on a Node canvas,
+// in a lane of their own, LANES).
 // ═══════════════════════════════════════════════════════════════
 
 const T = require('../public/js/text-engine');
 const F = require('../public/js/format-engine');
 const P = require('../public/js/phrase-engine');
+const pictures = require('./pictures');
 
 // The style sets each page shows (fancy.html: all of them; bubble.html; reverse.html).
 const STYLE_SETS = {
@@ -76,6 +79,10 @@ const ENGINES = {
         const found = P.findSlang({ q, vibe, letter });
         return { data: { total: P.SLANG.length, matched: found.length, entries: found.map(s => ({ word: s.word, pronunciation: s.pron, meaning: s.meaning, example: { es: s.example.es, en: s.example.en }, vibes: s.vibes })) } };
     },
+    ...pictures.ENGINES,
 };
+// The picture makers draw in the gateway's pictures lane (one worker), never in the pool the text tools share.
+const LANES = pictures.LANES;
+const BUSY = { pictures: 'The picture makers are busy drawing for others just now; try again in a few seconds.' };
 
-module.exports = { ENGINES, STYLE_SETS, MAX_DIFF_LINES, EngineError, styleNames: () => Object.fromEntries(Object.entries(T.styles).map(([k, v]) => [k, v.name])), CASES: Object.keys(T.case), ESCAPES: Object.keys(T.escapes), SYMBOL_CATEGORIES: Object.keys(T.symbols), MOODS: Object.keys(T.kaomoji), PHRASE_CATEGORIES: P.PHRASE_CATEGORIES, SLANG_VIBES: P.SLANG_VIBES };
+module.exports = { ENGINES, LANES, BUSY, STYLE_SETS, MAX_DIFF_LINES, EngineError, styleNames: () => Object.fromEntries(Object.entries(T.styles).map(([k, v]) => [k, v.name])), CASES: Object.keys(T.case), ESCAPES: Object.keys(T.escapes), SYMBOL_CATEGORIES: Object.keys(T.symbols), MOODS: Object.keys(T.kaomoji), PHRASE_CATEGORIES: P.PHRASE_CATEGORIES, SLANG_VIBES: P.SLANG_VIBES };

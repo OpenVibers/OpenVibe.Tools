@@ -6,13 +6,17 @@
 // Every page here works in the browser (execution client, nothing leaves it). A tool whose engine is
 // a pure transform (public/js/text-engine.js, format-engine.js) also has a server engine for the API
 // (server/engines.js, named by `engine`): api true, answered inline. The Spanish phrasebook and the
-// slang dictionary search the page's own lists (public/js/phrase-engine.js). The graphics makers draw
-// on a canvas, and the ICE card and the peso converter (which asks an exchange-rate service from the
-// browser) have no engine to run elsewhere yet: api false.
+// slang dictionary search the page's own lists (public/js/phrase-engine.js). The logo, wordmark, title,
+// badge and transparent makers draw with public/js/logo-engine.js on the server too (server/pictures.js)
+// and answer the picture as base64. The thumbnail and watermark makers (a picture of the visitor's own),
+// the ICE card and the peso converter (which asks an exchange-rate service from the browser) have no
+// engine to run elsewhere yet: api false.
 // The enums below come from the engines themselves, so a new style or case shows up here too.
 // ═══════════════════════════════════════════════════════════════
 
 const { STYLE_SETS, MAX_DIFF_LINES, CASES, ESCAPES, SYMBOL_CATEGORIES, MOODS, PHRASE_CATEGORIES, SLANG_VIBES } = require('./engines');
+const { MAX_LINES } = require('./pictures');
+const LOGO = require('../public/js/logo-engine');
 
 const KiB = 1024;
 const obj = (properties, required = ['text']) => ({ type: 'object', additionalProperties: false, required, properties });
@@ -50,6 +54,33 @@ const styled = (id, maxChars, example) => engine(id, {
     output: { kind: 'json', schema: STYLES_OUT }, maxChars, example: { text: example },
 });
 const IMAGE = { kind: 'file', mime: ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'] };
+
+// ── The picture makers: the page's fields, each with the page's own range ──
+const int = (minimum, maximum, description) => ({ type: 'integer', minimum, maximum, ...(description && { description }) });
+const colour = (description) => ({ type: 'string', pattern: '^#[0-9a-fA-F]{6}$', description });
+const FIELDS = {
+    font: { enum: LOGO.fonts, description: 'One of our open fonts (the page\'s list)' },
+    fontWeight: { enum: [400, 700, 900], description: 'Regular, bold or black (a font without that weight draws its nearest)' },
+    preset: { enum: Object.keys(LOGO.presets), description: 'A style from the page\'s presets' },
+    format: { enum: ['png', 'webp'], default: 'png' },
+};
+const PICTURE_OUT = {
+    kind: 'json', schema: {
+        type: 'object', required: ['image', 'mime', 'width', 'height', 'font', 'name'],
+        properties: {
+            image: { type: 'string', description: 'The picture as base64, transparent where the page\'s is' }, mime: { enum: ['image/png', 'image/webp'] },
+            width: { type: 'integer' }, height: { type: 'integer' }, font: { type: 'string' }, name: { type: 'string', description: 'The file name the page downloads it as' },
+        },
+    },
+};
+const picture = (id, properties, example, opens) => ({
+    ...engine(id, {
+        input: obj({ text: text(200, `What to draw: Latin letters, digits and signs, at most ${MAX_LINES} lines (default: ${JSON.stringify(opens)})`), ...properties, format: FIELDS.format }, []),
+        output: PICTURE_OUT, maxChars: 200, cost: 2, example,
+    }),
+    limits: { timeoutMs: 10000, maxInputBytes: 4 * KiB },
+    cacheTtlMs: 0,   // a picture is big, and drawing it again is cheap
+});
 const HTML_TEXT = { kind: 'text' };
 
 const SPECS = [
@@ -164,9 +195,25 @@ const SPECS = [
         },
         maxChars: 100, example: { q: 'cool' },
     }),
-    // Canvas graphics: made and exported in the browser.
-    page('logo', IMAGE), page('wordmark', IMAGE), page('title', IMAGE), page('thumbnail', IMAGE),
-    page('badge', IMAGE), page('watermark', IMAGE), page('transparent', IMAGE),
+    // Canvas graphics: drawn by the page, and by the run API with the page's engine and fonts.
+    picture('logo', { preset: { ...FIELDS.preset, default: 'gold' } }, { text: 'Logo.OpenVibe', preset: 'gold' }, 'Logo.OpenVibe'),
+    picture('wordmark', { font: { ...FIELDS.font, default: 'Inter' }, fontWeight: { ...FIELDS.fontWeight, default: 700 }, color: colour('Text colour (default #ffffff)') },
+        { text: 'openvibe tools', font: 'Montserrat' }, 'openvibe tools'),
+    picture('title', {
+        preset: { ...FIELDS.preset, default: 'neon', description: 'A style from the page\'s presets; it sets the font, colours, stroke and glow the fields below then change' },
+        font: FIELDS.font, fontSize: int(16, 200, 'Default 72'), fontWeight: FIELDS.fontWeight, color: colour('Text colour'),
+        background: { type: 'string', pattern: '^(#[0-9a-fA-F]{6}|transparent)$', description: 'A colour, or transparent (the default)' },
+        strokeColor: colour('Outline colour'), strokeWidth: int(0, 10, 'Outline width'), shadowColor: colour('Glow colour'), shadowBlur: int(0, 50, 'Glow size'), padding: int(10, 120, 'Default 40'),
+    }, { text: 'OPENVIBE TOOLS', preset: 'neon' }, 'OPENVIBE TOOLS'),
+    page('thumbnail', IMAGE),
+    picture('badge', {
+        font: { ...FIELDS.font, default: 'Inter' }, fontSize: int(16, 120, 'Default 48'), shape: { enum: ['roundedRect', 'rect', 'pill', 'circle'], default: 'roundedRect' },
+        radius: int(0, 60, 'Corner radius (default: the shape\'s, 16 rounded, 50 pill, 0 square)'), padding: int(8, 80, 'Default 30'),
+        background: colour('Default #c0965c'), color: colour('Text colour (default #0b0c12)'), strokeColor: colour('Outline colour'), strokeWidth: int(0, 8, 'Outline width (default 0)'),
+    }, { text: 'NEW', shape: 'pill', background: '#3498db', color: '#ffffff' }, 'NEW'),
+    page('watermark', IMAGE),
+    picture('transparent', { font: { ...FIELDS.font, default: 'Inter' }, fontSize: int(16, 200, 'Default 96'), fontWeight: { ...FIELDS.fontWeight, default: 700 }, color: colour('Text colour (default #ffffff)') },
+        { text: 'TRANSPARENT', font: 'Bebas Neue', color: '#c0965c' }, 'TRANSPARENT'),
     // A reference page and a converter that asks an exchange-rate service from the browser.
     page('peso', { kind: 'text' }), page('ice', { kind: 'text' }),
 ];
