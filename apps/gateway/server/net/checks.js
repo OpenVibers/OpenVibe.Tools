@@ -20,6 +20,7 @@ const tls = require('tls');
 const zlib = require('zlib');
 const { TargetRefused } = require('../../../_shared/egress');
 const { createCache } = require('./cache');
+const { netError } = require('./errors');
 
 const UA = 'Mozilla/5.0 (compatible; Net.OpenVibe/1.0; +https://net.openvibe.tools)';
 const FROM = 'the OpenVibe server (one location)';
@@ -30,7 +31,6 @@ const SITEMAP_CHILDREN = 3;                      // index files: the first N chi
 const SMTP_PORTS = [25, 587];
 
 const bad = (message, status = 400) => Object.assign(new Error(message), { status });
-const upstream = (what, err) => Object.assign(new Error(`${what}: ${(err && (err.code || err.message)) || 'failed'}`), { status: 502 });
 
 /** A domain or URL typed by a person → URL (https unless they said http). */
 function toUrl(egress, input) {
@@ -269,13 +269,8 @@ function createChecks({ egress, resolverFor = defaultResolver, tlsUpgrade = tls.
     async function robots(target, { path: testPath, ua } = {}) {
         const base = toUrl(egress, target);
         const url = `${base.origin}/robots.txt`;
-        let r;
-        try {
-            r = await egress.follow(url, { method: 'GET', headers: { 'User-Agent': UA }, timeoutMs: 10_000, maxBytes: ROBOTS_MAX_BYTES, maxRedirects: 5 });
-        } catch (err) {
-            if (err instanceof TargetRefused || (err.status >= 400 && err.status < 500)) throw err;
-            throw upstream('Could not fetch robots.txt', err);
-        }
+        // A failed fetch is said in words by the routes (net/errors.js).
+        const r = await egress.follow(url, { method: 'GET', headers: { 'User-Agent': UA }, timeoutMs: 10_000, maxBytes: ROBOTS_MAX_BYTES, maxRedirects: 5 });
         const out = { url, finalUrl: r.url, status: r.status, found: r.status >= 200 && r.status < 300, size: r.body.length, truncated: r.truncated, checkedFrom: FROM };
         if (!out.found) {
             out.verdict = r.status >= 500
@@ -303,13 +298,8 @@ function createChecks({ egress, resolverFor = defaultResolver, tlsUpgrade = tls.
 
     // ── sitemap ──
     async function fetchSitemap(href) {
-        let r;
-        try {
-            r = await egress.follow(href, { method: 'GET', headers: { 'User-Agent': UA, Accept: 'application/xml,text/xml,*/*' }, timeoutMs: 15_000, maxBytes: SITEMAP_MAX_BYTES, maxRedirects: 5 });
-        } catch (err) {
-            if (err instanceof TargetRefused || (err.status >= 400 && err.status < 500)) throw err;
-            throw upstream('Could not fetch the sitemap', err);
-        }
+        // A failed fetch is said in words by the routes (net/errors.js).
+        const r = await egress.follow(href, { method: 'GET', headers: { 'User-Agent': UA, Accept: 'application/xml,text/xml,*/*' }, timeoutMs: 15_000, maxBytes: SITEMAP_MAX_BYTES, maxRedirects: 5 });
         const out = { url: href, finalUrl: r.url, status: r.status, bytes: r.body.length, truncated: r.truncated };
         if (r.status < 200 || r.status >= 300) return { ...out, kind: null, count: 0, issues: [{ level: 'error', code: 'http', message: `The sitemap answered HTTP ${r.status}`, count: 1, examples: [] }], valid: false };
         let body = r.body;
@@ -345,7 +335,7 @@ function createChecks({ egress, resolverFor = defaultResolver, tlsUpgrade = tls.
                     const c = await fetchSitemap(child);
                     result.childResults.push({ url: child, status: c.status, kind: c.kind, count: c.count, valid: c.valid, issues: c.issues });
                 } catch (err) {
-                    result.childResults.push({ url: child, error: err instanceof TargetRefused ? err.message : (err.message || 'failed') });
+                    result.childResults.push({ url: child, error: err instanceof TargetRefused ? err.message : netError(err, 'This sitemap').message });
                 }
             }
             result.childrenTotal = (main.children || []).length;
@@ -375,7 +365,7 @@ function createChecks({ egress, resolverFor = defaultResolver, tlsUpgrade = tls.
         try {
             sock = await egress.connect(dest.address, p, { timeoutMs: 10_000 });
         } catch (err) {
-            return { ...out, connected: false, error: err.code === 'ECONNREFUSED' ? 'Connection refused' : err.code === 'ETIMEDOUT' ? 'No answer (timed out): the port is filtered, or outbound mail ports are blocked on the way' : (err.code || err.message) };
+            return { ...out, connected: false, error: err.code === 'ECONNREFUSED' ? 'Connection refused' : err.code === 'ETIMEDOUT' ? 'No answer (timed out): the port is filtered, or outbound mail ports are blocked on the way' : netError(err, 'The mail server').message };
         }
         out.connected = true;
         out.connectMs = Date.now() - t0;
@@ -442,7 +432,7 @@ function createChecks({ egress, resolverFor = defaultResolver, tlsUpgrade = tls.
             let codes;
             try { codes = await r.resolve4(q); } catch (err) {
                 if (err.code === 'ENOTFOUND' || err.code === 'ENODATA') return { listed: false, codes: [] };
-                return { listed: null, codes: [], error: err.code || err.message };
+                return { listed: null, codes: [], error: netError(err, 'This list').message };
             }
             const refused = codes.filter(c => (list.refused || []).includes(c));
             if (refused.length === codes.length) return { listed: null, codes, error: 'This list refused the query (it does not answer through our resolver); check it on its own site' };
@@ -498,8 +488,8 @@ function createChecks({ egress, resolverFor = defaultResolver, tlsUpgrade = tls.
             const why = err.cause ? 'The name does not resolve (DNS)'
                 : err.name === 'TimeoutError' || /timeout/i.test(err.message) ? 'No answer within 15 seconds'
                     : err.code === 'ECONNREFUSED' ? 'Connection refused'
-                        : /certificate|SSL|TLS/i.test(String(err.code) + err.message) ? `TLS problem: ${err.code || err.message}`
-                            : (err.code || err.message || 'Could not connect');
+                        : /certificate|SSL|TLS/i.test(String(err.code) + err.message) ? netError({ netKind: 'tls' }, 'The site').message
+                            : netError(err, 'The site').message;
             return { url: url.href, state: 'down', status: null, error: why, ms: Date.now() - t0, checkedFrom: FROM, checkedAt: new Date().toISOString() };
         }
     }
@@ -517,7 +507,7 @@ function createChecks({ egress, resolverFor = defaultResolver, tlsUpgrade = tls.
                     return { ...res, status: 'ok', answers, ms: Date.now() - t0 };
                 } catch (err) {
                     const status = err.code === 'ENOTFOUND' ? 'nxdomain' : err.code === 'ENODATA' ? 'nodata' : 'error';
-                    return { ...res, status, answers: [], ms: Date.now() - t0, ...(status === 'error' && { error: err.code || err.message }) };
+                    return { ...res, status, answers: [], ms: Date.now() - t0, ...(status === 'error' && { error: netError(err, 'This resolver').message }) };
                 }
             }));
             // The majority answer (errors do not vote); everyone else "differs".
@@ -566,7 +556,9 @@ function createChecks({ egress, resolverFor = defaultResolver, tlsUpgrade = tls.
                 } catch (err) {
                     const code = String((err && (err.code || err.message)) || '');
                     if (/ECONNREFUSED|ETIMEDOUT|timeout|EHOSTUNREACH|ECONNRESET/i.test(code)) return { none: 'Nothing answers HTTPS on port 443' };
-                    return { error: code.slice(0, 160) };
+                    const why = { CERT_HAS_EXPIRED: 'it has expired', DEPTH_ZERO_SELF_SIGNED_CERT: 'it is self-signed', SELF_SIGNED_CERT_IN_CHAIN: 'it is self-signed',
+                        ERR_TLS_CERT_ALTNAME_INVALID: 'it is for another name', UNABLE_TO_VERIFY_LEAF_SIGNATURE: 'its chain is incomplete', UNABLE_TO_GET_ISSUER_CERT_LOCALLY: 'its chain is incomplete' };
+                    return { error: why[err && err.code] || 'it could not be checked' };
                 }
             })() : null,
             domain && rdap ? (async () => {
