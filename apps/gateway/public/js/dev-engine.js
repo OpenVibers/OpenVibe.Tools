@@ -390,14 +390,15 @@ function xmlScan(s) {
 
 /** XML well-formedness without a DOM, as DOMParser judges it (see xmlScan). Throws "Line n: …". */
 E.xmlCheck = (s) => { xmlScan(s); };
-/** XML minifier: checked first; comments out, whitespace-only text between markup out, the rest (CDATA too) as it is. */
+/** XML minifier: checked first; comments out, whitespace-only text between markup out, the rest (CDATA too) as it is. A space
+ *  between two CDATA sections is text of the same sentence and stays. */
 E.xmlMinify = (s) => {
-    let out = '', text = '';
+    let out = '', text = '', last = '';
     for (const k of xmlScan(s)) {
         if (k.t === 'comment') continue;                      // the text on both sides of it is one text
         if (k.t === 'text') { text += s.slice(k.a, k.b); continue; }
-        if (XML.content.test(text)) out += text;
-        text = '';
+        if (XML.content.test(text) || (last === 'cdata' && k.t === 'cdata')) out += text;
+        text = ''; last = k.t;
         out += s.slice(k.a, k.b);
     }
     return out;
