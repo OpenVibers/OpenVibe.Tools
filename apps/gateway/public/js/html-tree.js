@@ -5,6 +5,9 @@
 // text is { text } (entities decoded). A forgiving tokenizer: void elements, raw-text elements,
 // implied </p>, </li>, </td>, </th>, </tr> and row-group ends, an implied </head> and <body> where body
 // content begins, comments dropped, nesting past 256 flattened into the parent (no recursion blow-ups). The reader (server/dev/reader.js) and HTML to Markdown (public/js/dev-engine.js) walk it.
+// A <template> is inert, as in a browser: what it holds is in template.content (a fragment), not in its
+// children, so no walk of the document reaches it, and no implied or explicit end tag inside it closes an
+// element outside it. CR LF and a lone CR are read as LF first, as a browser reads its input.
 // ═══════════════════════════════════════════════════════════════
 (function (root) {
 'use strict';
@@ -294,11 +297,14 @@ function parseAttrs(src) {
 const PRE_REF = /&(?:#[xX][0-9a-fA-F]+;|#[0-9]+;|[A-Za-z][A-Za-z0-9]*;?)/y;
 
 function parse(html) {
+    html = String(html).replace(/\r\n?/g, '\n');   // input newlines, as a browser reads them (&#13; stays CR)
     const root = { tag: '#root', attrs: {}, children: [], parent: null };
     let cur = root, depth = 0;
     const open = [];                       // element stack (cur is its top)
     let head = null, body = null;          // the document's <head> and <body>, given or implied
     let content = false;                   // body content seen: a <head> after it is ignored
+    let inert = 0;                         // open <template> elements: what is inside is not the document
+    const kidsOf = (n) => (n.content ? n.content.children : n.children);
     const setCur = (n) => { const i = open.indexOf(n); open.length = i + 1; cur = n; depth = open.length; };
     // Body content begins: end an open <head>; after a head, put the content in a <body>, implied if need be.
     const beginBody = () => {
@@ -310,11 +316,11 @@ function parse(html) {
     };
     const pushText = (t) => {
         if (!t) return;
-        if (/[^\t\n\f\r ]/.test(t)) {
+        if (!inert && /[^\t\n\f\r ]/.test(t)) {
             content = true;
             if (!body && head && (cur === head || cur === head.parent)) beginBody();
         }
-        cur.children.push({ text: decodeEntities(t) });
+        kidsOf(cur).push({ text: decodeEntities(t) });
     };
     const tokens = /<!--[\s\S]*?(?:-->|$)|<![^>]*>|<\?[^>]*>|<\/([a-zA-Z][^\s>\/]*)[^>]*>|<([a-zA-Z][^\s>\/]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>/g;
     let last = 0, m;
@@ -324,12 +330,18 @@ function parse(html) {
         if (m[1]) {                                           // </tag>
             const name = m[1].toLowerCase();
             for (let i = open.length - 1; i >= 0; i--) {
-                if (open[i].tag === name) { open.length = i; cur = i ? open[i - 1] : root; depth = open.length; break; }
+                if (open[i].tag === name) {
+                    for (let j = i; j < open.length; j++) if (open[j].tag === 'template') inert--;
+                    open.length = i; cur = i ? open[i - 1] : root; depth = open.length; break;
+                }
+                if (open[i].tag === 'template') break;        // an end tag inside a template stays inside it
             }
         } else if (m[2]) {                                    // <tag ...>
             const name = m[2].toLowerCase();
             const { attrs, selfClose } = parseAttrs(m[3] || '');
-            if (name === 'head') {                            // a second <head>, or one after body content, is ignored
+            if (inert) {                                      // inside a template: not body content, the head stays open
+                if (name === 'head' || name === 'body' || name === 'html') continue;   // and these are ignored
+            } else if (name === 'head') {                     // a second <head>, or one after body content, is ignored
                 if (head || body || content) continue;
             } else if (name === 'body') {
                 if (body) { for (const k in attrs) if (body.attrs[k] === undefined) body.attrs[k] = attrs[k]; continue; }
@@ -345,6 +357,7 @@ function parse(html) {
             if (ends) {
                 for (let i = open.length - 1; i >= 0; i--) {
                     const t = open[i].tag;
+                    if (t === 'template') break;              // a template is its own scope
                     if (ends.close.has(t)) { open.length = i; cur = i ? open[i - 1] : root; depth = open.length; break; }
                     if (ends.keep.has(t)) { open.length = i + 1; cur = open[i]; depth = open.length; break; }
                     if (ends.stop.has(t)) break;
@@ -353,8 +366,9 @@ function parse(html) {
             if (!ends && cur.tag === 'p' && BLOCK.has(name)) {
                 open.pop(); cur = open.length ? open[open.length - 1] : root; depth = open.length;
             }
-            const node = { tag: name, attrs, children: [], parent: cur };
-            cur.children.push(node);
+            const node = { tag: name, attrs, children: [], parent: cur.content || cur };
+            kidsOf(cur).push(node);
+            if (name === 'template') node.content = { tag: '#document-fragment', attrs: {}, children: [], parent: null };
             if (name === 'head') head = node;
             else if (name === 'body' && !body) body = node;
             if (VOID.has(name) || (selfClose && !RAW.has(name))) continue;
@@ -369,8 +383,7 @@ function parse(html) {
                 continue;
             }
             if (name === 'pre' || name === 'listing') {       // one line break right after the start tag is not content
-                const lf = /^(?:\r\n?|\n)/.exec(html.slice(tokens.lastIndex, tokens.lastIndex + 2));
-                if (lf) tokens.lastIndex = last = tokens.lastIndex + lf[0].length;
+                if (html[tokens.lastIndex] === '\n') tokens.lastIndex = last = tokens.lastIndex + 1;
                 else {
                     // A browser drops the first character of the text after the tag when it is an LF, and it
                     // reads that text after decoding it: &#10;, &#xA; and &NewLine; are that LF too. A reference
@@ -380,8 +393,10 @@ function parse(html) {
                     if (ref && decodeEntities(ref[0]) === '\n') tokens.lastIndex = last = PRE_REF.lastIndex;
                 }
             }
-            if (depth >= MAX_DEPTH) continue;                 // too deep: its children stay with the parent
+            // Too deep: its children stay with the parent. A template is still opened, so what it holds stays inert.
+            if (depth >= MAX_DEPTH && name !== 'template') continue;
             open.push(node); cur = node; depth++;
+            if (name === 'template') inert++;
         }
     }
     if (last < html.length) pushText(html.slice(last));

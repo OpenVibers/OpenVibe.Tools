@@ -13,6 +13,9 @@
 //   • implied-body: </head> and <body> may both be left out, as HTML permits; body content ends the head
 //   • pre-text-fidelity: code keeps U+00A0 however it is written; one LF right after <pre> is dropped
 //   • encoded-leading-lf: that LF may be written &#10;, &#xA; or &NewLine;, as a browser decodes it first
+//   • inert-template-row: what a <template> holds is not the document: a row in one is no table row, an end
+//     tag in one closes nothing outside it, and the reader reads no title or meta from one
+//   • crlf-code: CR LF and a lone CR in the source are LF, as a browser reads its input (&#13; stays CR)
 //   • the reader (server/dev/reader.js) walks the same tree
 const assert = require('assert');
 const fs = require('fs');
@@ -210,6 +213,45 @@ const RICH = [
             assert.strictEqual(page.P.html2md(h), want, `the page gives the same: ${JSON.stringify(h)}`);
         }
 
+        // inert-template-row: a browser keeps what a <template> holds out of the document (template.content), so
+        // 0, 1 or 2 template rows before </table> add no row: only a.txt, as on main's page. The same rows with
+        // no template around them are real rows, on the API and on the page alike.
+        const SAMPLE = '<tr><td>sample</td><td>0</td></tr>';
+        for (const k of [0, 1, 2]) {
+            const inert = rich.replace('</table>', `<template>${SAMPLE.repeat(k)}</template></table>`);
+            assert.strictEqual(await run({ text: inert }), RICH, `the API adds no row from a template (${k} rows)`);
+            assert.strictEqual(page.P.html2md(inert), RICH, `the page gives the same (${k} rows)`);
+            const live = rich.replace('</table>', `${SAMPLE.repeat(k)}</table>`);
+            const LIVE = RICH.replace('| a.txt | 2 KB |', '| a.txt | 2 KB |' + '\n| sample | 0 |'.repeat(k));
+            assert.strictEqual(await run({ text: live }), LIVE, `with no template the rows are rows (${k})`);
+            assert.strictEqual(page.P.html2md(live), LIVE, `the page gives the same with no template (${k})`);
+        }
+        // An end tag or an implied one inside a template closes nothing outside it, and nesting past the bound
+        // does not let a template's content out.
+        const TEMPLATE_SCOPE = [
+            ['<div><template></div><p>hidden</p></template><p>shown</p></div>', 'shown'],
+            ['<ul><li>a<template><li>hidden</template></li><li>b</li></ul>', '- a\n- b'],
+            ['<table><tr><td>a<template><td>hidden</template><td>b</table>', '| a | b |\n| --- | --- |'],
+            ['<div>'.repeat(300) + '<template><p>hidden</p></template>shown' + '</div>'.repeat(300), 'shown'],
+        ];
+        for (const [h, want] of TEMPLATE_SCOPE) {
+            assert.strictEqual(await run({ text: h }), want, `the API keeps the template inert: ${h.slice(0, 80)}`);
+            assert.strictEqual(page.P.html2md(h), want, `the page gives the same: ${h.slice(0, 80)}`);
+        }
+        const tpl = T.find(T.parse('<template><p>x</p></template>'), n => n.tag === 'template');
+        assert.deepStrictEqual([tpl.children.length, tpl.content.children.map(c => c.tag).join()], [0, 'p'], 'the content is kept apart from the children');
+
+        // crlf-code: a browser reads CR LF and a lone CR in its input as LF, so code written with Windows line
+        // ends is the same code; a CR written as &#13; is a character and stays.
+        for (const [h, want] of [
+            ['<pre><code class="language-js">a();\r\nb();\rc();</code></pre>', '```js\na();\nb();\nc();\n```'],
+            ['<pre>\r\n\r\nx();</pre>', '```\n\nx();\n```'],
+            ['<pre>a&#13;\r\nb</pre>', '```\na\r\nb\n```'],
+        ]) {
+            assert.strictEqual(await run({ text: h }), want, `the API reads CR LF as LF: ${JSON.stringify(h)}`);
+            assert.strictEqual(page.P.html2md(h), want, `the page gives the same: ${JSON.stringify(h)}`);
+        }
+
         // Deep nesting is flattened, not a stack overflow.
         const deep = '<div>'.repeat(5000) + 'deep' + '</div>'.repeat(5000);
         assert.strictEqual(await run({ text: deep }), 'deep');
@@ -229,5 +271,8 @@ const RICH = [
     assert.strictEqual(readHtml('<main><table><tr><th>Name<th>Size<tr><td>a.txt<td>2 KB</table></main>').text, 'Name | Size\n\na.txt | 2 KB', 'the reader ends unclosed rows');
     assert.strictEqual(readHtml('<main><pre>const s = "a&nbsp;b";</pre><p>c&nbsp;d&#160;e co&shy;op</p></main>').text, '```\nconst s = "a\u00a0b";\n```\n\nc d e coop',
         'the reader keeps code as written and folds prose spacing');
+    const inertHead = readHtml('<html><head><template><title>Nope</title><meta name="description" content="nope"></template>' +
+        '<meta name="description" content="yes"></head><body><main><h1>Real</h1><table><tr><td>a</td></tr><template><tr><td>nope</td></tr></template></table></main></body></html>');
+    assert.deepStrictEqual([inertHead.title, inertHead.description, inertHead.text], ['Real', 'yes', '# Real\n\na'], 'the reader reads nothing from a template');
     console.log('HTML to Markdown by API: the example and a rich page run, the page gives the same answer with no DOM, deep nesting is flattened');
 })().catch((err) => { console.error(err); process.exit(1); });
