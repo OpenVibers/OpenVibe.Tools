@@ -88,7 +88,7 @@ const pageInput = (s) => ({ ...Object.fromEntries(Object.entries(s.input.propert
         if (op === 'waveform') {
             assert.deepStrictEqual([buf.readUInt32BE(16), buf.readUInt32BE(20)], [1200, 200], 'waveform: the default 1200 × 200 picture');
         } else {
-            const [lo, hi] = LENGTH[op] || [11.9, 12.2];
+            const [lo, hi] = LENGTH[op] || [11.9, 12.3];   // an encoder pads the end: 12.234 s for AAC with the ffmpeg of 2026-12
             const len = seconds(out.outputPath);
             assert.ok(len >= lo && len <= hi, `${s.id}: ${len} s, between ${lo} and ${hi}`);
             assert.ok(level(out.outputPath).mean > -40, `${s.id}: not silent (${level(out.outputPath).mean} dB)`);
