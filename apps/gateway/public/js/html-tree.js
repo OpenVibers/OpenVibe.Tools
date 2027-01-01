@@ -13,15 +13,47 @@ const RAW = new Set(['script', 'style', 'textarea', 'title']);
 const BLOCK = new Set(['p', 'div', 'section', 'article', 'main', 'ul', 'ol', 'li', 'blockquote', 'pre', 'table', 'tr', 'figure', 'figcaption', 'dl', 'dt', 'dd', 'address', 'details', 'summary', 'fieldset', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'caption', 'thead', 'tbody', 'tfoot']);
 const MAX_DEPTH = 256;          // deeper nesting is flattened into the parent: no recursion blow-ups
 
-const ENTITIES = {
-    amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ensp: ' ', emsp: ' ', thinsp: ' ', shy: '',
-    mdash: '—', ndash: '–', hellip: '…', copy: '©', reg: '®', trade: '™', laquo: String.fromCodePoint(0xAB), raquo: String.fromCodePoint(0xBB),
-    lsquo: '‘', rsquo: '’', sbquo: '‚', ldquo: '“', rdquo: '”', bdquo: '„', bull: '•', middot: '·',
-    times: '×', divide: '÷', euro: '€', pound: '£', yen: '¥', cent: '¢', sect: '§', para: '¶',
-    deg: '°', plusmn: '±', frac12: '½', frac14: '¼', frac34: '¾', larr: String.fromCodePoint(0x2190), rarr: String.fromCodePoint(0x2192), uarr: String.fromCodePoint(0x2191),
-    darr: String.fromCodePoint(0x2193), hearts: '♥', check: '✓', iexcl: '¡', iquest: '¿', eacute: 'é', egrave: 'è', agrave: 'à',
-    aacute: 'á', uuml: 'ü', ouml: 'ö', auml: 'ä', szlig: 'ß', ntilde: 'ñ', ccedil: 'ç',
+// Named references are case-sensitive, as in a browser: &Eacute; is É and &eacute; is é. The table is
+// the HTML 4 set (Latin-1, the typographic marks, Greek, arrows, maths) with the values a browser gives,
+// plus the all-caps spellings browsers also accept (&AMP; &LT; &GT; &QUOT; &COPY; &REG;) and &check;.
+// A name not in it is left as written. &nbsp; stays a plain space, &shy; nothing, as before.
+const ENTITIES = Object.create(null);
+const named = (start, names) => names.split(' ').forEach((n, i) => { if (n !== '-') ENTITIES[n] = String.fromCodePoint(start + i); });
+named(0xA0, 'nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest ' +
+    'Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig ' +
+    'agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml');
+named(0x391, 'Alpha Beta Gamma Delta Epsilon Zeta Eta Theta Iota Kappa Lambda Mu Nu Xi Omicron Pi Rho - Sigma Tau Upsilon Phi Chi Psi Omega');
+named(0x3B1, 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigmaf sigma tau upsilon phi chi psi omega');
+named(0x2190, 'larr uarr rarr darr harr');
+named(0x21D0, 'lArr uArr rArr dArr hArr');
+named(0x2202, 'part exist - empty - nabla isin notin - ni');
+named(0x2227, 'and or cap cup int');
+named(0x2308, 'lceil rceil lfloor rfloor');
+named(0x2002, 'ensp emsp');
+named(0x200C, 'zwnj zwj lrm rlm');
+named(0x2013, 'ndash mdash');
+named(0x2018, 'lsquo rsquo sbquo');
+named(0x201C, 'ldquo rdquo bdquo');
+named(0x2020, 'dagger Dagger bull');
+named(0x2032, 'prime Prime');
+named(0x2039, 'lsaquo rsaquo');
+named(0x2660, 'spades');
+named(0x2663, 'clubs');
+named(0x2665, 'hearts diams');
+const ONE = {
+    quot: 0x22, amp: 0x26, apos: 0x27, lt: 0x3C, gt: 0x3E, QUOT: 0x22, AMP: 0x26, LT: 0x3C, GT: 0x3E, COPY: 0xA9, REG: 0xAE,
+    OElig: 0x152, oelig: 0x153, Scaron: 0x160, scaron: 0x161, Yuml: 0x178, fnof: 0x192, circ: 0x2C6, tilde: 0x2DC,
+    thetasym: 0x3D1, upsih: 0x3D2, piv: 0x3D6, thinsp: 0x2009, hellip: 0x2026, permil: 0x2030, oline: 0x203E, frasl: 0x2044,
+    euro: 0x20AC, image: 0x2111, weierp: 0x2118, real: 0x211C, trade: 0x2122, alefsym: 0x2135, crarr: 0x21B5, forall: 0x2200,
+    prod: 0x220F, sum: 0x2211, minus: 0x2212, lowast: 0x2217, radic: 0x221A, prop: 0x221D, infin: 0x221E, ang: 0x2220,
+    there4: 0x2234, sim: 0x223C, cong: 0x2245, asymp: 0x2248, ne: 0x2260, equiv: 0x2261, le: 0x2264, ge: 0x2265,
+    sub: 0x2282, sup: 0x2283, nsub: 0x2284, sube: 0x2286, supe: 0x2287, oplus: 0x2295, otimes: 0x2297, perp: 0x22A5,
+    sdot: 0x22C5, lang: 0x27E8, rang: 0x27E9, loz: 0x25CA, check: 0x2713,
 };
+for (const k of Object.keys(ONE)) ENTITIES[k] = String.fromCodePoint(ONE[k]);
+ENTITIES.nbsp = ' ';
+ENTITIES.shy = '';
+ENTITIES.ensp = ENTITIES.emsp = ENTITIES.thinsp = ' ';
 
 function decodeEntities(s) {
     if (!s || s.indexOf('&') === -1) return s || '';
@@ -31,7 +63,7 @@ function decodeEntities(s) {
             if (!cp || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) return '';
             return cp === 0xa0 ? ' ' : String.fromCodePoint(cp);
         }
-        const v = ENTITIES[e] !== undefined ? ENTITIES[e] : ENTITIES[e.toLowerCase()];
+        const v = ENTITIES[e];
         return v === undefined ? m : v;
     });
 }

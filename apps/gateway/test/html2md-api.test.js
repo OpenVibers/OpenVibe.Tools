@@ -5,6 +5,7 @@
 //     and dev-engine.js), gives exactly the API's answer
 //   • the walk keeps what the page kept: headings, emphasis, links, images, nested lists, code with its
 //     language, quotes, tables; scripts, styles, the <head> and javascript: links give nothing
+//   • named references are case-sensitive: &Eacute; is É, not é (main's page used DOMParser)
 //   • the reader (server/dev/reader.js) walks the same tree
 const assert = require('assert');
 const fs = require('fs');
@@ -85,6 +86,12 @@ const RICH = [
         assert.strictEqual(page.P.html2md(rich), full, 'the page gives the same');
         assert.ok(!/Not this|alert|secret|color/.test(full), 'nothing from the head, scripts, styles or forms');
 
+        // Named references are case-sensitive, as DOMParser read them on main's page: capitals stay capitals.
+        const accents = '<p>&Eacute;cole &eacute;t&eacute; &Ccedil;a &ccedil;a &AElig;on &Ntilde; &Ouml;l &Omega;&omega; &AMP; &Foo; &NBSP;</p>';
+        const ACCENTS = '\u00c9cole \u00e9t\u00e9 \u00c7a \u00e7a \u00c6on \u00d1 \u00d6l \u03a9\u03c9 & &Foo; &NBSP;';
+        assert.strictEqual(await run({ text: accents }), ACCENTS, 'the API keeps accented capitals');
+        assert.strictEqual(page.P.html2md(accents), ACCENTS, 'the page gives the same');
+
         // Deep nesting is flattened, not a stack overflow.
         const deep = '<div>'.repeat(5000) + 'deep' + '</div>'.repeat(5000);
         assert.strictEqual(await run({ text: deep }), 'deep');
@@ -96,5 +103,6 @@ const RICH = [
     // The reader walks the same tree.
     const { readHtml } = require('../server/dev/reader');
     assert.strictEqual(readHtml('<main><h1>T</h1><p>x &amp; y</p></main>').text, '# T\n\nx & y');
+    assert.strictEqual(readHtml('<main><h1>&Eacute;cole</h1><p>&Ccedil;a</p></main>').text, '# \u00c9cole\n\n\u00c7a', 'the reader keeps accented capitals');
     console.log('HTML to Markdown by API: the example and a rich page run, the page gives the same answer with no DOM, deep nesting is flattened');
 })().catch((err) => { console.error(err); process.exit(1); });
