@@ -97,6 +97,8 @@ function createRuntime({ slots = 2, dry = false, registry = definitions({ slots 
             if (total > MAX_BYTES) {
                 if (!job.pieces || out.some(f => f.size > limit)) throw Object.assign(new Error('result exceeds worker transfer limit'), { code: 'worker.transfer_limit' });
                 for (const f of out) f.sha256 = await pieces.digest(f.path);
+                // A cancel or the time limit while hashing: the gateway has let the job go, so nothing is kept and no success is sent.
+                if (ctrl.signal.aborted) throw new Error('cancelled');
                 keep = true;
                 held.set(job.id, { dir, files: out, timer: setTimeout(() => release(job.id), 600000).unref() });
                 return { files: out.map(({ name, mime, size, sha256 }) => ({ name, mime, size, sha256 })), data: result.data || {} };

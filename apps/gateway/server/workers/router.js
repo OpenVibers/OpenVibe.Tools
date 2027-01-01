@@ -66,13 +66,10 @@ function createRouter({ hub, store, db, now = Date.now, measure = createMeasure(
                 files.push({ name: path.basename(f.name), mime: type.mime, size: sizes[i], sha256: /^[a-f0-9]{64}$/.test(f.sha256 || '') ? f.sha256 : await pieces.digest(f._path) });
                 pieced.push({ path: f._path, size: sizes[i] });
             }
+            let h = null;
             if (big) {
-                const w = choose(hub.connections, order, row.type, tool, new Set(), true);
-                if (!w) return host([]);
-                const line = measure.lineOf(w.id), h = await hostNumbers(row.type, tool);
-                const d = decide({ bytes: total, up: line.up, down: line.down, nodeMsPerMiB: measure.nodeMsPerMiB(kind), hostMsPerMiB: h.msPerMiB, hostQueueMs: h.queueMs });
-                measure.decided({ job: id, kind, worker: w.id, where: d.where, reason: d.reason, ...d.numbers }); // the owner's receipt
-                if (d.where === 'host') return host([]);
+                if (!choose(hub.connections, order, row.type, tool, new Set(), true)) return host([]);
+                h = await hostNumbers(row.type, tool);
             }
             const excluded = new Set(), attempts = [], made = [];
             // A failure that is not the person's fault (a disconnect, a missing program, a full disk, a crash, a
@@ -82,6 +79,14 @@ function createRouter({ hub, store, db, now = Date.now, measure = createMeasure(
                 const worker = choose(hub.connections, order, row.type, tool, excluded, big);
                 if (!worker) return host(attempts);
                 excluded.add(worker.id);
+                if (big) {
+                    // Judged on the line of the worker that gets the file: another may have taken the first one's place
+                    // while the host's numbers were read, and the second try goes to a different line.
+                    const line = measure.lineOf(worker.id);
+                    const d = decide({ bytes: total, up: line.up, down: line.down, nodeMsPerMiB: measure.nodeMsPerMiB(kind), hostMsPerMiB: h.msPerMiB, hostQueueMs: h.queueMs });
+                    measure.decided({ job: id, kind, worker: worker.id, where: d.where, reason: d.reason, ...d.numbers }); // the owner's receipt
+                    if (d.where === 'host') return host(attempts);
+                }
                 const started = now();
                 const attempt = { worker: worker.id, location: worker.location, took_ms: 0, state: 'failed' };
                 attempts.push(attempt);
