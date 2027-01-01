@@ -121,6 +121,8 @@ const ask = (url, init) => fetch(url, init).catch((e) => { if (e.cause && e.caus
             }
             took.push([d.id, Date.now() - t0]);
             if (answer && answer.state === 'succeeded') ran.push(d.id);
+            // An outside service that does not answer is nobody's fault here: the tool said so in its own words.
+            else if (answer && /"code":"tools\.[a-z.]*upstream_timeout"/.test(JSON.stringify(answer))) skipped.push(`${d.id} (its outside service did not answer)`);
             else failed.push(`${d.id}: ${r.status} ${JSON.stringify(answer && (answer.error || answer.detail || answer)).slice(0, 300)}`);
         };
         // Four lanes at once: the tools that reach out to the network (mostly waiting on it), the audio jobs in two
