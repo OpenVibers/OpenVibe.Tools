@@ -727,7 +727,7 @@ require('../../_shared/graceful').gracefulStop({
     ],
     close: [
         () => require('../../_shared/usage').stopRecorder(800),
-        () => runApi.pool.close(),
+        () => runApi.close(),
         () => workerHub.close(),
         () => guard.close(),
         async () => { await telemetryRetention.stop(); await telemetry.stop(); },

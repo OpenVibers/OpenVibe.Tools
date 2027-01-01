@@ -6,8 +6,11 @@
 //   engines   dev and text tools with a server engine (execution client, api true): in the gateway's
 //             engine pool (worker threads: the descriptor's timeoutMs terminates a runaway input, a heap
 //             limit applies; an engine's STOPPED line says why, as the regex tester does), the same
-//             code the pages run. Cached for 10 minutes unless the spec says
-//             cacheTtlMs: 0 (random or time-dependent output).
+//             code the pages run. An engine with a STOPPED line runs a caller's own pattern and has a lane
+//             of its own (two workers, no queue): patterns that hang fill only that lane, never the pool the
+//             other engines share, and a run there never waits behind someone else's pattern (503 tools.busy
+//             at once), so a run stopped at the limit is stopped for its own input and says so.
+//             Cached for 10 minutes unless the spec says cacheTtlMs: 0 (random or time-dependent output).
 //   routes    the net tools and Open Graph (execution sync): the /api/net and /api/dev route that already
 //             answers the page, called in this process with the run's input as its query (spec.route),
 //             so both give the same answer. The per-target throttle applies; answers are cached only
@@ -20,7 +23,7 @@
 const path = require('path');
 const { createRunApi, createInputValidator, Refusal } = require('../../../_shared/tools/run');
 const { forward } = require('../../../_shared/tools/proxy');
-const { poolFromEnv } = require('../../../_shared/jobs/pool');
+const { createPool, poolFromEnv } = require('../../../_shared/jobs/pool');
 
 const ENGINE_TTL_MS = 10 * 60 * 1000;
 
@@ -97,6 +100,10 @@ function fromRoute(out) {
 function createGatewayRun(o) {
     const internal = (id) => o.toolRegistry.internal(id);
     const pool = o.pool || poolFromEnv('gateway', path.join(__dirname, 'engine-worker.js'), { size: 2, memoryMb: 256 });
+    // The lane for engines that run a caller's pattern (see the header). Its size and queue are fixed here, not
+    // read from TOOLS_WORKER_QUEUE: a queue would make a waiting run time out for another caller's pattern.
+    const lane = o.lane || createPool({ name: 'gateway-patterns', module: path.join(__dirname, 'engine-worker.js'), size: 2, memoryMb: 256, maxQueue: 0 });
+    const stoppedLine = (s) => (require(s.engines).STOPPED || {})[s.spec.engine];
     const handlers = new Map();
 
     function kind(d) {
@@ -160,14 +167,16 @@ function createGatewayRun(o) {
         async inline(d, input, ctx) {
             const s = internal(d.id);
             if (kind(d) === 'engine') {
+                const says = stoppedLine(s);   // e.g. the regex tester: why a run was stopped
                 try {
-                    return await pool.run('run', { module: s.engines, name: s.spec.engine, input }, { timeoutMs: ctx.timeoutMs, signal: ctx.signal });
+                    return await (says ? lane : pool).run('run', { module: s.engines, name: s.spec.engine, input }, { timeoutMs: ctx.timeoutMs, signal: ctx.signal });
                 } catch (err) {
-                    if (err.code === 'tools.busy') throw new Refusal(503, 'tools.busy', err.message, undefined, { 'Retry-After': String(err.retryAfter || 10) });
-                    if (err.code === 'tools.run.timeout') {
-                        const says = (require(s.engines).STOPPED || {})[s.spec.engine];   // e.g. the regex tester: why it was stopped
-                        if (says) err.message = says.replace('{s}', String(Math.round(ctx.timeoutMs / 1000)));
+                    if (err.code === 'tools.busy') {
+                        const full = says && err.guardReason === 'busy.workers';   // the lane is full (not shutting down)
+                        const busy = full ? 'Other patterns are running in this tool right now; try again in a few seconds.' : err.message;
+                        throw new Refusal(503, 'tools.busy', busy, undefined, { 'Retry-After': String(full ? Math.max(1, Math.round(ctx.timeoutMs / 1000)) : err.retryAfter || 10) });
                     }
+                    if (err.code === 'tools.run.timeout' && says) err.message = says.replace('{s}', String(Math.round(ctx.timeoutMs / 1000)));
                     throw err;
                 }
             }
@@ -195,7 +204,10 @@ function createGatewayRun(o) {
         },
     });
 
-    return { handle: api.handle, stats: () => ({ ...api.stats(), engines: pool.stats() }), pool, api, kind };
+    return {
+        handle: api.handle, stats: () => ({ ...api.stats(), engines: pool.stats(), pattern_engines: lane.stats() }),
+        pool, lane, api, kind, close: () => Promise.all([pool.close(), lane.close()]),
+    };
 }
 
 module.exports = { createGatewayRun, capture, routeHandler, fromRoute, fill };

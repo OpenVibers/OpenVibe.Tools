@@ -67,9 +67,9 @@ const SPECS = [
         flags: { type: 'string', pattern: '^[gimsuy]{0,6}$', default: 'gm', description: 'Any of i m s u y; g is always on. Default gm, as on the page' },
     }, ['pattern', 'text']),
     { kind: 'json', schema: { type: 'object', required: ['count', 'matches', 'truncated'], properties: {
-        count: { type: 'integer' },
+        count: { type: 'integer', description: 'How many matches are given: every one, or the first 1000 when truncated' },
         matches: { type: 'array', maxItems: 1000, items: { type: 'object', required: ['match', 'index', 'groups'], properties: { match: { type: 'string' }, index: { type: 'integer', description: 'Where the match starts (UTF-16 units)' }, groups: { type: 'array', items: { type: ['string', 'null'] } }, named: { type: 'object', additionalProperties: { type: ['string', 'null'] } } } } },
-        truncated: { type: 'boolean', description: 'Stopped at 1000 matches' },
+        truncated: { type: 'boolean', description: 'There are more than 1000 matches and only the first 1000 are given' },
     } } },
     { pattern: '\\b[A-Z][a-z]+\\b', text: 'Hello World from OpenVibe.Tools today' },
     { limits: { timeoutMs: 3000, maxInputBytes: 128 * KiB } }),
