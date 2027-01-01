@@ -7,6 +7,7 @@
 //     language, quotes, tables; scripts, styles, the <head> and javascript: links give nothing
 //   • named references are case-sensitive: &Eacute; is É, not é (main's page used DOMParser)
 //   • cells, rows and row groups left open end as a browser ends them (<td>a<td>b is two cells)
+//   • an unquoted value keeps its slash and the tag stays open: <a href=/docs/>Help</a> is the link Help
 //   • the reader (server/dev/reader.js) walks the same tree
 const assert = require('assert');
 const fs = require('fs');
@@ -104,6 +105,17 @@ const RICH = [
         const cells = (h) => { const out = []; (function walk(n) { for (const c of n.children) if (c.tag) { if (c.tag === 'td') out.push(T.rawText(c)); walk(c); } })(T.parse(h)); return out; };
         assert.deepStrictEqual(cells('<table><tr><td>x<table><tr><td>i<td>j</table><td>y</table>'), ['xij', 'i', 'j', 'y'], 'an inner table is its own scope');
         assert.deepStrictEqual(cells('<ul><li>a<table><tr><td>c<li>d<td>e</table></ul>'), ['cd', 'e'], 'a <li> in a cell does not close the outer item');
+
+        // unquoted-directory: an unquoted value keeps its trailing slash and the tag stays open, as in a
+        // browser, so <a href=/docs/>Help</a> is the same link as the quoted href="/docs/".
+        const DIR = 'See [Help](/docs/) now.';
+        for (const h of ['<p>See <a href=/docs/>Help</a> now.</p>', '<p>See <a href="/docs/">Help</a> now.</p>']) {
+            assert.strictEqual(await run({ text: h }), DIR, `the API keeps the link text: ${h}`);
+            assert.strictEqual(page.P.html2md(h), DIR, `the page gives the same: ${h}`);
+        }
+        const kids = (h) => T.parse(h).children[0].children.length;
+        assert.deepStrictEqual([kids('<a href=/docs/>x</a>'), kids('<a href=/docs/ />x'), kids('<a href="/docs/"/>x'), kids('<x y/>z')], [1, 0, 0, 0], 'only a / after the last attribute self-closes');
+        assert.strictEqual(T.parse('<a href=/docs/>x</a>').children[0].attrs.href, '/docs/');
 
         // Deep nesting is flattened, not a stack overflow.
         const deep = '<div>'.repeat(5000) + 'deep' + '</div>'.repeat(5000);

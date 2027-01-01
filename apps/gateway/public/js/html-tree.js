@@ -82,15 +82,18 @@ function decodeEntities(s) {
 }
 
 // ── Tokenizer + tree ─────────────────────────────────────────
+// An unquoted value keeps its slashes, as in a browser: <a href=/docs/> is href="/docs/", an open <a>.
+// Only a / after the last attribute (<br/>, <x a="b"/>, <a href=/docs/ />) marks the tag self-closing.
 function parseAttrs(src) {
     const attrs = {};
     const re = /([^\s"'<>\/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
-    let m;
+    let m, end = 0;
     while ((m = re.exec(src))) {
+        end = re.lastIndex;
         const k = m[1].toLowerCase();
         if (attrs[k] === undefined) attrs[k] = decodeEntities(m[2] !== undefined ? m[2] : m[3] !== undefined ? m[3] : m[4] || '');
     }
-    return attrs;
+    return { attrs, selfClose: /\/\s*$/.test(src.slice(end)) };
 }
 
 function parse(html) {
@@ -110,7 +113,7 @@ function parse(html) {
             }
         } else if (m[2]) {                                    // <tag ...>
             const name = m[2].toLowerCase();
-            const attrs = parseAttrs(m[3] || '');
+            const { attrs, selfClose } = parseAttrs(m[3] || '');
             // Implied end tags, as a browser reads them: a new <li> closes the open one in the same list, a new
             // cell the open cell of its row, a new row the open row, a new row group the open group of its
             // table; a new block closes an open <p>. A nested list or table is its own scope.
@@ -128,7 +131,6 @@ function parse(html) {
             }
             const node = { tag: name, attrs, children: [], parent: cur };
             cur.children.push(node);
-            const selfClose = /\/\s*$/.test(m[3] || '');
             if (VOID.has(name) || (selfClose && !RAW.has(name))) continue;
             if (RAW.has(name)) {                              // everything up to the matching close tag is text
                 const close = new RegExp('</' + name + '\\s*>', 'ig');

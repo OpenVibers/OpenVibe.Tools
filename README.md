@@ -182,7 +182,7 @@ audio and docs answer the same route for their own tools. `openvibe-sdk/tools` (
   finished within `wait_ms` (default 0); `200 + Idempotent-Replayed: true` for a replay.
 - **Refusals** (problem+json, before the tool runs): `400 tools.run.invalid`, `401 token.missing |
   token.invalid | tools.session_required`, `403 capability.denied | tools.origin.refused`,
-  `404 tools.tool.not_found | tools.tool.not_runnable` (`api: false`: the YouTube downloader, HTML to Markdown,
+  `404 tools.tool.not_found | tools.tool.not_runnable` (`api: false`: the YouTube downloader, the webhook tester,
   the canvas makers…) `| tools.run.file_not_found`, `405`, `409 tools.job.idempotency_conflict`,
   `413 tools.file.too_large | tools.input.too_large` (over `limits.maxInputBytes`), `415
   tools.file.unsupported_type` (the bytes are checked), `422 tools.input.invalid` (`errors[]` with JSON
