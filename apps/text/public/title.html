@@ -19,24 +19,20 @@
     <link rel="stylesheet" href="/css/shared.css">
     <script src="/shared/theme-loader.js" defer></script>
     <style>
-        .editor-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 2rem; align-items: start; }
-        .preview-col { position: sticky; top: 100px; }
         .controls-panel { display: flex; flex-direction: column; gap: 1.25rem; }
         .control-group { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.25rem; }
         .control-group h3 { margin: 0 0 1rem; color: var(--accent); font-size: .95rem; }
-        .control-row { display: flex; gap: .75rem; align-items: center; margin-bottom: .75rem; }
+        .control-row { display: flex; gap: .75rem; align-items: center; }
         .control-row label { min-width: 80px; font-size: .85rem; color: var(--text-secondary); }
         .control-row input[type="range"] { flex: 1; }
         .control-row input[type="color"] { width: 40px; height: 32px; border: 1px solid var(--border); background: var(--bg-secondary); border-radius: 8px; cursor: pointer; padding: 2px; }
         .control-row select { flex: 1; }
         .control-row .val { min-width: 36px; text-align: right; font-size: .8rem; color: var(--text-muted); font-family: monospace; }
-        .preset-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; }
-        .preset-btn { padding: .5rem .25rem; font-size: .7rem; border-radius: 10px; cursor: pointer; border: 2px solid var(--border); background: var(--bg-tertiary); color: var(--text-primary); text-align: center; transition: all var(--ov-dur-2, .2s); }
+        .preset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: .5rem; }
+        .preset-btn { padding: .5rem .25rem; border-radius: 10px; cursor: pointer; border: 2px solid var(--border); background: var(--bg-tertiary); color: var(--text-primary); text-align: center; transition: all var(--ov-dur-2, .2s); }
         .preset-btn:hover, .preset-btn.active { border-color: var(--accent); background: rgba(192,150,92,0.1); }
         .canvas-wrap { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.5rem; text-align: center; }
         .canvas-wrap canvas { max-width: 100%; height: auto; border-radius: 8px; background-image: linear-gradient(45deg, #1a1a1a 25%, transparent 25%), linear-gradient(-45deg, #1a1a1a 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #1a1a1a 75%), linear-gradient(-45deg, transparent 75%, #1a1a1a 75%); background-size: 16px 16px; background-position: 0 0, 0 8px, 8px -8px, -8px 0; }
-        .download-row { display: flex; gap: .75rem; margin-top: 1rem; justify-content: center; }
-        @media (max-width: 900px) { .editor-layout { grid-template-columns: minmax(0, 1fr); } .preview-col { position: static; } }
     </style>
 </head>
 <body>
@@ -46,8 +42,8 @@
             <p class="subtitle">Create stunning title cards with presets, custom fonts, and effects. Export as transparent PNG.</p>
         </div>
 
-        <div class="editor-layout">
-            <div class="controls-panel">
+        <div class="maker">
+            <div class="maker-set">
                 <div class="control-group">
                     <h3><i class="fas fa-keyboard"></i> Text</h3>
                     <textarea id="text" rows="2" placeholder="Your title here..." style="width:100%;">OPENVIBE TOOLS</textarea>
@@ -114,11 +110,11 @@
                 </div>
             </div>
 
-            <div class="preview-col">
-                <div class="canvas-wrap">
+            <div class="maker-view">
+                <div class="canvas-wrap maker-pic">
                     <canvas id="canvas" width="600" height="200"></canvas>
                 </div>
-                <div class="download-row">
+                <div class="maker-get">
                     <button class="btn btn-primary" onclick="dl('png')"><i class="fas fa-download"></i> PNG</button>
                     <button class="btn btn-secondary" onclick="dl('webp')"><i class="fas fa-download"></i> WebP</button>
                 </div>

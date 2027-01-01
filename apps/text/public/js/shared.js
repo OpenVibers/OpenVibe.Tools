@@ -213,12 +213,26 @@ function initFooter(opts = {}) {
     } catch (e) { /* optional */ }
 }
 
+// ── Chosen buttons on the picture makers ─────────────────────
+// A shape, preset, position or size button says it is the chosen one to a screen reader, and shared.css marks it in
+// more than colour: aria-pressed follows the page's own .active, on the buttons a page draws later too.
+function pressedState() {
+    const CHOICE = '.shape-pill, .preset-btn, .pos-btn, .size-pill';
+    const sync = () => document.querySelectorAll(CHOICE).forEach((b) => {
+        const on = String(b.classList.contains('active'));
+        if (b.getAttribute('aria-pressed') !== on) b.setAttribute('aria-pressed', on);
+    });
+    sync();
+    document.querySelectorAll('.maker').forEach((m) => new MutationObserver(sync).observe(m, { subtree: true, childList: true, attributeFilter: ['class'] }));
+}
+
 // ── Common page init ─────────────────────────────────────────
 // Called on every page: shared chrome, keyboard shortcuts, live-tool affordances.
 //   opts.footer — 'full' on the hub pages, 'compact' (default) on tool pages
 function initPage(opts = {}) {
     initNavbar();
     initFooter({ variant: opts.footer });
+    pressedState();
 
     // "/" key focuses input (when not already in a field)
     document.addEventListener('keydown', (e) => {
