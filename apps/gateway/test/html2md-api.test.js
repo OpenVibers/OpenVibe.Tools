@@ -14,6 +14,8 @@
 //   • pre-text-fidelity: code keeps U+00A0 however it is written; one LF right after <pre> is dropped
 //   • encoded-leading-lf: that LF may be written &#10;, &#xA; or &NewLine;, as a browser decodes it first
 //   • unended-numeric: a numeric reference needs no ; : &#65x is Ax, and &#10x after <pre> is the dropped LF
+//   • numeric-replacement: a zero, surrogate or out-of-range numeric reference is U+FFFD, and &#128; to
+//     &#159; are the windows-1252 characters (&#128x is €x), as HTML §13.2.5.80 reads them
 //   • inert-template-row: what a <template> holds is not the document: a row in one is no table row, an end
 //     tag in one closes nothing outside it, and the reader reads no title or meta from one
 //   • crlf-code: CR LF and a lone CR in the source are LF, as a browser reads its input (&#13; stays CR)
@@ -116,10 +118,10 @@ const RICH = [
 
         // padded-numeric: a numeric reference takes every digit, as the HTML standard reads it, so leading
         // zeros count for nothing: &#00008531; is ⅓ in 6, 7, 8 or more digits, decimal or hex. The value is
-        // bounded, not the digit count: past U+10FFFF it gives nothing however it is written.
+        // bounded, not the digit count: past U+10FFFF it is U+FFFD however it is written.
         const padded = '<p>&#008531; &#0008531; &#00008531; &#0000000000008531; &#x02153; &#x002153; &#x0002153; &#X00000000002153; &Foo; ' +
             '&#1114112;x &#x110000;y &#99999999999999999999;z &#x0000000000000000000041;</p>';
-        const PADDED = '\u2153 \u2153 \u2153 \u2153 \u2153 \u2153 \u2153 \u2153 &Foo; x y z A';
+        const PADDED = '\u2153 \u2153 \u2153 \u2153 \u2153 \u2153 \u2153 \u2153 &Foo; \ufffdx \ufffdy \ufffdz A';
         assert.strictEqual(await run({ text: padded }), PADDED, 'the API reads padded numeric references');
         assert.strictEqual(page.P.html2md(padded), PADDED, 'the page gives the same');
         assert.strictEqual(await run({ text: '<p>&#00008531; cup</p>' }), '\u2153 cup', 'the review\'s padded input');
@@ -229,6 +231,28 @@ const RICH = [
             assert.strictEqual(page.P.html2md(h), want, `the page gives the same: ${JSON.stringify(h)}`);
         }
         assert.strictEqual(require('../server/dev/reader').decodeEntities('&#10x&#65x&#x41x'), '\nxAxAx', 'the reader decodes a numeric reference with no \';\' the same');
+
+        // numeric-replacement: a numeric reference to zero, a surrogate or past U+10FFFF is U+FFFD (a parse error,
+        // but a character stands, so code does not lose it), with or without the ';'; it is no LF, so after <pre>
+        // it stays. &#128; to &#159; are the windows-1252 characters a browser maps them to (&#129; has none).
+        const REPLACED = [
+            ['<pre>&#0x</pre>', '```\n\ufffdx\n```'],
+            ['<pre>&#0;x</pre>', '```\n\ufffdx\n```'],
+            ['<pre>&#x0x</pre>', '```\n\ufffdx\n```'],
+            ['<pre>&#00000x</pre>', '```\n\ufffdx\n```'],
+            ['<pre>&#10x</pre>', '```\nx\n```'],
+            ['<p>&#65x</p>', 'Ax'],
+            ['<p>&#xD800;x &#55296x &#xDFFFx</p>', '\ufffdx \ufffdx \ufffdx'],
+            ['<p>&#x110000x &#1114112;x</p>', '\ufffdx \ufffdx'],
+            ['<p>&#128x &#x80;x &#150;x &#x9F;x</p>', '\u20acx \u20acx \u2013x \u0178x'],
+            ['<pre>&#128x</pre>', '```\n\u20acx\n```'],
+            ['<p><img src="/i.png" alt="&#0a&#128;b"></p>', '![\ufffda\u20acb](/i.png)'],
+        ];
+        for (const [h, want] of REPLACED) {
+            assert.strictEqual(await run({ text: h }), want, `the API gives U+FFFD or the mapped character: ${JSON.stringify(h)}`);
+            assert.strictEqual(page.P.html2md(h), want, `the page gives the same: ${JSON.stringify(h)}`);
+        }
+        assert.strictEqual(require('../server/dev/reader').decodeEntities('&#0x&#0;x&#xD800x&#x110000;x&#128x&#129x'), '\ufffdx\ufffdx\ufffdx\ufffdx\u20acx\u0081x', 'the reader decodes zero, surrogate, out-of-range and C1 references the same');
 
         // inert-template-row: a browser keeps what a <template> holds out of the document (template.content), so
         // 0, 1 or 2 template rows before </table> add no row: only a.txt, as on main's page. The same rows with
