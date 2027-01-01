@@ -12,6 +12,7 @@
 //   • an unquoted value keeps its slash and the tag stays open: <a href=/docs/>Help</a> is the link Help
 //   • implied-body: </head> and <body> may both be left out, as HTML permits; body content ends the head
 //   • pre-text-fidelity: code keeps U+00A0 however it is written; one LF right after <pre> is dropped
+//   • encoded-leading-lf: that LF may be written &#10;, &#xA; or &NewLine;, as a browser decodes it first
 //   • the reader (server/dev/reader.js) walks the same tree
 const assert = require('assert');
 const fs = require('fs');
@@ -183,6 +184,29 @@ const RICH = [
         ];
         for (const [h, want] of LF) {
             assert.strictEqual(await run({ text: h }), want, `the API drops only the LF after <pre>: ${JSON.stringify(h)}`);
+            assert.strictEqual(page.P.html2md(h), want, `the page gives the same: ${JSON.stringify(h)}`);
+        }
+        // encoded-leading-lf: a browser drops that LF after decoding the text, so &#10;, &#xA; and &NewLine;
+        // right after <pre> are the same as a literal LF; 0/1/2 of them give 0/0/1 blank lines. Inside <code>,
+        // after a literal LF, or as U+000D (&#13;), the character is content.
+        const SH = '```\n#!/bin/sh\necho hi\n```';
+        const ENC = [
+            ['<pre>#!/bin/sh\necho hi</pre>', SH],
+            ['<pre>\n#!/bin/sh\necho hi</pre>', SH],
+            ['<pre>&#10;#!/bin/sh\necho hi</pre>', SH],
+            ['<pre>&#xA;#!/bin/sh\necho hi</pre>', SH],
+            ['<pre>&#x0a;#!/bin/sh\necho hi</pre>', SH],
+            ['<pre>&#00010;#!/bin/sh\necho hi</pre>', SH],
+            ['<pre>&NewLine;#!/bin/sh\necho hi</pre>', SH],
+            ['<pre>&#10;&#10;#!/bin/sh\necho hi</pre>', '```\n\n#!/bin/sh\necho hi\n```'],
+            ['<pre>&#10;\n#!/bin/sh</pre>', '```\n\n#!/bin/sh\n```'],
+            ['<pre>\n&#10;#!/bin/sh</pre>', '```\n\n#!/bin/sh\n```'],
+            ['<pre><code>&#10;x();</code></pre>', '```\n\nx();\n```'],
+            ['<pre>&#13;x();</pre>', '```\n\rx();\n```'],
+            ['<pre>&NewLinex;</pre>', '```\n&NewLinex;\n```'],
+        ];
+        for (const [h, want] of ENC) {
+            assert.strictEqual(await run({ text: h }), want, `the API drops an encoded LF after <pre> once: ${JSON.stringify(h)}`);
             assert.strictEqual(page.P.html2md(h), want, `the page gives the same: ${JSON.stringify(h)}`);
         }
 

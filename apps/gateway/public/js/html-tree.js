@@ -290,6 +290,9 @@ function parseAttrs(src) {
     return { attrs, selfClose: /\/\s*$/.test(src.slice(end)) };
 }
 
+// The character reference that starts the text right after a <pre>: the same shapes decodeEntities reads.
+const PRE_REF = /&(?:#[xX][0-9a-fA-F]+;|#[0-9]+;|[A-Za-z][A-Za-z0-9]*;?)/y;
+
 function parse(html) {
     const root = { tag: '#root', attrs: {}, children: [], parent: null };
     let cur = root, depth = 0;
@@ -368,6 +371,14 @@ function parse(html) {
             if (name === 'pre' || name === 'listing') {       // one line break right after the start tag is not content
                 const lf = /^(?:\r\n?|\n)/.exec(html.slice(tokens.lastIndex, tokens.lastIndex + 2));
                 if (lf) tokens.lastIndex = last = tokens.lastIndex + lf[0].length;
+                else {
+                    // A browser drops the first character of the text after the tag when it is an LF, and it
+                    // reads that text after decoding it: &#10;, &#xA; and &NewLine; are that LF too. A reference
+                    // that gives U+000D (&#13;) is not an LF and stays.
+                    PRE_REF.lastIndex = tokens.lastIndex;
+                    const ref = PRE_REF.exec(html);
+                    if (ref && decodeEntities(ref[0]) === '\n') tokens.lastIndex = last = PRE_REF.lastIndex;
+                }
             }
             if (depth >= MAX_DEPTH) continue;                 // too deep: its children stay with the parent
             open.push(node); cur = node; depth++;
