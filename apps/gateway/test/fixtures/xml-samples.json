@@ -158,5 +158,15 @@
  {
   "xml": "text<a/>",
   "ok": false
- }
+ },
+{"xml": "<?xml version=1.0?><a/>", "ok": false},
+{"xml": "<?xml encoding=\"UTF-8\"?><a/>", "ok": false},
+{"xml": "<?xml version=\"2.0\"?><a/>", "ok": false},
+{"xml": "<?xml version=\"1.0\" standalone=\"maybe\"?><a/>", "ok": false},
+{"xml": "<?xml version=\"1.0\" encoding=UTF-8?><a/>", "ok": false},
+{"xml": "<?xml version=\"1.0\" standalone=\"yes\" encoding=\"UTF-8\"?><a/>", "ok": false},
+{"xml": "<?xml version=\"1.0\"encoding=\"UTF-8\"?><a/>", "ok": false},
+{"xml": "<?xml ?><a/>", "ok": false},
+{"xml": "<?xml version = '1.0' encoding='latin1' standalone='no' ?><a/>", "ok": true},
+{"xml": "<?xml version=\"1.1\"?><a/>", "ok": true}
 ]

@@ -258,6 +258,7 @@ const XML = {
     close: new RegExp(`</(${XNAME})[ \\t\\r\\n]*>`, 'uy'),
     ref: new RegExp(`&(?:(${XNAME});|#([0-9]+);|#x([0-9a-fA-F]+);)?`, 'gu'),
     content: /[^ \t\r\n]/,
+    decl: /<\?xml[ \t\r\n]+version[ \t\r\n]*=[ \t\r\n]*(?:"1\.[0-9]+"|'1\.[0-9]+')(?:[ \t\r\n]+encoding[ \t\r\n]*=[ \t\r\n]*(?:"[A-Za-z][\w.-]*"|'[A-Za-z][\w.-]*'))?(?:[ \t\r\n]+standalone[ \t\r\n]*=[ \t\r\n]*(?:"(?:yes|no)"|'(?:yes|no)'))?[ \t\r\n]*\?>/y,
 };
 const xmlChar = (c) => c === 9 || c === 10 || c === 13 || (c >= 0x20 && c <= 0xD7FF) || (c >= 0xE000 && c <= 0xFFFD) || (c >= 0x10000 && c <= 0x10FFFF);
 
@@ -320,6 +321,7 @@ function xmlScan(s) {
             const m = XML.name.exec(s), end = XML.name.lastIndex;
             if (!m || (end < e && !/[ \t\r\n]/.test(s[end]))) fail(i, 'a processing instruction needs a name: <?name …?>');
             if (m[0].toLowerCase() === 'xml' && (i !== first || m[0] !== 'xml')) fail(i, 'the XML declaration <?xml …?> may only come first, in lower case');
+            if (m[0] === 'xml') { XML.decl.lastIndex = i; if (!XML.decl.test(s)) fail(i, 'the XML declaration is written <?xml version="1.0" encoding="UTF-8" standalone="yes"?>: version first, every value in quotes'); }
             tokens.push({ t: 'pi', a, b: e + 2 }); i = e + 2; continue;
         }
         if (s.startsWith('<!DOCTYPE', i)) {

@@ -456,6 +456,7 @@ function createGuard(o = {}) {
         issuer, audience,
         identify, caller, resolveCaller: (req, res, opt) => callers.resolve(req, res, opt),
         ensureSession: (req, res) => callers.ensureSession(req, res),
+        cookieName: callers.cookieName,
         ownerResolver: () => jobOwnerResolver(callers),
         hashIp: (addr) => callers.hashIp(addr),
         tool, toolForJob,

@@ -1,6 +1,6 @@
 'use strict';
 // The XML minifier (public/js/dev-engine.js, shared by dev.html and the run API) against a real browser's DOMParser,
-// which dev.html used before the engine was shared. test/fixtures/xml-samples.json holds 40 samples, good and broken,
+// which dev.html used before the engine was shared. test/fixtures/xml-samples.json holds 50 samples, good and broken,
 // each with the verdict Chrome's DOMParser gave (ok: it parsed without a parsererror):
 //   • the API's engine accepts exactly the samples the browser accepted, and refuses the others with a reason;
 //   • in real Chrome: DOMParser still gives the recorded verdict, the engine run in the page agrees with it, and
@@ -34,9 +34,9 @@ const IN_PAGE = `((samples) => {
 
 (async () => {
     if (!RECORD) {
-        assert.strictEqual(SAMPLES.length, 40, '40 samples');
+        assert.strictEqual(SAMPLES.length, 50, '50 samples');
         const good = SAMPLES.filter((x) => x.ok === true).length, broken = SAMPLES.filter((x) => x.ok === false).length;
-        assert.ok(good >= 15 && broken >= 15 && good + broken === 40, `good and broken samples, each with the browser's verdict (${good} good, ${broken} broken)`);
+        assert.ok(good >= 15 && broken >= 15 && good + broken === 50, `good and broken samples, each with the browser's verdict (${good} good, ${broken} broken)`);
         for (const { xml, ok } of SAMPLES) {
             let error = null;
             try { ENGINES.xmlminify({ text: xml }); } catch (e) { error = e.message; }
@@ -47,7 +47,7 @@ const IN_PAGE = `((samples) => {
 
     if (process.env.OV_SKIP_BROWSER === '1' || !h || !h.findChrome()) {
         if (process.env.OV_REQUIRE_BROWSER === '1' || RECORD) throw new Error('xml-domparser-chrome requires Chrome');
-        console.log('xml-domparser-chrome: the API agrees with the recorded verdicts of 40 samples; the live browser check skipped (no Chrome)');
+        console.log('xml-domparser-chrome: the API agrees with the recorded verdicts of 50 samples; the live browser check skipped (no Chrome)');
         return;
     }
     const b = await h.launch({ tmpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'tools-xml-')) });
@@ -71,5 +71,5 @@ const IN_PAGE = `((samples) => {
         assert.strictEqual(s.engine, s.ok, `in Chrome the engine ${s.engine ? 'accepts' : `refuses (${s.error})`} ${show(xml)}, DOMParser ${s.ok ? 'accepts' : 'refuses'} it`);
         if (s.ok) assert.ok(s.same, `the minified ${show(xml)} parses again with the same elements and text`);
     });
-    console.log('xml-domparser-chrome: on 40 samples the API and the engine in Chrome accept and refuse what DOMParser does, and keep the text');
+    console.log('xml-domparser-chrome: on 50 samples the API and the engine in Chrome accept and refuse what DOMParser does, and keep the text');
 })().catch((e) => { console.error(e); process.exit(1); });
