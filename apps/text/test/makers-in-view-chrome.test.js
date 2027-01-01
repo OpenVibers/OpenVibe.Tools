@@ -27,8 +27,10 @@ const MAKERS = [
     { host: 'wordmark', control: '#fontWeight', value: '900', picture: '#grid canvas' },
 ];
 
-// Reads where things are once the page has stopped scrolling (html has scroll-behavior: smooth) and the navbar and the
-// picture have stopped moving (the bar steps away while one scrolls down a phone page, and the picture takes its place).
+// Reads where things are once the page has stopped scrolling and the navbar and the picture have stopped moving (the bar
+// steps away while one scrolls down a phone page, and the picture takes its place). The page scrolls instantly here, not
+// smoothly as html's scroll-behavior has it: a smooth scroll that had not yet moved a frame looked settled at scrollY 0 on
+// a busy machine, so the setting read as off the screen. It ends at the same place either way.
 const SETTLED = `new Promise((ok) => { let y = -1, n = 0; const tick = () => { const moving = document.getAnimations().some((a) => a instanceof CSSTransition && a.playState === 'running');
     if (scrollY === y && !moving && ++n > 3) return ok(); if (scrollY !== y || moving) n = 0; y = scrollY; requestAnimationFrame(tick); }; tick(); })`;
 const LOOK = (m) => `(async () => {
@@ -67,6 +69,10 @@ const LOOK = (m) => `(async () => {
         // Plain http on a test host: the CSP's upgrade-insecure-requests would send every asset to https.
         await p.send('Page.setBypassCSP', { enabled: true });
         await p.goto(`http://${host}.openvibe.tools:${app.port}/`, { quietMs: 300, maxMs: 20000 });
+        // goto stops waiting after maxMs with the page still loading (a busy machine): its styles then were not all in, the
+        // setting had no scroll to make and was measured where the finished page no longer has it. Wait for the page itself.
+        await p.evaluate(`new Promise((ok) => document.readyState === 'complete' ? ok() : addEventListener('load', () => ok(), { once: true })).then(() => document.fonts.ready).then(() => {
+            document.documentElement.style.scrollBehavior = 'auto'; })`);
         return p;
     };
     const press = async (p, key) => {
