@@ -1,6 +1,6 @@
 /* Drawing for the Barcode & QR tools (codes.html), with no DOM: a styled QR code as SVG from bwip-js's module
-   matrix (module shapes, eye shapes, colours, a gradient and a logo), a PNG's print resolution (pHYs), CRC-32 and a
-   store-only ZIP for bulk downloads. The browser loads it as window.OVCodesDraw; the tests require() it. */
+   matrix (module shapes, eye shapes, colours, a gradient and a logo), where a barcode's number goes, a PNG's print
+   resolution (pHYs), CRC-32 and a store-only ZIP for bulk downloads. The browser loads it as window.OVCodesDraw; the tests require() it. */
 (function (root, factory) {
     'use strict';
     const api = factory();
@@ -206,9 +206,31 @@
         return out;
     }
 
+    // ── The number under a barcode ──────────────────────────────────────────────────────────────────────────────────
+    /** Symbologies with no human-readable line (postal and pharma bar patterns). */
+    const NO_TEXT = /pharmacode|postnet|planet|royalmail|auspost|kix|japanpost|onecode|flattermarken|mailmark|daft/;
+    /** Retail codes lay out their own digit groups, between guard bars that run longer than the others. */
+    const RETAIL = /^(ean13|ean8|upca|upce|isbn|ismn|issn)(composite)?$/;
+    /** Codes whose line bwip-js places in a layout of its own (above the code, under a bearer box, split). */
+    const OWN_LAYOUT = /^(ean2|ean5|itf14|mands|gs1northamericancoupon)$/;
+
+    /**
+     * bwip-js options for the line of text under a 1D barcode, the same for the page, the PNG, the SVG, the ZIP, the
+     * print sheet and the API: the text stands clear below the bars (about two modules of space), never over them.
+     * textyoffset is in points, negative is further down; test/codes-bartext.test.js checks every symbology at several
+     * scales. `show` false: no line.
+     */
+    function barText(bcid, show = true) {
+        // No line, no guard marks: guardwhitespace alone would draw a lone "<" or ">".
+        if (!show || NO_TEXT.test(bcid)) return {};
+        if (RETAIL.test(bcid)) return { includetext: true, guardwhitespace: true, textyoffset: -7 };
+        if (OWN_LAYOUT.test(bcid)) return { includetext: true };
+        return { includetext: true, textxalign: 'center', textyoffset: -2 };
+    }
+
     /** Millimetres ↔ pixels at a resolution. */
     const mmToPx = (mm, dpi) => Math.round((mm / 25.4) * dpi);
     const pxToMm = (px, dpi) => (px / dpi) * 25.4;
 
-    return { matrixOf, qrSvg, crc32, pngWithDpi, zip, mmToPx, pxToMm, roundRect };
+    return { matrixOf, qrSvg, crc32, pngWithDpi, zip, mmToPx, pxToMm, roundRect, barText, NO_TEXT };
 });

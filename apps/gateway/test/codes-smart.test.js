@@ -3,6 +3,8 @@
 // what a number is, GS1 element strings, QR payloads and how a scanned text is described, and the symbology it
 // recommends. Every barcode it recommends is then drawn by bwip-js, so a recommendation is never one bwip-js refuses.
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 const bwipjs = require('bwip-js');
 const S = require('../public/js/codes/smart.js');
 
@@ -137,6 +139,21 @@ t('every recommendation is a code bwip-js draws', () => {
         const text = rec.encode || rec.fixed || x;
         assert.doesNotThrow(() => bwipjs.toSVG({ bcid: rec.symbology, text }), `${x} → ${rec.symbology}`);
     }
+});
+
+t('every QR content type has an example the page draws before anything is typed', () => {
+    const app = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'codes', 'app.js'), 'utf8');
+    const types = [...app.matchAll(/\['(\w+)', '[^']+', '(?:link|spark|wifi|user|ticket)'\]/g)].map((m) => m[1]);
+    assert.deepStrictEqual(types.sort(), Object.keys(S.QR_EXAMPLES).sort(), 'one example per type on the page');
+    for (const [type, f] of Object.entries(S.QR_EXAMPLES)) {
+        const text = S.qrPayload(type, f);
+        assert.ok(text && text !== S.qrPayload(type, {}), `${type}: the example says something (${text})`);
+        assert.doesNotThrow(() => bwipjs.raw({ bcid: 'qrcode', text, eclevel: 'M' }), `${type}: draws`);
+    }
+    // The page shows it greyed when nothing is typed, instead of an empty box or a code of an empty contact card.
+    assert.match(app, /S\.QR_EXAMPLES\[st\.type\]/);
+    assert.match(app, /class="art svg example"/);
+    assert.ok(!/Fill in the fields to make your code/.test(app), 'no empty box');
 });
 
 t('contrast', () => {

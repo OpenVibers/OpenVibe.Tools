@@ -12,6 +12,7 @@
 
 const bwipjs = require('bwip-js');
 const S = require('../../public/js/codes/smart.js');
+const { barText } = require('../../public/js/codes/draw.js');
 
 // Every symbology bwip-js draws, by its id: { bcid, desc, text (a sample), opts }.
 const SYMBOLS = new Map(bwipjs.symbolList.map((s) => [s.bcid, s]));
@@ -40,10 +41,8 @@ function draw(bcid, text, o = {}) {
     };
     if (!twoD) {
         if (o.height_mm) opts.height = o.height_mm;
-        // Retail symbologies lay out their own digits (the first one outside the bars, then the groups); others centre a line.
-        const retail = /^(ean13|upca|upce|ean8|isbn|ismn|issn)$/.test(bcid);
-        if (o.include_text !== false && !/pharmacode|postnet|planet|royalmail|auspost|kix|japanpost|onecode|flattermarken|mailmark|daft/.test(bcid)) { opts.includetext = true; if (!retail) { opts.textxalign = 'center'; opts.textyoffset = 3; } }
-        if (retail) opts.guardwhitespace = true;
+        // The number under the bars, clear of them: the same rule as the page (public/js/codes/draw.js).
+        Object.assign(opts, barText(bcid, o.include_text !== false));
     }
     for (const k of ['eclevel', 'columns', 'rows', 'version', 'format', 'addon', 'extratext']) if (o[k] !== undefined && o[k] !== '') opts[k] = o[k];
     let svg;
