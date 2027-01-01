@@ -245,8 +245,6 @@ for (const e of NAMED.split(' ')) {
     const i = e.indexOf(':');
     ENTITIES[e.slice(0, i)] = String.fromCodePoint(...e.slice(i + 1).split('+').map(h => parseInt(h, 16)));
 }
-const PLAIN = { '\u00a0': ' ', '\u00ad': '', '\u2002': ' ', '\u2003': ' ', '\u2009': ' ' };
-for (const k in ENTITIES) if (PLAIN[ENTITIES[k]] !== undefined) ENTITIES[k] = PLAIN[ENTITIES[k]];
 const LEGACY_NAMES = new Set(LEGACY.split(' '));
 const LEGACY_MAX = Math.max(...[...LEGACY_NAMES].map(n => n.length));
 const ALNUM = /[A-Za-z0-9]/;
@@ -255,6 +253,8 @@ const ALNUM = /[A-Za-z0-9]/;
 // letter, a digit or =.
 // A numeric reference takes every digit, as the HTML standard reads it: leading zeros count for nothing
 // (&#00008531; is ⅓), and it is the value, not the number of digits, that is bounded.
+// A reference gives the character it names, as a browser decodes it: &nbsp; and &#160; are U+00A0 like a
+// literal one, &shy; is U+00AD. The tree keeps them, so code is not changed; prose folds spacing itself.
 function decodeEntities(s, inAttr) {
     if (!s || s.indexOf('&') === -1) return s || '';
     return s.replace(/&(?:#[xX]([0-9a-fA-F]+);|#([0-9]+);|([A-Za-z][A-Za-z0-9]*)(;?))/g, (m, hex, dec, name, semi, at) => {
@@ -262,7 +262,7 @@ function decodeEntities(s, inAttr) {
             const digits = (hex !== undefined ? hex : dec).replace(/^0+/, '');
             const cp = digits.length > 8 ? Infinity : parseInt(digits || '0', hex !== undefined ? 16 : 10);
             if (!cp || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) return '';
-            return cp === 0xa0 ? ' ' : String.fromCodePoint(cp);
+            return String.fromCodePoint(cp);
         }
         if (semi && ENTITIES[name] !== undefined) return ENTITIES[name];
         for (let n = Math.min(name.length, LEGACY_MAX); n > 1; n--) {
@@ -364,6 +364,10 @@ function parse(html) {
                 if (body && (name === 'title' || name === 'textarea')) node.children.push({ text: body });
                 tokens.lastIndex = last = c ? close.lastIndex : html.length;
                 continue;
+            }
+            if (name === 'pre' || name === 'listing') {       // one line break right after the start tag is not content
+                const lf = /^(?:\r\n?|\n)/.exec(html.slice(tokens.lastIndex, tokens.lastIndex + 2));
+                if (lf) tokens.lastIndex = last = tokens.lastIndex + lf[0].length;
             }
             if (depth >= MAX_DEPTH) continue;                 // too deep: its children stay with the parent
             open.push(node); cur = node; depth++;

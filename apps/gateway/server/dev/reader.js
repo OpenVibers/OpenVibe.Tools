@@ -13,7 +13,9 @@ const { parse, find, rawText, decodeEntities, BLOCK } = require('../../public/js
 const SKIP = new Set(['head', 'nav', 'header', 'footer', 'aside', 'script', 'style', 'noscript', 'svg', 'form', 'iframe', 'template', 'select', 'textarea', 'button', 'object', 'canvas', 'math']);
 const MAX_LINKS = 50;
 const MAX_ATTR_TEXT = 300;
-const collapse = (s) => s.replace(/[\s ]+/g, ' ').trim();
+// Prose folds spacing: U+00A0 and the other spaces are one space and a soft hyphen (U+00AD) is dropped, as
+// &nbsp; and &shy; always read here. A <pre> keeps its characters as the tree decoded them.
+const collapse = (s) => s.replace(/\u00ad/g, '').replace(/[\s ]+/g, ' ').trim();
 
 function metaContent(root, ...names) {
     const wanted = new Set(names);

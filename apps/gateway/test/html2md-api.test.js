@@ -11,6 +11,7 @@
 //   • cells, rows and row groups left open end as a browser ends them (<td>a<td>b is two cells)
 //   • an unquoted value keeps its slash and the tag stays open: <a href=/docs/>Help</a> is the link Help
 //   • implied-body: </head> and <body> may both be left out, as HTML permits; body content ends the head
+//   • pre-text-fidelity: code keeps U+00A0 however it is written; one LF right after <pre> is dropped
 //   • the reader (server/dev/reader.js) walks the same tree
 const assert = require('assert');
 const fs = require('fs');
@@ -158,6 +159,33 @@ const RICH = [
         assert.strictEqual(T.find(T.parse(IMPLIED_BODY), n => n.tag === 'head').children.map(c => c.tag).join(), 'title', 'the head holds only the title');
         assert.strictEqual(page.P.html2md('<p>x</p><head><title>t</title></head><p>y</p>'), 'x\n\ny', 'a <head> after body content is ignored');
 
+        // pre-text-fidelity: the tree keeps the characters a reference stands for, as DOMParser did on main's
+        // page, so code is not changed: &nbsp;, &#160;, &#xA0; and a literal U+00A0 are the same U+00A0 in the
+        // code (a JS string keeps its value), and a plain space stays U+0020. Only prose folds them to a space.
+        const NBSP_CODE = '```js\nconst s = "a\u00a0b";\n```';
+        for (const sp of ['&nbsp;', '&#160;', '&#xA0;', '\u00a0']) {
+            const h = `<pre><code class="language-js">const s = "a${sp}b";</code></pre>`;
+            assert.strictEqual(await run({ text: h }), NBSP_CODE, `the API keeps U+00A0 in code: ${h}`);
+            assert.strictEqual(page.P.html2md(h), NBSP_CODE, `the page gives the same: ${h}`);
+        }
+        const plain = '<pre><code class="language-js">const s = "a b";</code></pre>';
+        assert.strictEqual(await run({ text: plain }), '```js\nconst s = "a b";\n```', 'a plain space stays U+0020');
+        const other = '<pre>a&ensp;b&shy;c&thinsp;d</pre><p>x&nbsp;y&#160;z <code>p&nbsp;q</code> <img src="/i.png" alt="m&nbsp;n"></p>';
+        const OTHER = '```\na\u2002b\u00adc\u2009d\n```\n\nx y z `p\u00a0q` ![m\u00a0n](/i.png)';
+        assert.strictEqual(await run({ text: other }), OTHER, 'code and attributes keep the characters, prose folds the spaces');
+        assert.strictEqual(page.P.html2md(other), OTHER, 'the page gives the same');
+        // One LF right after <pre> is not content, as a browser reads it; an LF inside <code> or a second one is.
+        const LF = [
+            ['<pre>\n<code class="language-js">x();</code></pre>', '```js\nx();\n```'],
+            ['<pre>\r\nx();</pre>', '```\nx();\n```'],
+            ['<pre>\n\nx();</pre>', '```\n\nx();\n```'],
+            ['<pre><code>\nx();</code></pre>', '```\n\nx();\n```'],
+        ];
+        for (const [h, want] of LF) {
+            assert.strictEqual(await run({ text: h }), want, `the API drops only the LF after <pre>: ${JSON.stringify(h)}`);
+            assert.strictEqual(page.P.html2md(h), want, `the page gives the same: ${JSON.stringify(h)}`);
+        }
+
         // Deep nesting is flattened, not a stack overflow.
         const deep = '<div>'.repeat(5000) + 'deep' + '</div>'.repeat(5000);
         assert.strictEqual(await run({ text: deep }), 'deep');
@@ -175,5 +203,7 @@ const RICH = [
     const r = readHtml('<!doctype html><html><head><title>T</title><p>Hi</p></html>');
     assert.deepStrictEqual([r.title, r.text], ['T', 'Hi'], 'the reader keeps a body whose <body> and </head> are left out');
     assert.strictEqual(readHtml('<main><table><tr><th>Name<th>Size<tr><td>a.txt<td>2 KB</table></main>').text, 'Name | Size\n\na.txt | 2 KB', 'the reader ends unclosed rows');
+    assert.strictEqual(readHtml('<main><pre>const s = "a&nbsp;b";</pre><p>c&nbsp;d&#160;e co&shy;op</p></main>').text, '```\nconst s = "a\u00a0b";\n```\n\nc d e coop',
+        'the reader keeps code as written and folds prose spacing');
     console.log('HTML to Markdown by API: the example and a rich page run, the page gives the same answer with no DOM, deep nesting is flattened');
 })().catch((err) => { console.error(err); process.exit(1); });
