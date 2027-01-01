@@ -1,6 +1,6 @@
 'use strict';
 const os = require('node:os');
-function createAdmin({ express, guard, store, hub, ports, fetchImpl = fetch, now = Date.now }) {
+function createAdmin({ express, guard, store, hub, ports, measure = null, fetchImpl = fetch, now = Date.now }) {
     const router = express.Router();
     router.use(guard);
     router.use(express.json({ limit: '4kb' }));
@@ -25,7 +25,8 @@ function createAdmin({ express, guard, store, hub, ports, fetchImpl = fetch, now
             const online = new Map(hub.stats().map(c => [c.id, c]));
             const daily = new Map(counts.map(c => [c.worker_id, Number(c.jobs)]));
             const workers = [local, ...rows.map(row => ({ ...row, online: online.has(row.id), slots: 0, free: 0, load: null, latency_ms: null, active_jobs: 0, ...online.get(row.id) }))].map(w => ({ ...w, jobs_today: daily.get(w.id) || 0 }));
-            res.json({ workers, routing: { enabled: config.enabled, order: JSON.parse(config.worker_order) }, day, counts: 'execution_attempts' });
+            // placement: each worker's line, the node time per MiB and the last big-file choices with their numbers.
+            res.json({ workers, routing: { enabled: config.enabled, order: JSON.parse(config.worker_order) }, day, counts: 'execution_attempts', placement: measure ? measure.snapshot() : null });
         } catch { res.status(503).json({ error: 'Worker registry unavailable' }); }
     });
     router.get('/worker-routing', async (_req, res) => {
