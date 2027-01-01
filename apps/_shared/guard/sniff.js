@@ -5,6 +5,7 @@
 //
 // detect(buf) → { mime, ext, also: [equivalent media types] } | null. Text formats a demuxer would
 // follow (HLS playlists, ffconcat lists, SDP) are never detected as media, so they never pass.
+// pictureSize(buf, mime) → { width, height } | null, from the header alone, so a picture is measured before it is decoded.
 // ═══════════════════════════════════════════════════════════════
 
 const fs = require('fs');
@@ -135,6 +136,33 @@ function detect(buf) {
     return null;
 }
 
+/** A PNG, JPEG, GIF, BMP or WebP picture's width and height from its header, or null: checked before anything decodes it. */
+function pictureSize(b, mime) {
+    if (mime === 'image/png') return b.length >= 24 ? { width: b.readUInt32BE(16), height: b.readUInt32BE(20) } : null;
+    if (mime === 'image/gif') return b.length >= 10 ? { width: b.readUInt16LE(6), height: b.readUInt16LE(8) } : null;
+    if (mime === 'image/bmp') {
+        if (b.length < 26) return null;
+        return b.readUInt32LE(14) === 12 ? { width: b.readUInt16LE(18), height: b.readUInt16LE(20) } : { width: Math.abs(b.readInt32LE(18)), height: Math.abs(b.readInt32LE(22)) };
+    }
+    if (mime === 'image/webp') {   // lossy VP8, lossless VP8L or extended VP8X, the chunk after the RIFF header
+        if (b.length < 30) return null;
+        const chunk = b.toString('latin1', 12, 16);
+        if (chunk === 'VP8 ') return { width: b.readUInt16LE(26) & 0x3fff, height: b.readUInt16LE(28) & 0x3fff };
+        if (chunk === 'VP8L') { const v = b.readUInt32LE(21); return { width: (v & 0x3fff) + 1, height: ((v >>> 14) & 0x3fff) + 1 }; }
+        if (chunk === 'VP8X') return { width: b.readUIntLE(24, 3) + 1, height: b.readUIntLE(27, 3) + 1 };
+        return null;
+    }
+    if (mime !== 'image/jpeg') return null;
+    for (let i = 2; i + 9 < b.length;) {   // JPEG: the first start-of-frame segment
+        if (b[i] !== 0xff) return null;
+        const m = b[i + 1];
+        if (m === 0xff) { i++; continue; }
+        if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { width: b.readUInt16BE(i + 7), height: b.readUInt16BE(i + 5) };
+        i += m === 0x01 || (m >= 0xd0 && m <= 0xd8) ? 2 : 2 + b.readUInt16BE(i + 2);
+    }
+    return null;
+}
+
 /** Does `accept` (media types, type/* allowed) cover what was detected? */
 function accepts(accept, detected) {
     if (!detected) return false;
@@ -166,4 +194,4 @@ function head(file) {
     } finally { fs.closeSync(fd); }
 }
 
-module.exports = { detect, accepts, head, extFits, describe, EQUIV, EXT, HEAD_BYTES };
+module.exports = { detect, pictureSize, accepts, head, extFits, describe, EQUIV, EXT, HEAD_BYTES };

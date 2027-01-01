@@ -373,25 +373,97 @@ const MAKERS = {
     }),
 };
 
-// ── Watermark rendering ──────────────────────────────────────
+// ── Pictures drawn over a picture of the visitor's own ───────
+// The thumbnail and watermark pages draw with these, and so does the run API (server/pictures.js): the
+// page's fields go in as they are (f), `faces` names the fonts to draw with where they are registered
+// under other names (the server's files).
+
+function hexToRgba(hex, alpha) {
+    const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+    return `rgba(${r},${g},${b},${alpha})`;
+}
+
+// The thumbnail's fonts: these bold ones first, then the rest of ours (thumbnail.fonts below).
+const THUMBNAIL_BOLD = ['Bangers', 'Bebas Neue', 'Anton', 'Black Ops One', 'Oswald', 'Montserrat', 'Alfa Slab One', 'Bungee', 'Luckiest Guy', 'Concert One', 'Staatliches'];
+const THUMBNAIL_SIZES = ['1280x720', '1920x1080', '1280x1280', '800x450'];
+const THUMBNAIL = {
+    size: '1280x720', background: '#0b0c12', darken: 40, text: 'EPIC STREAM', font: 'Bangers', fontSize: 80, color: '#ffffff',
+    strokeColor: '#000000', strokeWidth: 4, y: 50, subtitle: '', subtitleSize: 28, subtitleColor: '#c0965c',
+};
+
+/** A thumbnail: the picture cover-fitted and darkened (or a colour), a bold title and an optional subtitle under it. */
+async function renderThumbnail(canvas, image, fields = {}, faces = {}) {
+    const f = { ...THUMBNAIL, ...fields };
+    const [outW, outH] = f.size.split('x').map(Number);
+    // Fonts first, then the drawing in one go: a drawing that waits halfway would mix with the next one.
+    if (f.text) await loadFont(f.font, '900');
+    if (f.subtitle) await loadFont('Inter', '700');
+    const ctx = canvas.getContext('2d');
+    canvas.width = outW;
+    canvas.height = outH;
+    ctx.clearRect(0, 0, outW, outH);
+
+    if (image) {
+        const iw = image.naturalWidth || image.width, ih = image.naturalHeight || image.height;
+        const ir = iw / ih, cr = outW / outH;
+        let sw, sh, sx, sy;
+        if (ir > cr) { sh = ih; sw = sh * cr; sx = (iw - sw) / 2; sy = 0; }
+        else { sw = iw; sh = sw / cr; sx = 0; sy = (ih - sh) / 2; }
+        ctx.drawImage(image, sx, sy, sw, sh, 0, 0, outW, outH);
+        const darken = f.darken / 100;
+        if (darken > 0) { ctx.fillStyle = `rgba(0,0,0,${darken})`; ctx.fillRect(0, 0, outW, outH); }
+    } else {
+        ctx.fillStyle = f.background;
+        ctx.fillRect(0, 0, outW, outH);
+    }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const x = outW / 2, y = outH * f.y / 100;
+    if (f.text) {
+        ctx.font = `900 ${f.fontSize}px "${faces.title || f.font}", sans-serif`;
+        if (f.strokeWidth > 0) {
+            ctx.strokeStyle = f.strokeColor;
+            ctx.lineWidth = f.strokeWidth;
+            ctx.lineJoin = 'round';
+            ctx.strokeText(f.text, x, y);
+        }
+        ctx.fillStyle = f.color;
+        ctx.fillText(f.text, x, y);
+    }
+    if (f.subtitle) {
+        ctx.font = `700 ${f.subtitleSize}px "${faces.subtitle || 'Inter'}", sans-serif`;
+        ctx.fillStyle = f.subtitleColor;
+        ctx.fillText(f.subtitle, x, y + f.fontSize * 0.7);
+    }
+    ctx.textAlign = 'start';
+}
+
+const WATERMARK = { text: 'openvibe.tools', font: 'Inter', fontSize: 24, position: 'bottom-right', color: '#ffffff', opacity: 30, padding: 20 };
+const WATERMARK_POSITIONS = ['top-left', 'top-center', 'top-right', 'center-left', 'center', 'center-right', 'bottom-left', 'bottom-right', 'tile'];
+
+/** The watermark page's fields → renderWatermark's options. */
+function watermarkOptions(fields = {}) {
+    const f = { ...WATERMARK, ...fields };
+    return { text: f.text || 'watermark', font: f.font, fontSize: f.fontSize, color: hexToRgba(f.color, f.opacity / 100), position: f.position, padding: f.padding };
+}
+
 async function renderWatermark(canvas, image, text, options = {}) {
     const ctx = canvas.getContext('2d');
     const opts = {
         font: 'Inter',
         fontSize: 24,
         color: 'rgba(255,255,255,0.3)',
-        position: 'bottom-right', // top-left, top-right, bottom-left, bottom-right, center, tile
+        position: 'bottom-right', // one of WATERMARK_POSITIONS
         padding: 20,
         rotation: 0,
         ...options,
     };
 
+    await loadFont(opts.font);   // before the drawing, as the thumbnail's
     canvas.width = image.naturalWidth || image.width;
     canvas.height = image.naturalHeight || image.height;
     ctx.drawImage(image, 0, 0);
-
-    await loadFont(opts.font);
-    ctx.font = `${opts.fontSize}px "${opts.font}"`;
+    ctx.font = `${opts.fontSize}px "${opts.face || opts.font}"`;
     ctx.fillStyle = opts.color;
     ctx.textBaseline = 'bottom';
 
@@ -410,15 +482,11 @@ async function renderWatermark(canvas, image, text, options = {}) {
         ctx.restore();
         ctx.globalAlpha = 1;
     } else {
+        // Each of the page's nine places (top, centre and bottom; left, centre and right).
         const tw = ctx.measureText(text).width;
-        let x, y;
-        switch (opts.position) {
-            case 'top-left':     x = opts.padding; y = opts.padding + opts.fontSize; break;
-            case 'top-right':    x = canvas.width - tw - opts.padding; y = opts.padding + opts.fontSize; break;
-            case 'bottom-left':  x = opts.padding; y = canvas.height - opts.padding; break;
-            case 'center':       x = (canvas.width - tw) / 2; y = canvas.height / 2; break;
-            default:             x = canvas.width - tw - opts.padding; y = canvas.height - opts.padding;
-        }
+        const [row, col] = opts.position === 'center' ? ['center', 'center'] : opts.position.split('-');
+        const x = col === 'left' ? opts.padding : col === 'right' ? canvas.width - tw - opts.padding : (canvas.width - tw) / 2;
+        const y = row === 'top' ? opts.padding + opts.fontSize : row === 'bottom' ? canvas.height - opts.padding : canvas.height / 2;
         ctx.fillText(text, x, y);
     }
 }
@@ -463,6 +531,10 @@ const LogoOpenVibeEngine = {
     presetFields,
     render,
     renderWatermark,
+    renderThumbnail,
+    watermarkOptions,
+    thumbnail: { defaults: THUMBNAIL, fonts: [...new Set([...THUMBNAIL_BOLD, ...POPULAR_FONTS])], sizes: THUMBNAIL_SIZES },
+    watermark: { defaults: WATERMARK, positions: WATERMARK_POSITIONS },
     loadFont,
     exportPNG,
     exportWebP,

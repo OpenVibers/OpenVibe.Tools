@@ -128,15 +128,21 @@
         OpenVibeUI.initPage();
         const E = LogoOpenVibeEngine;
         const canvas = document.getElementById('canvas');
-        const ctx = canvas.getContext('2d');
         let bgImg = null;
         let outW = 1280, outH = 720;
 
         // Populate fonts
         const fontSel = document.getElementById('titleFont');
-        const boldFonts = ['Bangers', 'Bebas Neue', 'Anton', 'Black Ops One', 'Impact', 'Oswald', 'Montserrat', 'Alfa Slab One', 'Bungee', 'Luckiest Guy', 'Concert One', 'Staatliches'];
-        const allFonts = [...new Set([...boldFonts, ...E.fonts])];
-        allFonts.forEach(f => { const o = document.createElement('option'); o.value = f; o.textContent = f; if (f === 'Bangers') o.selected = true; fontSel.appendChild(o); });
+        E.thumbnail.fonts.forEach(f => { const o = document.createElement('option'); o.value = f; o.textContent = f; if (f === 'Bangers') o.selected = true; fontSel.appendChild(o); });
+
+        // The page's fields, as the run API takes them: the engine draws both (logo-engine.js renderThumbnail).
+        const val = (id) => document.getElementById(id).value;
+        const fields = () => ({
+            size: `${outW}x${outH}`, background: val('bgColor'), darken: +val('darken'),
+            text: val('titleText'), font: fontSel.value, fontSize: +val('titleSize'), color: val('titleColor'),
+            strokeColor: val('titleStroke'), strokeWidth: +val('titleStrokeW'), y: +val('titleY'),
+            subtitle: val('subText'), subtitleSize: +val('subSize'), subtitleColor: val('subColor'),
+        });
 
         // Size pills
         document.querySelectorAll('.size-pill').forEach(btn => {
@@ -173,79 +179,11 @@
             onRemove: () => { bgImg = null; renderThumb(); }
         });
 
-        async function renderThumb() {
-            canvas.width = outW;
-            canvas.height = outH;
-            ctx.clearRect(0, 0, outW, outH);
+        // One drawing at a time, in the order asked: the last one shows the fields as they are now.
+        let drawn = Promise.resolve();
+        function renderThumb() { const f = fields(), img = bgImg; return (drawn = drawn.catch(() => {}).then(() => E.renderThumbnail(canvas, img, f))); }
 
-            // Background
-            if (bgImg) {
-                // Cover-fit the image
-                const ir = bgImg.width / bgImg.height;
-                const cr = outW / outH;
-                let sw, sh, sx, sy;
-                if (ir > cr) { sh = bgImg.height; sw = sh * cr; sx = (bgImg.width - sw) / 2; sy = 0; }
-                else { sw = bgImg.width; sh = sw / cr; sx = 0; sy = (bgImg.height - sh) / 2; }
-                ctx.drawImage(bgImg, sx, sy, sw, sh, 0, 0, outW, outH);
-                // Darken overlay
-                const darken = +document.getElementById('darken').value / 100;
-                if (darken > 0) { ctx.fillStyle = `rgba(0,0,0,${darken})`; ctx.fillRect(0, 0, outW, outH); }
-            } else {
-                ctx.fillStyle = document.getElementById('bgColor').value;
-                ctx.fillRect(0, 0, outW, outH);
-            }
-
-            // Title text
-            const titleText = document.getElementById('titleText').value;
-            if (titleText) {
-                const titleFont = fontSel.value;
-                const titleSize = +document.getElementById('titleSize').value;
-                const titleYPct = +document.getElementById('titleY').value / 100;
-                await E.loadFont(titleFont);
-                ctx.font = `900 ${titleSize}px "${titleFont}", sans-serif`;
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-
-                const x = outW / 2;
-                const y = outH * titleYPct;
-
-                // Stroke
-                const strokeW = +document.getElementById('titleStrokeW').value;
-                if (strokeW > 0) {
-                    ctx.strokeStyle = document.getElementById('titleStroke').value;
-                    ctx.lineWidth = strokeW;
-                    ctx.lineJoin = 'round';
-                    ctx.strokeText(titleText, x, y);
-                }
-
-                ctx.fillStyle = document.getElementById('titleColor').value;
-                ctx.fillText(titleText, x, y);
-            }
-
-            // Subtitle
-            const subText = document.getElementById('subText').value;
-            if (subText) {
-                const subSize = +document.getElementById('subSize').value;
-                ctx.font = `700 ${subSize}px "Inter", sans-serif`;
-                ctx.fillStyle = document.getElementById('subColor').value;
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                const titleYPct = +document.getElementById('titleY').value / 100;
-                const titleSize = +document.getElementById('titleSize').value;
-                ctx.fillText(subText, outW / 2, outH * titleYPct + titleSize * 0.7);
-            }
-
-            ctx.textAlign = 'start';
-        }
-
-        function dl(fmt) {
-            const mt = { png: 'image/png', webp: 'image/webp', jpeg: 'image/jpeg' };
-            const url = canvas.toDataURL(mt[fmt] || 'image/png', 0.92);
-            const link = document.createElement('a');
-            link.download = `thumbnail-${outW}x${outH}.${fmt}`;
-            link.href = url;
-            link.click();
-        }
+        function dl(fmt) { E.download(canvas, `thumbnail-${outW}x${outH}.${fmt}`, fmt); }
 
         function updateVals() {
             ['titleSize', 'titleStrokeW', 'subSize'].forEach(id => {

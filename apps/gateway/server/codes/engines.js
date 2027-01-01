@@ -19,7 +19,7 @@ const bwipjs = require('bwip-js');
 const S = require('../../public/js/codes/smart.js');
 const D = require('../../public/js/codes/draw.js');
 const R = require('../../public/js/codes/read.js');
-const { detect } = require('../../../_shared/guard/sniff');
+const { detect, pictureSize } = require('../../../_shared/guard/sniff');
 
 const { barText } = D;
 
@@ -98,24 +98,6 @@ function zxing() {
         zxingReady.catch(() => { zxingReady = null; });
     }
     return zxingReady;
-}
-
-/** A PNG, JPEG, GIF or BMP's width and height from its header, or null: checked before anything decodes it. */
-function pictureSize(b, mime) {
-    if (mime === 'image/png') return b.length >= 24 ? { width: b.readUInt32BE(16), height: b.readUInt32BE(20) } : null;
-    if (mime === 'image/gif') return b.length >= 10 ? { width: b.readUInt16LE(6), height: b.readUInt16LE(8) } : null;
-    if (mime === 'image/bmp') {
-        if (b.length < 26) return null;
-        return b.readUInt32LE(14) === 12 ? { width: b.readUInt16LE(18), height: b.readUInt16LE(20) } : { width: Math.abs(b.readInt32LE(18)), height: Math.abs(b.readInt32LE(22)) };
-    }
-    for (let i = 2; i + 9 < b.length;) {   // JPEG: the first start-of-frame segment
-        if (b[i] !== 0xff) return null;
-        const m = b[i + 1];
-        if (m === 0xff) { i++; continue; }
-        if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { width: b.readUInt16BE(i + 7), height: b.readUInt16BE(i + 5) };
-        i += m === 0x01 || (m >= 0xd0 && m <= 0xd8) ? 2 : 2 + b.readUInt16BE(i + 2);
-    }
-    return null;
 }
 
 async function scan({ image, max = 24 }) {
