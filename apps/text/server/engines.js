@@ -3,7 +3,7 @@
 // Text.OpenVibe — server engines for the tools API (ADR-027).
 //
 // The text pages run everything in the browser, and they keep doing so. These are the same engines,
-// public/js/text-engine.js and public/js/format-engine.js, required in Node, so a text tool whose
+// public/js/text-engine.js, format-engine.js and phrase-engine.js, required in Node, so a text tool whose
 // descriptor says api: true can be run by POST /api/v1/tools/:id/run (served by the gateway). Each
 // engine takes the run's input (already checked against the tool's input schema) and answers
 // { text } (output kind text) or { data } (output kind json). Nothing here touches the network or disk.
@@ -11,6 +11,7 @@
 
 const T = require('../public/js/text-engine');
 const F = require('../public/js/format-engine');
+const P = require('../public/js/phrase-engine');
 
 // The style sets each page shows (fancy.html: all of them; bubble.html; reverse.html).
 const STYLE_SETS = {
@@ -66,6 +67,15 @@ const ENGINES = {
     nickname: () => ({ text: T.generateNickname() }),
     symbols: ({ category } = {}) => ({ data: { categories: category ? { [category]: T.symbols[category] } : T.symbols } }),
     kaomoji: ({ mood } = {}) => ({ data: { moods: mood ? { [mood]: T.kaomoji[mood] } : T.kaomoji } }),
+    // The phrasebook and the slang dictionary: the page's lists and the page's search.
+    spanish: ({ q = '', category } = {}) => {
+        const found = P.findPhrases({ q, category });
+        return { data: { total: P.PHRASES.length, matched: found.length, phrases: found.map(p => ({ category: p.cat, en: p.en, es: p.es, pronunciation: p.pron })) } };
+    },
+    slang: ({ q = '', vibe, letter } = {}) => {
+        const found = P.findSlang({ q, vibe, letter });
+        return { data: { total: P.SLANG.length, matched: found.length, entries: found.map(s => ({ word: s.word, pronunciation: s.pron, meaning: s.meaning, example: { es: s.example.es, en: s.example.en }, vibes: s.vibes })) } };
+    },
 };
 
-module.exports = { ENGINES, STYLE_SETS, MAX_DIFF_LINES, EngineError, styleNames: () => Object.fromEntries(Object.entries(T.styles).map(([k, v]) => [k, v.name])), CASES: Object.keys(T.case), ESCAPES: Object.keys(T.escapes), SYMBOL_CATEGORIES: Object.keys(T.symbols), MOODS: Object.keys(T.kaomoji) };
+module.exports = { ENGINES, STYLE_SETS, MAX_DIFF_LINES, EngineError, styleNames: () => Object.fromEntries(Object.entries(T.styles).map(([k, v]) => [k, v.name])), CASES: Object.keys(T.case), ESCAPES: Object.keys(T.escapes), SYMBOL_CATEGORIES: Object.keys(T.symbols), MOODS: Object.keys(T.kaomoji), PHRASE_CATEGORIES: P.PHRASE_CATEGORIES, SLANG_VIBES: P.SLANG_VIBES };

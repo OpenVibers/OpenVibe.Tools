@@ -162,6 +162,7 @@ function frameAround(html, host, ctx = {}) {
     const name = (ctx.nameOf && ctx.nameOf(toolId)) || own.name;
     const task = (ctx.descOf && ctx.descOf(toolId)) || pick(html, /<p class="subtitle"[^>]*>([\s\S]*?)<\/p>/) || own.desc;
     const about = own.desc;
+    const spec = SPEC.get(toolId) || {};
 
     const head = frame.head({
         icon: ICON[toolId] || 'code', hue: 140, family: 'text',
@@ -181,9 +182,11 @@ function frameAround(html, host, ctx = {}) {
             ['Does my text go anywhere?', 'No. The work happens in your browser; nothing is sent to a server.'],
             ['Can I call it from code?', 'Some of these tools have an API: POST /api/v1/tools/<tool>/run. The <a href="https://openvibe.tools/developers">API docs</a> has the list.'],
         ],
+        // A tool with an API shows its own fields and its descriptor's example, which runs as it stands.
         api: {
-            id: toolId, path: `/api/v1/tools/${toolId}/run`, fields: 'text', build: !!((SPEC.get(toolId) || {}).api),
-            payload: { input: { text: 'Hello, World!' } }, needsAccount: false,
+            id: toolId, path: `/api/v1/tools/${toolId}/run`, build: !!spec.api,
+            fields: spec.api && spec.input ? Object.keys(spec.input.properties).join(', ') : 'text',
+            payload: { input: spec.api && spec.example ? spec.example.input : { text: 'Hello, World!' } }, needsAccount: false,
         },
     });
     // "People also use": the page's own related links, or the tools next to this one in the family.

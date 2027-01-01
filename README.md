@@ -150,8 +150,8 @@ answers for every tool; each satellite answers the same routes for its own tools
   lacks a program the tool needs (`requires`: qpdf, pdftoppm/pdfinfo, heif-dec, ffmpeg, yt-dlp). The gateway reads
   each satellite's `GET /api/v1/tools` on loopback every minute and keeps its unavailable marks.
 - **Server engines for browser tools.** The pure transforms behind the dev and text pages live in
-  `apps/gateway/public/js/dev-engine.js`, `apps/text/public/js/text-engine.js` and `format-engine.js`, which the
-  pages load; `apps/gateway/server/dev/engines.js` and `apps/text/server/engines.js` run the same code in Node, so
+  `apps/gateway/public/js/dev-engine.js`, `apps/text/public/js/text-engine.js`, `format-engine.js` and
+  `phrase-engine.js` (the Spanish phrasebook's and the slang dictionary's words and search), which the pages load; `apps/gateway/server/dev/engines.js` and `apps/text/server/engines.js` run the same code in Node, so
   those tools say `execution: client, api: true` (the pages stay browser-only). The regex tester runs there too:
   its worker is stopped at 3 s and the run says the pattern probably backtracks without end. Patterns run in a
   lane of two workers of their own with no queue (a third at once is 503 `tools.busy`), so they never hold the
@@ -163,7 +163,7 @@ answers for every tool; each satellite answers the same routes for its own tools
   parser with no DOM (the reader uses it too). The barcode scanner takes one picture as base64 (PNG, JPEG, GIF or
   BMP, 700 KB, 12 million pixels) and reads it with the page's zxing-wasm reader and options; the bulk generator
   makes the page's list, codes and ZIP (200 codes by API) and answers the ZIP as base64. Tools that need a canvas
-  (the graphics makers) say `api: false`, as do the webhook bins, the maps, the food finder, pastes and the
+  (the graphics makers), the ICE card and the peso converter say `api: false`, as do the webhook bins, the maps, the food finder, pastes and the
   YouTube downloader (page-only by decision); each of these descriptors' `output.schema.description` says in one
   sentence what to use instead.
 

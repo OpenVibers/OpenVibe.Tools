@@ -5,13 +5,14 @@
 //
 // Every page here works in the browser (execution client, nothing leaves it). A tool whose engine is
 // a pure transform (public/js/text-engine.js, format-engine.js) also has a server engine for the API
-// (server/engines.js, named by `engine`): api true, answered inline. The graphics makers draw on a
-// canvas, and the phrasebooks, the slang dictionary, the ICE card and the peso converter (which asks
-// an exchange-rate service from the browser) have no engine to run elsewhere: api false.
+// (server/engines.js, named by `engine`): api true, answered inline. The Spanish phrasebook and the
+// slang dictionary search the page's own lists (public/js/phrase-engine.js). The graphics makers draw
+// on a canvas, and the ICE card and the peso converter (which asks an exchange-rate service from the
+// browser) have no engine to run elsewhere yet: api false.
 // The enums below come from the engines themselves, so a new style or case shows up here too.
 // ═══════════════════════════════════════════════════════════════
 
-const { STYLE_SETS, MAX_DIFF_LINES, CASES, ESCAPES, SYMBOL_CATEGORIES, MOODS } = require('./engines');
+const { STYLE_SETS, MAX_DIFF_LINES, CASES, ESCAPES, SYMBOL_CATEGORIES, MOODS, PHRASE_CATEGORIES, SLANG_VIBES } = require('./engines');
 
 const KiB = 1024;
 const obj = (properties, required = ['text']) => ({ type: 'object', additionalProperties: false, required, properties });
@@ -121,11 +122,53 @@ const SPECS = [
     engine('slug', { input: obj({ text: text(2000) }), output: { kind: 'text' }, maxChars: 2000, example: { text: 'Hello, World!' } }),
     engine('bio', { input: obj({}, []), output: { kind: 'text' }, maxChars: 0, example: {} }),
     engine('nickname', { input: obj({}, []), output: { kind: 'text' }, maxChars: 0, example: {} }),
+    engine('spanish', {
+        input: obj({
+            q: text(100, 'Words to find in the English, the Spanish or the pronunciation (default: every phrase)'),
+            category: { enum: PHRASE_CATEGORIES, description: 'Only this category (default: every one)' },
+        }, []),
+        output: {
+            kind: 'json', schema: {
+                type: 'object', required: ['total', 'matched', 'phrases'],
+                properties: {
+                    total: { type: 'integer', description: 'Phrases in the book' }, matched: { type: 'integer' },
+                    phrases: { type: 'array', items: { type: 'object', required: ['category', 'en', 'es', 'pronunciation'], properties: { category: { type: 'string' }, en: { type: 'string' }, es: { type: 'string' }, pronunciation: { type: 'string' } } } },
+                },
+            },
+        },
+        maxChars: 100, example: { q: 'bathroom' },
+    }),
+    engine('slang', {
+        input: obj({
+            q: text(100, 'Words to find in the word, its meaning or its example (default: every entry)'),
+            vibe: { enum: SLANG_VIBES, description: 'Only entries with this vibe (default: any)' },
+            letter: { type: 'string', pattern: '^[A-Za-z]$', description: 'Only words that start with this letter (default: any)' },
+        }, []),
+        output: {
+            kind: 'json', schema: {
+                type: 'object', required: ['total', 'matched', 'entries'],
+                properties: {
+                    total: { type: 'integer', description: 'Entries in the dictionary' }, matched: { type: 'integer' },
+                    entries: {
+                        type: 'array', items: {
+                            type: 'object', required: ['word', 'pronunciation', 'meaning', 'example', 'vibes'],
+                            properties: {
+                                word: { type: 'string' }, pronunciation: { type: 'string' }, meaning: { type: 'string' },
+                                example: { type: 'object', required: ['es', 'en'], properties: { es: { type: 'string' }, en: { type: 'string' } } },
+                                vibes: { type: 'array', items: { enum: SLANG_VIBES } },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+        maxChars: 100, example: { q: 'cool' },
+    }),
     // Canvas graphics: made and exported in the browser.
     page('logo', IMAGE), page('wordmark', IMAGE), page('title', IMAGE), page('thumbnail', IMAGE),
     page('badge', IMAGE), page('watermark', IMAGE), page('transparent', IMAGE),
-    // Reference pages and a converter that asks an exchange-rate service from the browser.
-    page('peso', { kind: 'text' }), page('spanish', { kind: 'text' }), page('slang', { kind: 'text' }), page('ice', { kind: 'text' }),
+    // A reference page and a converter that asks an exchange-rate service from the browser.
+    page('peso', { kind: 'text' }), page('ice', { kind: 'text' }),
 ];
 
 // The run API reuses an engine's answer for 10 minutes (same tool, same input): not for these, whose
