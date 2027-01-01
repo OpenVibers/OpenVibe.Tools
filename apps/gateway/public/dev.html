@@ -470,10 +470,10 @@ P.codediff=(a,m,b)=>{
 };
 
 P.regex=(pat,m,test)=>{
-    const matches=DevEngine.regexMatches(pat,test,'gm',Infinity).matches.map(x=>({m:x.match,i:x.index,g:x.groups}));let last=0,html='';
+    const r=DevEngine.regexMatches(pat,test,'gm',1000),matches=r.matches.map(x=>({m:x.match,i:x.index,g:x.groups}));let last=0,html='';
     for(const x of matches){if(x.i>last)html+=H(test.slice(last,x.i));html+='<span class="mh">'+H(x.m)+'</span>';last=Math.max(last,x.i+x.m.length)}
     if(last<test.length)html+=H(test.slice(last));
-    let info='<div style="margin-bottom:8px;font-size:.82rem;color:var(--tx2)">'+matches.length+' match'+(matches.length!==1?'es':'')+' found</div><div style="white-space:pre-wrap;line-height:1.8">'+(html||H(test))+'</div>';
+    let info='<div style="margin-bottom:8px;font-size:.82rem;color:var(--tx2)">'+(r.truncated?'The first '+matches.length.toLocaleString('en-US')+' of more matches':matches.length.toLocaleString('en-US')+' match'+(matches.length!==1?'es':'')+' found')+'</div><div style="white-space:pre-wrap;line-height:1.8">'+(html||H(test))+'</div>';
     if(matches.some(x=>x.g.length)){info+='<div style="margin-top:10px;font-size:.82rem;color:var(--tx2)">Groups:</div>';matches.forEach((x,i)=>{if(x.g.length)info+='<div style="font-size:.82rem">#'+(i+1)+': '+x.g.map((g,j)=>'<span style="color:var(--ac)">$'+(j+1)+'</span>='+H(g||'')).join(', ')+'</div>'})}
     return{html:info};
 };

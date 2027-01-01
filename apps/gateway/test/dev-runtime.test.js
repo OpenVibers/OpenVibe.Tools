@@ -5,8 +5,9 @@
 //     request, and Clear stops the poller (before, every Run left a 2 s poller running for an hour);
 //   - two quick runs of a minifier add Terser's <script> once;
 //   - a webhook request's method and headers are shown as text (a sender's markup never becomes the page's);
-//   - the regex tester counts and marks every match (the API's cap of 1000 is not the page's); the XML minifier
-//     accepts and refuses as DOMParser did.
+//   - the regex tester counts right at 999, 1000 and 1001 matches: past the cap of 1000 (the API's too) it says "The first
+//     1,000 of more matches", never the cap as the total; the XML minifier accepts and refuses the 40 samples of
+//     fixtures/xml-samples.json as Chrome's DOMParser did, and gives what the run API gives.
 //   node apps/gateway/test/dev-runtime.test.js
 const assert = require('assert');
 const fs = require('fs');
@@ -113,14 +114,25 @@ const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) 
     await Promise.all([a, b]);
     assert.match(q.el('out').innerHTML, /functionf\(a\)\{returna\+1;\}/);
 
-    // ── The regex tester counts and marks every match, as before the engine was shared (no cap of 1000) ──
+    // ── The regex tester's count at the cap: whole up to 1000, "the first 1,000 of more" past it ──
     const rx = page('regex.openvibe.tools');
-    const many = rx.eval("P.regex('a','x','a'.repeat(1001))").html;
-    assert.match(many, /1001 matches found/, 'the page gives the whole count, not the API\'s cap');
-    assert.strictEqual(many.split('<span class="mh">').length - 1, 1001, 'and marks every match');
-    // ── The XML minifier takes what DOMParser took, and refuses what it refused ──
-    assert.match(rx.eval("P.xmlminify('<名前>\\n  1\\n</名前>')").html, /&lt;名前&gt;/);
-    assert.throws(() => rx.eval("P.xmlminify('<r/><![CDATA[x]]>')"), /CDATA outside the root element/);
+    const count = (n) => { const out = rx.eval(`P.regex('a','x','a'.repeat(${n})+'b')`).html; return [/>([^<]*)<\/div>/.exec(out)[1], out.split('<span class="mh">').length - 1]; };
+    assert.deepStrictEqual(count(999), ['999 matches found', 999], '999 matches: all of them');
+    assert.deepStrictEqual(count(1000), ['1,000 matches found', 1000], 'exactly 1000 matches: all of them, nothing cut');
+    assert.deepStrictEqual(count(1001), ['The first 1,000 of more matches', 1000], '1001 matches: the first 1000 marked, and it says there are more');
+    assert.match(rx.eval("P.regex('a','x','a'.repeat(1001)+'b')").html, /a<\/span>ab<\/div>/, 'the text past the cap is shown, not marked');
+    assert.deepStrictEqual(count(1), ['1 match found', 1]);
+    // ── The XML minifier on the 40 samples: what Chrome's DOMParser took, it takes, as the run API does ──
+    const { ENGINES } = require('../server/dev/engines');
+    for (const { xml, ok } of require('./fixtures/xml-samples.json')) {
+        rx.ctx.__xml = xml;
+        let got = null, api = null;
+        try { got = rx.eval('P.xmlminify(__xml)').html; } catch (e) { got = e; }
+        try { api = ENGINES.xmlminify({ text: xml }).text; } catch (e) { api = e; }
+        assert.strictEqual(!(got instanceof Error), ok, `the page ${got instanceof Error ? `refuses (${got.message})` : 'accepts'} ${JSON.stringify(xml)}; DOMParser ${ok ? 'accepts' : 'refuses'} it`);
+        if (ok) assert.ok(got.includes(rx.eval('H')(api)), `the page shows what the API gives for ${JSON.stringify(xml)}`);
+        else assert.strictEqual(got.message, api.message, `the page and the API give one reason for ${JSON.stringify(xml)}`);
+    }
 
-    console.log('dev.html runtime: all checks passed (webhook poller, Terser once, regex counts every match, XML minifier)');
+    console.log('dev.html runtime: all checks passed (webhook poller, Terser once, regex count at the cap, XML minifier on 40 samples)');
 })().catch((e) => { console.error(e); process.exit(1); });

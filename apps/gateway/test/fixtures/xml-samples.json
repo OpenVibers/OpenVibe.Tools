@@ -1,0 +1,162 @@
+[
+ {
+  "xml": "<r/>",
+  "ok": true
+ },
+ {
+  "xml": "<名前>1</名前>",
+  "ok": true
+ },
+ {
+  "xml": "<données><élément attribut=\"é\">x</élément></données>",
+  "ok": true
+ },
+ {
+  "xml": "<Ωmega/>",
+  "ok": true
+ },
+ {
+  "xml": "<!DOCTYPE r SYSTEM \"x>y.dtd\">\n<r/>",
+  "ok": true
+ },
+ {
+  "xml": "<!DOCTYPE r [\n  <!ENTITY e \"a]>b\">\n  <!-- ] > -->\n]>\n<r>&e;</r>",
+  "ok": true
+ },
+ {
+  "xml": "<!DOCTYPE a PUBLIC \"-//X//DTD X//EN\" \"http://x/a.dtd\"><a/>",
+  "ok": true
+ },
+ {
+  "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<a/>",
+  "ok": true
+ },
+ {
+  "xml": "<a xmlns:p=\"urn:p\">\n  <p:b p:x=\"1\"/>\n</a>",
+  "ok": true
+ },
+ {
+  "xml": "<a xmlns=\"urn:d\"><b/></a>",
+  "ok": true
+ },
+ {
+  "xml": "<a>\n  <![CDATA[ <x> & ]]>\n</a>",
+  "ok": true
+ },
+ {
+  "xml": "<!-- before -->\n<a/>\n<!-- after -->",
+  "ok": true
+ },
+ {
+  "xml": "<a>&amp;&lt;&gt;&quot;&apos;&#65;&#x42;</a>",
+  "ok": true
+ },
+ {
+  "xml": "<a b='single \"q\"'/>",
+  "ok": true
+ },
+ {
+  "xml": "<a\n  b=\"1\"\n  c=\"2\"\n/>",
+  "ok": true
+ },
+ {
+  "xml": "<?pi data?><a><?inner x?></a>",
+  "ok": true
+ },
+ {
+  "xml": "<a>]]</a>",
+  "ok": true
+ },
+ {
+  "xml": "<a b=\"&#10;&#x9;>\"/>",
+  "ok": true
+ },
+ {
+  "xml": "<a>😀 > 1</a>",
+  "ok": true
+ },
+ {
+  "xml": "﻿<a> x <!-- c --> y </a>",
+  "ok": true
+ },
+ {
+  "xml": "<r>a\u0000b</r>",
+  "ok": false
+ },
+ {
+  "xml": "<r>\n&#0;</r>",
+  "ok": false
+ },
+ {
+  "xml": "<r a=\"1\" a=\"2\"/>",
+  "ok": false
+ },
+ {
+  "xml": "<r a=1/>",
+  "ok": false
+ },
+ {
+  "xml": "<r a=\"1\"b=\"2\"/>",
+  "ok": false
+ },
+ {
+  "xml": "<r a=\"<\"/>",
+  "ok": false
+ },
+ {
+  "xml": "<r a=\"&x;\"/>",
+  "ok": false
+ },
+ {
+  "xml": "<r>&nbsp;</r>",
+  "ok": false
+ },
+ {
+  "xml": "<r>&amp</r>",
+  "ok": false
+ },
+ {
+  "xml": "<r/>\n<![CDATA[x]]>",
+  "ok": false
+ },
+ {
+  "xml": "<r><!-- a -- b --></r>",
+  "ok": false
+ },
+ {
+  "xml": "<r>x]]>y</r>",
+  "ok": false
+ },
+ {
+  "xml": "<r/><?xml version=\"1.0\"?>",
+  "ok": false
+ },
+ {
+  "xml": "<p:r/>",
+  "ok": false
+ },
+ {
+  "xml": "<r q:a=\"1\"/>",
+  "ok": false
+ },
+ {
+  "xml": "<a>\n<b></a>",
+  "ok": false
+ },
+ {
+  "xml": "<a/><b/>",
+  "ok": false
+ },
+ {
+  "xml": "<a>",
+  "ok": false
+ },
+ {
+  "xml": "<1a/>",
+  "ok": false
+ },
+ {
+  "xml": "text<a/>",
+  "ok": false
+ }
+]

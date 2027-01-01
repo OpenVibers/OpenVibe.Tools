@@ -155,9 +155,10 @@ answers for every tool; each satellite answers the same routes for its own tools
   those tools say `execution: client, api: true` (the pages stay browser-only). The regex tester runs there too:
   its worker is stopped at 3 s and the run says the pattern probably backtracks without end. Patterns run in a
   lane of two workers of their own with no queue (a third at once is 503 `tools.busy`), so they never hold the
-  other engines. Tools that need a
-  DOM or a CDN library (HTML to Markdown, the JS minifier/beautifier, the canvas graphics makers) say
-  `api: false`, as does the YouTube downloader (page-only by decision).
+  other engines. The page and the API give at most 1,000 matches and say when there were more. The XML minifier
+  accepts and refuses what a browser's DOMParser does (40 samples checked in real Chrome). Tools that need a DOM or
+  a CDN library (HTML to Markdown, the JS minifier/beautifier, the canvas graphics makers) say `api: false`, as
+  does the YouTube downloader (page-only by decision).
 
 ## Run API (ADR-027)
 
