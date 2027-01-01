@@ -10,14 +10,15 @@
 // badge and transparent makers draw with public/js/logo-engine.js on the server too (server/pictures.js)
 // and answer the picture as base64; so do the thumbnail and watermark makers, over a picture of the
 // caller's own sent as base64. The ICE rights page answers its own words (server/ice.js, which the text
-// server writes into the page). The peso converter (which asks an exchange-rate service from the browser)
-// has no engine to run elsewhere yet: api false.
+// server writes into the page). The peso converter converts at the rate the page uses, which the server
+// asks through the SSRF guard (server/peso.js): the host is ours to choose, not the caller's, so egress false.
 // The enums below come from the engines themselves, so a new style or case shows up here too.
 // ═══════════════════════════════════════════════════════════════
 
 const { STYLE_SETS, MAX_DIFF_LINES, CASES, ESCAPES, SYMBOL_CATEGORIES, MOODS, ICE_SECTIONS, PHRASE_CATEGORIES, SLANG_VIBES } = require('./engines');
 const { MAX_LINES, MAX_IMAGE_BYTES, MAX_IMAGE_CHARS } = require('./pictures');
 const LOGO = require('../public/js/logo-engine');
+const PESO = require('../public/js/peso-engine');
 
 const KiB = 1024;
 const obj = (properties, required = ['text']) => ({ type: 'object', additionalProperties: false, required, properties });
@@ -36,17 +37,6 @@ function engine(id, { input, output, maxChars = 100000, example, cost = 1 }) {
         auth: { anonymous: true, capability: 'tools.tool.run' },
         quotaClass: 'tools-run', cost, egress: false,
         engine: id, example: { input: example },
-    };
-}
-
-/** A browser-only tool: api false. */
-function page(id, output) {
-    return {
-        id, execution: 'client', api: false,
-        input: null, files: null, output,
-        limits: { timeoutMs: 5000 },
-        auth: { anonymous: true, capability: 'tools.tool.run' },
-        quotaClass: 'tools-run', cost: 1, egress: false,
     };
 }
 
@@ -249,8 +239,30 @@ const SPECS = [
     }, ['image'], { image: EXAMPLE_PICTURE, text: '© OpenVibe', position: 'bottom-right' }),
     picture('transparent', { font: { ...FIELDS.font, default: 'Inter' }, fontSize: int(16, 200, 'Default 96'), fontWeight: { ...FIELDS.fontWeight, default: 700 }, color: colour('Text colour (default #ffffff)') },
         { text: 'TRANSPARENT', font: 'Bebas Neue', color: '#c0965c' }, 'TRANSPARENT'),
-    // A converter that asks an exchange-rate service from the browser.
-    page('peso', { kind: 'text' }),
+    // Pesos and dollars at the day's rate, rounded as the page rounds; no rate, no answer (a plain sentence why).
+    {
+        ...engine('peso', {
+            input: obj({
+                amount: { type: 'number', minimum: 0, maximum: 1e12, description: 'How much to convert' },
+                direction: { enum: Object.keys(PESO.DIRECTIONS), default: 'mxn-to-usd', description: 'mxn-to-usd: pesos to dollars (the page\'s first way); usd-to-mxn: dollars to pesos' },
+            }, ['amount']),
+            output: {
+                kind: 'json', schema: {
+                    type: 'object', required: ['amount', 'direction', 'from', 'to', 'result', 'formatted', 'rate', 'updated', 'source'],
+                    properties: {
+                        amount: { type: 'number' }, direction: { enum: Object.keys(PESO.DIRECTIONS) }, from: { enum: ['MXN', 'USD'] }, to: { enum: ['MXN', 'USD'] },
+                        result: { type: 'number', description: 'The amount in the other currency, to the cent as the page shows it' },
+                        formatted: { type: 'string', description: 'As the page shows it: 1,234.50' },
+                        rate: { type: 'number', description: 'Pesos for one dollar' }, updated: { type: ['string', 'null'], description: 'When the rate service last updated the rate' },
+                        source: { const: 'ExchangeRate-API' },
+                    },
+                },
+            },
+            maxChars: 0, example: { amount: 1000, direction: 'mxn-to-usd' },
+        }),
+        limits: { timeoutMs: 8000, maxInputBytes: KiB },
+        cacheTtlMs: 0,   // the engine keeps the rate itself, for the 30 minutes the page does
+    },
     // The rights page: its words, the ones it shows, as plain text.
     engine('ice', {
         input: obj({ section: { enum: ICE_SECTIONS, description: 'One part of the page (default: all of them): rights, donts (what not to do), scenarios (step by step), checklist (to prepare), card (the wallet card), hotlines, legal (legal aid), apps, phrases (English and Spanish)' } }, []),

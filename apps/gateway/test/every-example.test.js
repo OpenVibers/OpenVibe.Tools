@@ -5,6 +5,7 @@
 //   • the list is GET /api/v1/tools: each descriptor with api true, its published `examples[0]` as it stands
 //   • its sample files (song.mp3, document.pdf, image.png…) are the apps' own sample files, by media type
 //   • a job tool is waited for; every run must end `succeeded`, or the test fails and names it with its answer
+//   • every tool has an API but webhook, yt, maps, food and pastes, and those say what to use instead
 //   • a tool its host cannot run (a program missing: qpdf, heif-dec, ffmpeg) is `unavailable` in the registry
 //     and is skipped by name; without a network the network tools are skipped by name too
 const assert = require('assert');
@@ -47,6 +48,8 @@ const FIXTURES = {
         let icmp = true;
         try { execFileSync(process.env.NET_MTR_BIN || '/usr/bin/mtr', ['-n', '-r', '-c', '1', '-m', '1', '127.0.0.1'], { timeout: 10000, stdio: 'ignore' }); } catch { icmp = false; }
         const TRACES = new Set(['traceroute', 'mtr']);
+        // Asks a service of ours to choose (egress false: not a host the caller names), so it needs a network too.
+        const ASKS = new Set(['peso']);
 
         // The gateway reads each satellite's own status once they are up (what a missing program makes unavailable).
         let tools = [];
@@ -57,6 +60,14 @@ const FIXTURES = {
         }
         const withApi = tools.filter((d) => d.api);
         assert.ok(withApi.length >= 170, `tools with an API: ${withApi.length}`);
+        // Every tool has an API but five, page-only by decision or moved, and each of those says what to use instead.
+        const without = tools.filter((d) => !d.api);
+        assert.deepStrictEqual(without.map((d) => d.id).sort(), ['food', 'maps', 'pastes', 'webhook', 'yt'], 'the tools with no run API');
+        for (const d of without) {
+            // The list names each schema by $ref: the tool's own document holds it.
+            const one = await (await fetch(`${gw.base}/api/v1/tools/${d.id}`)).json();
+            assert.match(String(one.output.schema && one.output.schema.description), /^No run API: .+\.$/, `${d.id} says what to use instead`);
+        }
 
         // The per-target throttle is a hard limit, one per gateway process: it holds one minute of work, and a run
         // costs 1 / limits.perTargetPerMinute of it. The examples name example.com for about four minutes of work, so
@@ -75,7 +86,7 @@ const FIXTURES = {
             const ex = (d.examples || [])[0];
             if (!ex) { failed.push(`${d.id}: no published example`); return; }
             if (d.status === 'unavailable') { skipped.push(`${d.id} (${d.statusReason || 'unavailable here'})`); return; }
-            if (d.egress && !online) { skipped.push(`${d.id} (no network)`); return; }
+            if ((d.egress || ASKS.has(d.id)) && !online) { skipped.push(`${d.id} (no network)`); return; }
             if (TRACES.has(d.id) && !icmp) { skipped.push(`${d.id} (mtr cannot send ICMP on this host)`); return; }
             const headers = { ...(d.auth.capability === 'tools.net.probe' ? prober : person), 'X-Forwarded-For': `198.51.7.${ip++ % 250}` };
             let body;

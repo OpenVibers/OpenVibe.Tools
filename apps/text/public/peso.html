@@ -185,8 +185,10 @@
     <script src="/shared/notification-ui.js"></script>
     <script src="/shared/account-switcher.js"></script>
     <script src="/js/shared.js"></script>
+    <script src="/js/peso-engine.js"></script>
     <script>
         OpenVibeUI.initPage();
+        const E = PesoOpenVibeEngine;   // the rate read, the conversion and its rounding: the run API's too
 
         let rate = 17.8; // fallback
         let direction = 'mxn-to-usd'; // top=MXN, bottom=USD
@@ -200,12 +202,12 @@
         // Fetch live rate
         async function fetchRate() {
             try {
-                const res = await fetch('https://api.exchangerate-api.com/v4/latest/USD');
-                const data = await res.json();
-                if (data && data.rates && data.rates.MXN) {
-                    rate = data.rates.MXN;
+                const res = await fetch(E.RATE_URL);
+                const got = E.readRate(await res.json());
+                if (got) {
+                    rate = got.rate;
                     rateDisplay.textContent = rate.toFixed(2);
-                    const d = new Date(data.time_last_updated * 1000);
+                    const d = new Date(got.updated);
                     rateUpdated.textContent = 'Updated ' + d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
                     errorMsg.style.display = 'none';
                     convert();
@@ -220,23 +222,8 @@
             }
         }
 
-        function parseNumber(s) {
-            return parseFloat(String(s).replace(/[^0-9.\-]/g, '')) || 0;
-        }
-
-        function formatCurrency(n, currency) {
-            return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-        }
-
         function convert() {
-            const val = parseNumber(inputTop.value);
-            let result;
-            if (direction === 'mxn-to-usd') {
-                result = val / rate;
-            } else {
-                result = val * rate;
-            }
-            inputBottom.value = formatCurrency(result);
+            inputBottom.value = E.convert(E.parseNumber(inputTop.value), direction, rate).formatted;
         }
 
         function swapCurrencies() {
@@ -275,10 +262,10 @@
             grid.innerHTML = '';
             const mxnAmounts = [50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000];
             mxnAmounts.forEach(a => {
-                const usd = (a / rate);
+                const usd = E.convert(a, 'mxn-to-usd', rate).formatted;
                 const row = document.createElement('div');
                 row.className = 'common-row';
-                row.innerHTML = `<span class="from">$${a.toLocaleString()} MXN</span><span class="arrow" aria-hidden="true"><i data-ov-icon="arrow-right"></i></span><span class="to">$${formatCurrency(usd)} USD</span>`;
+                row.innerHTML = `<span class="from">$${a.toLocaleString()} MXN</span><span class="arrow" aria-hidden="true"><i data-ov-icon="arrow-right"></i></span><span class="to">$${usd} USD</span>`;
                 grid.appendChild(row);
             });
         }

@@ -171,9 +171,12 @@ answers for every tool; each satellite answers the same routes for its own tools
   makers do too, over one picture of the caller's own as base64 (PNG, JPEG or WebP, 700 KB; its width and height are
   read from its header and checked before it is decoded). The ICE rights page's words live in
   `apps/text/server/ice.js`: the text server writes them into the page, and the run API answers them as plain text, one
-  section or all. The peso converter says `api: false`, as do the webhook bins, the maps, the food finder, pastes and the
-  YouTube downloader (page-only by decision); each of these descriptors' `output.schema.description` says in one
-  sentence what to use instead.
+  section or all. The peso converter takes `{ amount, direction }` and converts at the rate its page uses
+  (ExchangeRate-API), asked through `apps/_shared/egress.js` and kept 30 minutes, rounded as the page rounds
+  (`apps/text/public/js/peso-engine.js`); with no rate to be had the run fails with a plain sentence, never a guessed
+  rate. Only five tools have no run API: the webhook bins, the maps, the food finder, pastes and the YouTube
+  downloader (by decision, or moved elsewhere); each of these descriptors' `output.schema.description` says in one
+  sentence what to use instead (`apps/gateway/test/every-example.test.js` holds both, and runs every other example).
 
 ## Run API (ADR-027)
 

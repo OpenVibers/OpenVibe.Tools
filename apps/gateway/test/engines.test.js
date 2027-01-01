@@ -54,6 +54,8 @@ const results = JSON.parse(r.stdout);
 for (const d of engineTools) {
     const got = results[d.id];
     assert.ok(got && !got.missing, `${d.id}: the engine exists`);
+    // The peso converter asks the day's rate (text/server/peso.js): without a network it says so in its plain sentence.
+    if (d.id === 'peso' && got.error === require('../../text/server/peso').NO_RATE) continue;
     assert.ok(!got.error, `${d.id}: the example runs (${got.error})`);
     if (d.output.kind === 'text') {
         assert.ok(typeof got.result.text === 'string' && !('data' in got.result), `${d.id}: answers { text }`);
@@ -80,7 +82,7 @@ for (const d of engineTools) {
         const page = fs.readFileSync(path.join(__dirname, '..', '..', 'text', 'public', HOSTNAME_MAP[`${d.id}.openvibe.tools`]), 'utf8');
         // The ICE page loads no engine: the text server writes the same words in (text/server/ice.js, at its marks).
         const written = d.id === 'ice' && /<!--ice:rights-->/.test(page);
-        assert.ok(written || /<script src="\/js\/(text|format|phrase|logo)-engine\.js"><\/script>/.test(page), `${d.id}: its page loads the engine the API runs`);
+        assert.ok(written || /<script src="\/js\/(text|format|phrase|logo|peso)-engine\.js"><\/script>/.test(page), `${d.id}: its page loads the engine the API runs`);
     }
 }
 

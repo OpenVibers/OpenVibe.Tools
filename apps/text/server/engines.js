@@ -7,7 +7,8 @@
 // descriptor says api: true can be run by POST /api/v1/tools/:id/run (served by the gateway). Each
 // engine takes the run's input (already checked against the tool's input schema) and answers
 // { text } (output kind text) or { data } (output kind json). Nothing here touches the network or disk,
-// except the picture makers reading our font files (server/pictures.js: logo-engine.js on a Node canvas,
+// except the peso converter asking the day's rate (server/peso.js, through apps/_shared/egress.js) and
+// the picture makers reading our font files (server/pictures.js: logo-engine.js on a Node canvas,
 // in a lane of their own, LANES).
 // ═══════════════════════════════════════════════════════════════
 
@@ -16,6 +17,7 @@ const F = require('../public/js/format-engine');
 const P = require('../public/js/phrase-engine');
 const pictures = require('./pictures');
 const ICE = require('./ice');
+const PESO = require('./peso');
 
 // The style sets each page shows (fancy.html: all of them; bubble.html; reverse.html).
 const STYLE_SETS = {
@@ -82,6 +84,8 @@ const ENGINES = {
     },
     // The ICE rights page's words (server/ice.js, which the text server writes into the page): one section or all.
     ice: ICE.ice,
+    // Pesos and dollars at today's rate (server/peso.js asks it through the SSRF guard), rounded as the page rounds.
+    peso: PESO.peso,
     ...pictures.ENGINES,
 };
 // The picture makers draw in the gateway's pictures lane (one worker), never in the pool the text tools share.
