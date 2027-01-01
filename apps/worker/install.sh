@@ -34,7 +34,7 @@ else
     else
         [[ "$worker_id" =~ ^wrk_[a-f0-9]{24}$ && "$slots" =~ ^[1-8]$ && -f "$token_file" ]] || { echo 'Supply --worker-id, --token-file and --slots 1..8' >&2; exit 2; }
         apt-get update -qq
-        apt-get install -y -qq ca-certificates curl python3 xz-utils ffmpeg qpdf poppler-utils
+        apt-get install -y -qq ca-certificates curl python3 xz-utils ffmpeg qpdf poppler-utils mtr-tiny
     fi
 fi
 python3 - "$gateway" <<'PY'

@@ -1,6 +1,6 @@
 'use strict';
 const crypto = require('node:crypto');
-const { MAX_FRAME, TYPES, verify } = require('../../../worker/server/protocol');
+const { MAX_FRAME, TYPES, PROBES, verify } = require('../../../worker/server/protocol');
 const pieces = require('../../../worker/server/pieces');
 function createHub({ WebSocketServer, store, now = Date.now, heartbeatMs = 15000, staleMs = 45000, pieceTimeoutMs = 30000 }) {
     const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME, perMessageDeflate: false });
@@ -28,7 +28,7 @@ function createHub({ WebSocketServer, store, now = Date.now, heartbeatMs = 15000
             wss.handleUpgrade(req, socket, head, ws => {
                 const old = connections.get(id);
                 if (old) old.ws.terminate();
-                const c = { id, location: worker.location, draining: worker.draining, ws, last: now(), pending: new Map(), capabilities: [], tools: [], slots: 0, free: 0, load: 0, latency_ms: null, pieces: false };
+                const c = { id, location: worker.location, draining: worker.draining, ws, last: now(), pending: new Map(), capabilities: [], tools: [], probes: [], slots: 0, free: 0, load: 0, latency_ms: null, pieces: false };
                 c.link = pieces.createLink({ send: m => ws.send(JSON.stringify(m)), timeoutMs: pieceTimeoutMs });
                 connections.set(id, c);
                 const activity = () => { c.last = now(); };
@@ -40,8 +40,8 @@ function createHub({ WebSocketServer, store, now = Date.now, heartbeatMs = 15000
                     try { m = JSON.parse(String(raw)); } catch { ws.close(1008); return; }
                     if (m.type === 'status') {
                         if (m.tools === undefined) m.tools = []; // Older protocol-1 workers stay connected but receive no jobs.
-                        if (!Array.isArray(m.tools) || m.tools.length > 128 || m.tools.some(t => typeof t !== 'string' || !/^(img|docs|audio)\.process:[a-z0-9-]{1,40}$/.test(t)) || !Array.isArray(m.capabilities) || m.capabilities.some(x => !TYPES.includes(x)) || !Number.isInteger(m.slots) || m.slots < 1 || m.slots > 8 || !Number.isInteger(m.free) || m.free < 0 || m.free > m.slots || !Number.isFinite(m.load) || m.load < 0) { ws.close(1008); return; }
-                        Object.assign(c, { tools: m.dry ? [] : m.tools, capabilities: m.dry ? [] : [...new Set(m.capabilities)], slots: m.slots, free: m.dry ? 0 : m.free, load: m.load, last: now(), pieces: m.pieces === true });
+                        if (!Array.isArray(m.tools) || m.tools.length > 128 || m.tools.some(t => typeof t !== 'string' || !/^(img|docs|audio)\.process:[a-z0-9-]{1,40}$/.test(t)) || !Array.isArray(m.capabilities) || m.capabilities.some(x => !TYPES.includes(x)) || !Number.isInteger(m.slots) || m.slots < 1 || m.slots > 8 || !Number.isInteger(m.free) || m.free < 0 || m.free > m.slots || !Number.isFinite(m.load) || m.load < 0 || (m.probes !== undefined && (!Array.isArray(m.probes) || m.probes.length > 16))) { ws.close(1008); return; }
+                        Object.assign(c, { tools: m.dry ? [] : m.tools, probes: m.dry ? [] : [...new Set((m.probes || []).filter(x => PROBES.includes(x)))], capabilities: m.dry ? [] : [...new Set(m.capabilities)], slots: m.slots, free: m.dry ? 0 : m.free, load: m.load, last: now(), pieces: m.pieces === true });
                         ws.send(JSON.stringify({ type: 'heartbeat' })); // Also keeps the reverse proxy's upstream read deadline alive.
                     } else if (m.type === 'pull') { // the node takes a piece of a big input
                         const f = pieces.valid(m) && m.side === 0 ? c.pending.get(m.id)?.source?.[m.file] : null;

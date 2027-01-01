@@ -104,4 +104,13 @@ function createTracer({ exec = execMtr, reverse = null, max = RUNNING_MAX } = {}
     return { run, get running() { return running; } };
 }
 
-module.exports = { createTracer, parseReport, MODES, MAX_HOPS };
+/**
+ * A node's path without its home: every hop up to the first one `outside(ip)` says is out there is cut (a silent
+ * hop too), and the rest are numbered again from 1, so neither the home's routers nor how many there are show.
+ */
+function outsideHome(hops, outside) {
+    const first = hops.findIndex((h) => h.ip && outside(h.ip));
+    return first < 0 ? [] : hops.slice(first).map((h, i) => ({ ...h, hop: i + 1, host: null }));
+}
+
+module.exports = { createTracer, parseReport, outsideHome, MODES, MAX_HOPS };

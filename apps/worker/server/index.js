@@ -2,11 +2,13 @@
 const fs = require('node:fs');
 const { createRuntime, failure } = require('./runtime');
 const { sign, MAX_FRAME } = require('./protocol');
+const { createProbes } = require('./probes');
 const pieces = require('./pieces');
 // One connection to the gateway: jobs, cancels, and big files in pieces both ways.
-function serve(ws, runtime, { timeoutMs } = {}) {
+// One status message carries tools, probes, slots and the pieces version; a gateway takes what it knows of it.
+function serve(ws, runtime, { timeoutMs, probes = null } = {}) {
     const send = m => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); };
-    const status = () => send({ type: 'status', ...runtime.status() });
+    const status = () => send({ type: 'status', ...runtime.status(), ...(probes && { probes: probes.kinds }) });
     const link = pieces.createLink({ send, timeoutMs });
     ws.on('message', async (raw, binary) => {
         if (binary) return link.arrive(raw);
@@ -19,6 +21,11 @@ function serve(ws, runtime, { timeoutMs } = {}) {
             return;
         }
         if (m.type !== 'job') return;
+        if (probes?.kinds.includes(m.jobType)) { // a network probe from where this node stands (probes.js), apart from the file slots
+            const reply = await probes.run(m.jobType, m.input).then(result => ({ ok: true, result }), err => ({ ok: false, error: err.code === 'worker.refused' ? 'worker.refused' : 'worker.fault' }));
+            send({ type: 'result', id: m.id, ...reply });
+            return;
+        }
         // Only a gateway that takes pieces hears "received" and "sending" (an older one closes on them); they time the line.
         const fresh = m.pieces === pieces.PIECE;
         try {
@@ -62,10 +69,11 @@ async function main() {
     const WebSocket = require('../../gateway/node_modules/ws');
     const runtime = createRuntime({ slots: Number(process.env.TOOLS_WORKER_SLOTS || 2) });
     let ws, timer, retry, stopping = false;
+    const probes = createProbes({ gateway });
     function connect() {
         const endpoint = new URL('/api/v1/workers/connect', gateway); endpoint.protocol = 'wss:';
         ws = new WebSocket(endpoint, { headers: sign(token, id), maxPayload: MAX_FRAME, perMessageDeflate: false, handshakeTimeout: 15000 });
-        const { status } = serve(ws, runtime);
+        const { status } = serve(ws, runtime, { probes });
         ws.on('open', () => { status(); timer = setInterval(status, 15000); });
         ws.on('error', () => {}); // Never log a credential or server-supplied error.
         ws.on('close', () => { clearInterval(timer); if (!stopping) retry = setTimeout(connect, 5000); });

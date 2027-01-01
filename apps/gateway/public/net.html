@@ -1367,19 +1367,43 @@
             title: 'Ping test', badge: { text: s.loss ? `${s.loss}% loss` : 'Reachable', tone: s.loss ? 'warn' : 'ok' },
             rows: [['Target', `${data.target} (${data.ip})`], ['Average', s.avg != null ? `${s.avg} ms` : ''], ['Best', s.min != null ? `${s.min} ms` : ''], ['Worst', s.max != null ? `${s.max} ms` : ''], ['Loss', s.loss != null ? `${s.loss}%` : '']],
             next: [nextTool('traceroute', 'Traceroute', data.target), nextTool('port', 'Port checker', data.target)],
-            body: table + rawFold(data),
+            body: pingPlaces(data.places) + table + rawFold(data),
         });
+    }
+
+    // One row a place (the server, then each OpenVibe node), and a line when the places reached different addresses.
+    function pingPlaces(places) {
+        if (!Array.isArray(places) || places.length < 2) return '';
+        const rows = places.map((p) => {
+            const s = p.stats || {};
+            return { place: placeName(p), avg: p.ok ? `${s.avg} ms` : '', loss: p.ok ? `${s.loss}%` : '', ip: p.ok ? p.ip : p.error };
+        });
+        const table = answerTable([{ key: 'place', label: 'From', primary: true }, { key: 'avg', label: 'Average' }, { key: 'loss', label: 'Loss' }, { key: 'ip', label: 'Reached' }], rows, 'From each place');
+        const ips = [...new Set(places.filter((p) => p.ok).map((p) => p.ip))];
+        return table + (ips.length > 1 ? `<p class="ovk-muted">The places reached different addresses: ${ips.map(esc).join(', ')}.</p>` : '');
+    }
+
+    const placeName = (p) => (p.on === 'node' ? `${p.place} · OpenVibe node` : p.place);
+    const HOP_COLS = [{ key: 'hop', label: '#', primary: true, num: true }, { key: 'host', label: 'Host' }, { key: 'asn', label: 'Network' }, { key: 'loss', label: 'Loss' }, { key: 'best', label: 'Best' }, { key: 'avg', label: 'Avg' }, { key: 'worst', label: 'Worst' }];
+    const hopRow = (h) => ({ hop: h.hop, host: h.host ? `${h.host}${h.ip ? ` (${h.ip})` : ''}` : (h.ip || 'no reply'), asn: h.asn || '', loss: h.loss == null ? '' : `${h.loss}%`, best: h.best == null ? '' : `${h.best}ms`, avg: h.avg == null ? '' : `${h.avg}ms`, worst: h.worst == null ? '' : `${h.worst}ms` });
+    // One row a place, then each node's own route (it starts at the first public hop: the home's routers are left out).
+    function tracePlaces(places) {
+        if (!Array.isArray(places) || places.length < 2) return { head: '', tail: '' };
+        const table = answerTable([{ key: 'place', label: 'From', primary: true }, { key: 'hops', label: 'Hops' }, { key: 'end', label: 'Reached' }],
+            places.map((p) => ({ place: placeName(p), hops: p.ok ? String((p.hops || []).length) : '', end: p.ok ? (p.reached ? 'yes' : 'no') : p.error })), 'From each place');
+        const routes = places.filter((p) => p.on === 'node' && p.ok).map((p) => K().table({ columns: HOP_COLS, rows: (p.hops || []).map(hopRow), caption: `Route from ${placeName(p)}`, empty: 'No public router answered' }));
+        return { head: table, tail: routes.join('') + (routes.length ? `<p class="ovk-muted">A node's route starts at the first public router: the hops inside the home it stands in are left out.</p>` : '') };
     }
 
     function answerTrace(data, full) {
         const hops = data.hops || [];
-        const cols = [{ key: 'hop', label: '#', primary: true, num: true }, { key: 'host', label: 'Host' }, { key: 'asn', label: 'Network' }, { key: 'loss', label: 'Loss', num: true }, { key: 'best', label: 'Best', num: true }, { key: 'avg', label: 'Avg', num: true }, { key: 'worst', label: 'Worst', num: true }];
-        const table = answerTable(cols, hops.map((h) => ({ hop: h.hop, host: h.host ? `${h.host}${h.ip ? ` (${h.ip})` : ''}` : (h.ip || 'no reply'), asn: h.asn || '', loss: h.loss == null ? '' : `${h.loss}%`, best: h.best == null ? '' : `${h.best}ms`, avg: h.avg == null ? '' : `${h.avg}ms`, worst: h.worst == null ? '' : `${h.worst}ms` })), full ? 'MTR report' : 'Route');
+        const around = tracePlaces(data.places);
+        const table = around.head ? K().table({ columns: HOP_COLS, rows: hops.map(hopRow), caption: `Route from ${data.places[0].place}` }) : answerTable(HOP_COLS, hops.map(hopRow), full ? 'MTR report' : 'Route');
         showAnswer({
             title: full ? 'MTR report' : 'Route', badge: { text: data.reached ? 'Reached' : 'Not reached', tone: data.reached ? 'ok' : 'warn' },
             rows: [['Target', `${data.target} (${data.ip})`], ['Hops', String(hops.length)], ['Probes a hop', data.probes != null ? String(data.probes) : ''], ['Family', data.family ? `IPv${data.family}` : '']],
             next: [nextTool('ping', 'Ping', data.target), nextTool('mtr', 'MTR report', data.target)],
-            body: table + `<p class="ovk-muted">Probes are ICMP echo from OpenVibe's server. A router that stays quiet shows as no reply; loss at one hop that does not carry on is usually that router rate-limiting replies.</p>` + rawFold(data),
+            body: around.head + table + around.tail + `<p class="ovk-muted">Probes are ICMP echo from OpenVibe's ${around.head ? 'server and nodes' : 'server'}. A router that stays quiet shows as no reply; loss at one hop that does not carry on is usually that router rate-limiting replies.</p>` + rawFold(data),
         });
     }
 
