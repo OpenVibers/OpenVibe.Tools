@@ -103,7 +103,7 @@ E.html2md = (s) => {
         if (t === 'del' || t === 's') return '~~' + inline(n).trim() + '~~';
         if (t === 'code' && n.parent.tag !== 'pre') return '`' + T.rawText(n) + '`';
         if (t === 'pre') { const c = T.find(n, x => x.tag === 'code'); const lang = (c && (/language-([\w-]+)/.exec(c.attrs.class || '') || [])[1]) || ''; return '\n\n```' + lang + '\n' + T.rawText(n).replace(/\n$/, '') + '\n```\n\n'; }
-        if (t === 'a') { const h = n.attrs.href || ''; const x = inline(n).trim(); return h && !/^javascript:/i.test(h) ? '[' + (x || h) + '](' + h + ')' : x; }
+        if (t === 'a') { const h = (n.attrs.href || '').trim(); const x = inline(n).trim(); return h && !/^javascript:/i.test(h) ? '[' + (x || h) + '](' + h + ')' : x; }
         if (t === 'img') { const src = n.attrs.src || ''; return src ? '![' + esc(n.attrs.alt || '') + '](' + src + ')' : ''; }
         if (t === 'ul' || t === 'ol') return '\n\n' + list(n, t === 'ol', 0) + '\n\n';
         if (t === 'blockquote') return '\n\n' + inline(n).trim().split('\n').map(l => '> ' + l).join('\n') + '\n\n';
