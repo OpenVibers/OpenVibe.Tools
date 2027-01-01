@@ -17,6 +17,7 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const bwipjs = require('bwip-js');
 const S = require('../../public/js/codes/smart.js');
+const { barText } = require('../../public/js/codes/draw.js');
 const { draw, SYMBOLS } = require('./engines');
 
 const MAX_TEXT = 2000;
@@ -82,8 +83,7 @@ function router() {
             };
             if (!twoD) {
                 if (p.opts.height_mm) opts.height = p.opts.height_mm;
-                const retail = /^(ean13|upca|upce|ean8|isbn|ismn|issn)$/.test(p.bcid);
-                if (p.opts.include_text && !/pharmacode|postnet|planet|royalmail|auspost|kix|japanpost|onecode|flattermarken|mailmark|daft/.test(p.bcid)) Object.assign(opts, retail ? { includetext: true, guardwhitespace: true } : { includetext: true, textxalign: 'center', textyoffset: 3 });
+                Object.assign(opts, barText(p.bcid, p.opts.include_text));
             }
             const raw = bwipjs.raw(opts)[0];
             const w = ((raw.pixx || raw.sbs?.reduce?.((a, b) => a + b, 0) || 100) + 40) * p.opts.scale;
