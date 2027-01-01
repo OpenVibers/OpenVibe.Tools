@@ -187,6 +187,14 @@
         }
     }
 
+    /** What the QR page draws, greyed, before anything is typed (the fields' placeholders say the same). */
+    const QR_EXAMPLES = {
+        url: { url: 'https://openvibe.live' }, text: { text: 'Hello from OpenVibe' }, wifi: { ssid: 'Cafe Guest', password: 'coffee-2027' },
+        contact: { first: 'Ada', last: 'Lovelace', phone: '+44 20 7946 0000', email: 'ada@example.com', org: 'OpenVibe' },
+        email: { to: 'hello@example.com' }, sms: { phone: '+1 555 010 9999' }, phone: { phone: '+1 555 010 9999' }, geo: { lat: '51.5007', lng: '-0.1246' },
+        event: { title: 'Launch party', start: '2027-01-15T19:00' },
+    };
+
     const RETAIL = /^(EAN|UPC|ITF|ISBN|GTIN|DataBar)/i;
     /**
      * What a scanned code's text is, with the details worth showing: { type, title, fields, href? }. `format` is the
@@ -252,5 +260,5 @@
         return (x + 0.05) / (y + 0.05);
     }
 
-    return { gs1CheckDigit, gs1Valid, isbn10Check, isbn10To13, isbn13To10, upceToUpca, identifyNumber, parseGs1, gs1Text, AI, qrPayload, describePayload, recommend, qrSizeFor, contrast };
+    return { gs1CheckDigit, gs1Valid, isbn10Check, isbn10To13, isbn13To10, upceToUpca, identifyNumber, parseGs1, gs1Text, AI, qrPayload, QR_EXAMPLES, describePayload, recommend, qrSizeFor, contrast };
 });

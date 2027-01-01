@@ -178,7 +178,7 @@
             url: [['url', 'Link', 'url', 'https://openvibe.live']],
             text: [['text', 'Text', 'textarea', 'Anything up to about 2,900 characters']],
             wifi: [['ssid', 'Network name (SSID)', 'text', 'Cafe Guest'], ['password', 'Password', 'text', ''], ['security', 'Security', 'seg', [['WPA', 'WPA / WPA2 / WPA3'], ['WEP', 'WEP'], ['nopass', 'None']]], ['hidden', 'Hidden network', 'check']],
-            contact: [['first', 'First name', 'text'], ['last', 'Last name', 'text'], ['phone', 'Phone', 'tel'], ['email', 'Email', 'email'], ['org', 'Organisation', 'text'], ['title', 'Job title', 'text'], ['url', 'Website', 'url'], ['address', 'Address', 'text']],
+            contact: [['first', 'First name', 'text', 'Ada'], ['last', 'Last name', 'text', 'Lovelace'], ['phone', 'Phone', 'tel', '+44 20 7946 0000'], ['email', 'Email', 'email', 'ada@example.com'], ['org', 'Organisation', 'text', 'OpenVibe'], ['title', 'Job title', 'text'], ['url', 'Website', 'url'], ['address', 'Address', 'text']],
             email: [['to', 'To', 'email', 'hello@example.com'], ['subject', 'Subject', 'text'], ['body', 'Message', 'textarea']],
             sms: [['phone', 'Phone number', 'tel', '+1 555 010 9999'], ['message', 'Message', 'textarea']],
             phone: [['phone', 'Phone number', 'tel', '+1 555 010 9999']],
@@ -283,9 +283,9 @@
             const mm = D.pxToMm(st.px, st.dpi);
             $('qr-print-note').querySelector('span').innerHTML = `${st.px} px prints <b>${mm.toFixed(1)} mm</b> wide at ${st.dpi} DPI, comfortable to scan from about <b>${Math.round(mm)} cm</b> away.`;
         }
-        function svgFor(size) {
+        function svgFor(size, text = last.text) {
             const ecc = eccFor();
-            const raw = bwipjs.raw({ bcid: 'qrcode', text: last.text, eclevel: ecc });
+            const raw = bwipjs.raw({ bcid: 'qrcode', text, eclevel: ecc });
             return D.qrSvg(raw, { style: st.style, eyes: st.eyes, color: st.color, eyeColor: st.eyeColor !== st.color ? st.eyeColor : undefined, background: st.transparent ? 'transparent' : st.bg, gradient: st.grad ? { to: st.gradTo, angle: 45 } : null, quiet: st.quiet, logo: st.logo ? { href: st.logo, size: st.logoSize / 100 } : null, caption: st.caption, size }).svg;
         }
         const check = debounce(async (g, svg, text) => {
@@ -306,9 +306,13 @@
             const stage = $('qr-stage');
             const notes = [];
             gen++;
-            if (!text || text === 'https://' || /^(WIFI:T:\w+;S:;|mailto:$|SMSTO::|tel:$)/.test(text)) {
-                stage.innerHTML = '<div class="empty">Fill in the fields to make your code</div>'; last = null;
-                verdict($('qr-verdict'), '', '—'); facts($('qr-facts'), []); $('qr-notes').innerHTML = '';
+            // Nothing typed yet (a security choice or a checkbox is not content): the example, greyed, not downloadable.
+            const typed = Object.entries(st.fields[st.type] || {}).some(([k, v]) => k !== 'security' && typeof v === 'string' && v.trim());
+            if (!typed || !text || text === 'https://' || /^(WIFI:T:\w+;S:;|mailto:$|SMSTO::|tel:$)/.test(text)) {
+                last = null;
+                const ex = S.qrPayload(st.type, { ...S.QR_EXAMPLES[st.type], security: (st.fields[st.type] || {}).security });
+                stage.innerHTML = `<div class="art svg example" role="img" aria-label="An example code: fill in the fields to make yours">${svgFor(null, ex)}</div>`;
+                verdict($('qr-verdict'), '', 'An example: fill in the fields to make yours'); facts($('qr-facts'), []); $('qr-notes').innerHTML = '';
                 return;
             }
             try {
@@ -363,10 +367,9 @@
     ];
     const TWO_D = /qrcode|datamatrix|aztec|pdf417|maxicode|dotcode|hanxin|codeone|ultracode|codablockf|code16k|code49|mailmark|rune/;
     const READABLE = /^(qrcode|microqrcode|rectangularmicroqrcode|swissqrcode|gs1qrcode|hibcqrcode|datamatrix|datamatrixrectangular|gs1datamatrix|gs1datamatrixrectangular|hibcdatamatrix|hibcdatamatrixrectangular|azteccode|azteccodecompact|aztecrune|hibcazteccode|pdf417|pdf417compact|micropdf417|hibcpdf417|hibcmicropdf417|maxicode|ean13|ean8|upca|upce|isbn|issn|ismn|code128|gs1-128|ean14|sscc18|hibccode128|code39|code39ext|hibccode39|code32|pzn|code93|code93ext|interleaved2of5|itf14|rationalizedCodabar|databaromni|databarstacked|databarstackedomni|databartruncated|databarlimited|databarexpanded|databarexpandedstacked|telepen|telepennumeric)$/;
-    const NO_TEXT = /pharmacode|postnet|planet|royalmail|auspost|kix|japanpost|onecode|flattermarken|mailmark|daft/;
-    const RETAIL = /^(ean13|ean8|upca|upce|isbn|ismn|issn)$/;
-    /** includetext for a barcode: retail symbologies place their digits themselves, the rest centre one line. */
-    const textOpts = (sym) => (NO_TEXT.test(sym) ? {} : RETAIL.test(sym) ? { includetext: true, guardwhitespace: true } : { includetext: true, textxalign: 'center', textyoffset: 3 });
+    const NO_TEXT = D.NO_TEXT;
+    /** The number under a barcode, clear of the bars: one rule for the preview, PNG, SVG, ZIP and print (draw.js). */
+    const textOpts = (sym, show) => D.barText(sym, show);
     function symbolOptions(select, current, filter) {
         const all = new Map(bwipjs.symbolList.map((s) => [s.bcid, s]));
         const used = new Set();
@@ -389,10 +392,7 @@
         if (!twoD) {
             // bwip-js reads height in mm at 72 dpi times the scale: this makes the bars st.height mm at st.dpi.
             o.height = (st.height * st.dpi) / (72 * dots);
-            // Retail symbologies lay out their own digits (the first one outside the bars, then the groups).
-            const retail = RETAIL.test(st.sym);
-            if (st.showText && !NO_TEXT.test(st.sym)) { o.includetext = true; if (!retail) { o.textxalign = 'center'; o.textyoffset = 3; } }
-            if (retail) o.guardwhitespace = true;
+            Object.assign(o, textOpts(st.sym, st.showText));
         }
         Object.assign(o, st.extra);
         if (st.sym === 'ean13' && st.isbnLine) o.extratext = st.isbnLine;
@@ -862,7 +862,7 @@
         }
         function opts(sym, value) {
             const twoD = TWO_D.test(sym);
-            return { bcid: sym, text: value, scale: 3, backgroundcolor: 'ffffff', paddingwidth: twoD ? 4 : 10, paddingheight: 4, ...(twoD ? {} : { height: 12, ...($('bk-showtext').checked ? textOpts(sym) : {}) }) };
+            return { bcid: sym, text: value, scale: 3, backgroundcolor: 'ffffff', paddingwidth: twoD ? 4 : 10, paddingheight: twoD ? 4 : 6, ...(twoD ? {} : { height: 12, ...textOpts(sym, $('bk-showtext').checked) }) };
         }
         let gen = 0;
         async function run() {
