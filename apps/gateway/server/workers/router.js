@@ -1,7 +1,7 @@
 'use strict';
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { MAX_BYTES, TYPES, bytes } = require('../../../worker/server/protocol');
+const { MAX_BYTES, TYPES, bytes, problem } = require('../../../worker/server/protocol');
 const { detect } = require('../../../_shared/guard/sniff');
 const free = c => Math.min(c.free, c.slots - c.pending.size);
 function choose(connections, order, type, tool, excluded = new Set()) {
@@ -41,7 +41,8 @@ function createRouter({ hub, store, db, now = Date.now }) {
                 files.push({ name: path.basename(f.name), mime: kind.mime, bytes: b.toString('base64') });
             }
             const excluded = new Set(), attempts = [];
-            // One retry after disconnect, including a host retry when no other worker is available.
+            // A failure that is not the person's fault (a disconnect, a missing program, a full disk, a crash, a
+            // timeout, an unreadable answer) goes once to another worker and then to the host.
             for (let n = 0; n < 2; n++) {
                 if (signal.aborted) throw new Error('cancelled');
                 const worker = choose(hub.connections, order, row.type, tool, excluded);
@@ -56,7 +57,12 @@ function createRouter({ hub, store, db, now = Date.now }) {
                     if (signal.aborted) throw new Error('cancelled');
                     const reply = await hub.dispatch(worker, { type: row.type, input, files }, signal);
                     attempt.took_ms = now() - started;
-                    if (!reply.ok) return reply.error === 'worker.transfer_limit' && n === 0 ? host(attempts) : { mode: 'failed', attempts };
+                    if (!reply.ok) {
+                        const fault = reply.error === 'worker.client' ? problem(reply.problem) : null;
+                        if (fault) return { mode: 'failed', attempts, problem: fault }; // the person's own file or options
+                        if (reply.error === 'worker.transfer_limit') return host(attempts);
+                        continue;
+                    }
                     const result = reply.result;
                     if (!result || !Array.isArray(result.files) || result.files.length > 50 || !result.data || typeof result.data !== 'object' || Array.isArray(result.data)) throw new Error('invalid worker result');
                     let size = 0;
@@ -70,12 +76,12 @@ function createRouter({ hub, store, db, now = Date.now }) {
                 } catch (err) {
                     attempt.took_ms = now() - started;
                     attempt.state = signal.aborted ? 'cancelled' : err.code === 'worker.disconnected' ? 'disconnected' : 'failed';
-                    if (signal.aborted || err.code !== 'worker.disconnected') return { mode: 'failed', attempts };
+                    if (signal.aborted) return { mode: 'failed', attempts };
                 } finally {
                     await db.prepare('UPDATE tool_worker_attempts SET took_ms=?,state=?,at=? WHERE job_id=? AND job_attempt=? AND attempt=? AND state=?').run(attempt.took_ms, attempt.state, now(), id, Number(row.attempts), n, 'running');
                 }
             }
-            return { mode: 'failed', attempts };
+            return host(attempts);
         } finally { active.delete(id); }
     }
     return { route };

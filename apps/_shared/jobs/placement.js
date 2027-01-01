@@ -1,7 +1,7 @@
 'use strict';
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { MAX_FRAME, bytes, TYPES } = require('../../worker/server/protocol');
+const { MAX_FRAME, bytes, TYPES, problem } = require('../../worker/server/protocol');
 // This is a fixed loopback channel, not a URL supplied by a job or a person.
 async function requestPlacement(id, signal, fetchImpl = fetch) {
     const port = Number(process.env.TOOLS_GATEWAY_INTERNAL_PORT || 4001);
@@ -22,13 +22,16 @@ async function executePlaced({ row, def, context, receipt, request = requestPlac
             placement.attempts = (await loadAttempts()).map(a => ({ ...a, state: a.state === 'running' ? (context.signal.aborted ? 'cancelled' : 'disconnected') : a.state }));
             receipt.attempts = placement.attempts;
             if (context.signal.aborted) throw new Error('cancelled');
-            if (placement.attempts.length >= 2) placement.mode = 'failed';
+            // Whatever the workers did before the gateway went away, the host still runs it.
         }
     }
     receipt.attempts = placement.attempts || [];
     if (placement.mode === 'failed') {
         const last = receipt.attempts.at(-1);
         Object.assign(receipt, { worker: last.worker, location: last.location, took_ms: receipt.attempts.reduce((n, a) => n + a.took_ms, 0) });
+        // The person's own fault comes back as the host would say it: the tool's status, code and sentence.
+        const fault = problem(placement.problem);
+        if (fault) throw Object.assign(new Error(fault.detail), { status: fault.status, code: fault.code, expose: true });
         throw new Error('The remote worker could not complete this job');
     }
     if (placement.mode === 'remote') {

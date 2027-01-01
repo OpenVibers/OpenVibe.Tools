@@ -77,7 +77,7 @@ function createHub({ WebSocketServer, store, now = Date.now, heartbeatMs = 15000
             const cancel = () => { c.ws.send(JSON.stringify({ type: 'cancel', id })); finish(new Error('cancelled')); };
             const cleanup = () => { const p = c.pending.get(id); clearTimeout(p?.timer); c.pending.delete(id); signal?.removeEventListener('abort', cancel); };
             const finish = err => { cleanup(); reject(err); };
-            const timer = setTimeout(() => { c.ws.terminate(); finish(new Error('worker timeout')); }, Math.min(job.timeoutMs || 900000, 900000));
+            const timer = setTimeout(() => { c.ws.terminate(); finish(Object.assign(new Error('worker timeout'), { code: 'worker.timeout' })); }, Math.min(job.timeoutMs || 900000, 900000));
             c.pending.set(id, { started: now(), timer, resolve: m => { signal?.removeEventListener('abort', cancel); resolve(m); }, reject: err => { signal?.removeEventListener('abort', cancel); reject(err); } });
             signal?.addEventListener('abort', cancel, { once: true });
             c.ws.send(JSON.stringify({ type: 'job', id, jobType: job.type, input: job.input, files: job.files }));
