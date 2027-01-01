@@ -153,9 +153,11 @@ answers for every tool; each satellite answers the same routes for its own tools
   `apps/gateway/public/js/dev-engine.js`, `apps/text/public/js/text-engine.js` and `format-engine.js`, which the
   pages load; `apps/gateway/server/dev/engines.js` and `apps/text/server/engines.js` run the same code in Node, so
   those tools say `execution: client, api: true` (the pages stay browser-only). The regex tester runs there too:
-  its worker is stopped at 3 s and the run says the pattern probably backtracks without end. Tools that need a
-  DOM or a CDN library (HTML to Markdown, the JS minifier/beautifier, the canvas graphics makers) say
-  `api: false`, as does the YouTube downloader (page-only by decision).
+  its worker is stopped at 3 s and the run says the pattern probably backtracks without end. The JS
+  minifier/beautifier run terser there (10 s, 512 KiB); the page loads the same pinned copy from the gateway's
+  `/vendor/terser@<v>/terser.min.js`. HTML to Markdown walks `apps/gateway/public/js/html-tree.js`, a small
+  parser with no DOM (the reader uses it too). Tools that need a canvas (the graphics makers) say `api: false`,
+  as does the YouTube downloader (page-only by decision).
 
 ## Run API (ADR-027)
 
@@ -180,7 +182,7 @@ audio and docs answer the same route for their own tools. `openvibe-sdk/tools` (
   finished within `wait_ms` (default 0); `200 + Idempotent-Replayed: true` for a replay.
 - **Refusals** (problem+json, before the tool runs): `400 tools.run.invalid`, `401 token.missing |
   token.invalid | tools.session_required`, `403 capability.denied | tools.origin.refused`,
-  `404 tools.tool.not_found | tools.tool.not_runnable` (`api: false`: the YouTube downloader, HTML to Markdown,
+  `404 tools.tool.not_found | tools.tool.not_runnable` (`api: false`: the YouTube downloader, the webhook tester,
   the canvas makers…) `| tools.run.file_not_found`, `405`, `409 tools.job.idempotency_conflict`,
   `413 tools.file.too_large | tools.input.too_large` (over `limits.maxInputBytes`), `415
   tools.file.unsupported_type` (the bytes are checked), `422 tools.input.invalid` (`errors[]` with JSON

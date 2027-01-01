@@ -26,6 +26,7 @@
     "openvibe-shared": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.shared/archive/v4.590.0.tar.gz",
     "bwip-js": "4.11.4",
     "zxing-wasm": "3.1.5",
+    "terser": "5.51.4",
     "ws": "8.18.3"
   }
 }
