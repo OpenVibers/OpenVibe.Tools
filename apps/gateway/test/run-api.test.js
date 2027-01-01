@@ -112,7 +112,7 @@ function checkProblem(r, status, code, where) {
         checkProblem(await run('dns', { input: { target: 'a'.repeat(4500) } }), 413, 'tools.input.too_large', 'maxInputBytes');
         checkProblem(await run('nosuchtool', {}), 404, 'tools.tool.not_found', 'unknown');
         checkProblem(await run('yt', {}), 404, 'tools.tool.not_runnable', 'yt: api false');
-        checkProblem(await run('regex', { input: {} }), 404, 'tools.tool.not_runnable', 'regex: page only');
+        checkProblem(await run('html2md', { input: {} }), 404, 'tools.tool.not_runnable', 'html2md: page only');
         checkProblem(await run('protectpdf', { input: { password: 'x' } }), 503, 'tools.tool.unavailable', 'qpdf missing on docs');
         checkProblem(await call('/api/v1/tools/jsonminify/run', { method: 'GET' }), 405, 'method_not_allowed', 'GET');
 

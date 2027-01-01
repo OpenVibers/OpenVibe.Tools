@@ -5,10 +5,10 @@
 //
 // The pages (public/dev.html) run the tools in the browser. A pure transform also has a server engine
 // for the API (server/dev/engines.js over public/js/dev-engine.js, named by `engine`): api true,
-// answered inline, the page unchanged. api false where the engine needs the browser: the XML
-// minifier and HTML to Markdown (DOMParser), the JavaScript minifier and beautifier (terser, loaded
-// from a CDN by the page), and the regex tester (a caller's pattern would run unbounded on the server;
-// it can come back once runs are isolated). Open Graph fetches a URL from the server (sync, egress);
+// answered inline, the page unchanged. api false where the engine needs the browser: HTML to
+// Markdown (DOMParser) and the JavaScript minifier and beautifier (terser, loaded from a CDN by the
+// page). The regex tester runs isolated: its worker is stopped at a 3 s limit and the run says why
+// (run/index.js reads engines.STOPPED). Open Graph fetches a URL from the server (sync, egress);
 // the webhook tester keeps request bins on the server, which a single run cannot express (api false).
 // ═══════════════════════════════════════════════════════════════
 
@@ -60,7 +60,18 @@ const SPECS = [
     engine('cron', obj({ expression: { type: 'string', maxLength: 200, description: 'minute hour day month weekday' } }, ['expression']), TEXT, { expression: '*/15 9-17 * * 1-5' }),
     engine('beautify', obj({ text: text(), language: mode(['html', 'css', 'json'], 'html') }), TEXT, { text: '{"a":1}', language: 'json' }),
     engine('minify', obj({ text: text(), language: { enum: ['json', 'html', 'css'] } }, ['text', 'language']), TEXT, { text: 'a { color: red; }', language: 'css' }),
-    page('regex'),
+    engine('regex', obj({
+        pattern: { type: 'string', minLength: 1, maxLength: 1000, description: 'A JavaScript regular expression, without slashes' },
+        text: { type: 'string', maxLength: 100 * KiB, description: 'The text to search' },
+        flags: { type: 'string', pattern: '^[gimsuy]{0,6}$', default: 'gm', description: 'Any of i m s u y; g is always on. Default gm, as on the page' },
+    }, ['pattern', 'text']),
+    { kind: 'json', schema: { type: 'object', required: ['count', 'matches', 'truncated'], properties: {
+        count: { type: 'integer' },
+        matches: { type: 'array', maxItems: 1000, items: { type: 'object', required: ['match', 'index', 'groups'], properties: { match: { type: 'string' }, index: { type: 'integer', description: 'Where the match starts (UTF-16 units)' }, groups: { type: 'array', items: { type: ['string', 'null'] } }, named: { type: 'object', additionalProperties: { type: ['string', 'null'] } } } } },
+        truncated: { type: 'boolean', description: 'Stopped at 1000 matches' },
+    } } },
+    { pattern: '\\b[A-Z][a-z]+\\b', text: 'Hello World from OpenVibe.Tools today' },
+    { limits: { timeoutMs: 3000, maxInputBytes: 128 * KiB } }),
     engine('lorem', obj({ unit: mode(['paragraphs', 'sentences', 'words'], 'paragraphs'), count: { type: 'integer', minimum: 1, maximum: 100, description: 'Default: 3 paragraphs, 10 sentences or 50 words' } }, []), TEXT, { unit: 'words', count: 5 }),
     engine('curlconvert', obj({ command: { type: 'string', maxLength: 64 * KiB }, to: mode(['fetch', 'python', 'node', 'parsed'], 'fetch') }, ['command']), TEXT, { command: 'curl -X POST https://api.example.com -d x=1' }),
     {
@@ -118,7 +129,7 @@ const SPECS = [
     engine('cssminify', obj({ text: text() }), TEXT, { text: '.a { color: #aabbcc; margin: 0px; }' }),
     engine('cssformat', obj({ text: text() }), TEXT, { text: '.a{color:red}' }),
     engine('htmlminify', obj({ text: text() }), TEXT, { text: '<!-- c -->\n<div>\n  <p>Hi</p>\n</div>' }),
-    page('xmlminify'),
+    engine('xmlminify', obj({ text: text() }), TEXT, { text: '<?xml version="1.0"?>\n<!-- catalog -->\n<catalog>\n  <item id="1">\n    <name>OpenVibe</name>\n  </item>\n</catalog>' }),
     engine('jsonminify', obj({ text: text() }), TEXT, { text: '{\n  "a": 1\n}' }),
     engine('jsonparse', obj({ text: text(), view: mode(['tree', 'paths', 'types'], 'paths') }), TEXT, { text: '{"a":{"b":[1]}}' }),
     engine('jsonvalidate', obj({ text: text() }),

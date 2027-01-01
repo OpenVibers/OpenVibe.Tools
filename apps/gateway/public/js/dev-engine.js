@@ -6,10 +6,10 @@
 // pure: no DOM, no network, no storage. The browser globals it uses exist in Node 22 as well
 // (atob, btoa, escape, unescape, TextEncoder, URL, crypto.subtle, crypto.randomUUID).
 //
-// What is NOT here needs a browser: XML validation, XML minify and HTML to Markdown (DOMParser),
-// HTML entity decoding (a DOM element), the terser-based JavaScript minifier and beautifier (loaded
-// from a CDN on demand), and the regex tester (a visitor's pattern must not run on the server
-// without isolation). Those stay in dev.html.
+// What is NOT here needs a browser: HTML to Markdown (DOMParser), HTML entity decoding (a DOM
+// element) and the terser-based JavaScript minifier and beautifier (loaded from a CDN on demand).
+// Those stay in dev.html. The regex tester is here: on the server it runs in a worker thread that is
+// stopped at the tool's time limit, so a pattern that backtracks without end cannot hold the server.
 // ═══════════════════════════════════════════════════════════════
 (function (root) {
 'use strict';
@@ -240,6 +240,57 @@ E.htmlMinify = (s) => {
     const keep = []; let o = s.replace(/<(pre|textarea|script|style)\b[\s\S]*?<\/\1>/gi, (m) => { keep.push(m); return '\u0000' + (keep.length - 1) + '\u0000'; });
     o = o.replace(/<!--(?!\[if)[\s\S]*?-->/g, '').replace(/\s+/g, ' ').replace(/>\s+</g, '> <').replace(/>\s<(\/?(?:html|head|body|div|p|ul|ol|li|table|tr|td|th|thead|tbody|section|article|header|footer|nav|main|h[1-6]|meta|link|title|br|hr)\b)/gi, '><$1').trim();
     return o.replace(/\u0000(\d+)\u0000/g, (_, i) => keep[+i]);
+};
+
+/** XML well-formedness without a DOM: the tags nest, one root, no text outside it, no bare &. Throws "Line n: …". */
+E.xmlCheck = (s) => {
+    const blank = (m) => m.replace(/[^\n]/g, ' ');
+    const t = s.replace(/<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!DOCTYPE[^>[]*(?:\[[\s\S]*?\])?\s*>/gi, blank);
+    const line = (i) => t.slice(0, i).split('\n').length;
+    const tag = /<(\/?)([A-Za-z_][\w.:-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/g;
+    const stack = []; let roots = 0, last = 0, m;
+    const text = (from, to) => {
+        const x = t.slice(from, to);
+        if (x.includes('<')) throw new Error(`Line ${line(from + x.indexOf('<'))}: a < that does not start a tag (write &lt;)`);
+        const amp = /&(?!(?:[A-Za-z_][\w.-]*|#\d+|#x[\da-fA-F]+);)/.exec(x);
+        if (amp) throw new Error(`Line ${line(from + amp.index)}: a bare & (write &amp;)`);
+        if (!stack.length && /\S/.test(x)) throw new Error(`Line ${line(from + x.search(/\S/))}: text outside the root element`);
+    };
+    while ((m = tag.exec(t)) !== null) {
+        text(last, m.index); last = tag.lastIndex;
+        const [, close, name, rest] = m, self = /\/\s*$/.test(rest);
+        if (close) {
+            const open = stack.pop();
+            if (open !== name) throw new Error(`Line ${line(m.index)}: </${name}> ${open ? `closes <${open}>` : 'has no opening tag'}`);
+        } else {
+            if (!stack.length && roots++) throw new Error(`Line ${line(m.index)}: a second root element <${name}> (XML has one)`);
+            if (!self) stack.push(name);
+        }
+    }
+    text(last, t.length);
+    if (stack.length) throw new Error(`<${stack[stack.length - 1]}> is never closed`);
+    if (!roots) throw new Error('No XML element found');
+};
+/** XML minifier: checked first; comments out, whitespace between tags out, CDATA kept as it is. */
+E.xmlMinify = (s) => {
+    E.xmlCheck(s);
+    const keep = [];
+    return s.replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, (m) => { keep.push(m); return '\u0000' + (keep.length - 1) + '\u0000'; })
+        .replace(/<!--[\s\S]*?-->/g, '').replace(/>\s+</g, '><').trim().replace(/\u0000(\d+)\u0000/g, (_, i) => keep[+i]);
+};
+
+/** Every match of a pattern: g always, plus any of i m s u y (the page uses gm). At most max matches; an empty match steps on. */
+E.regexMatches = (pattern, text, flags = 'gm', max = 1000) => {
+    if (!pattern) throw new Error('Enter a regex pattern');
+    const f = [...new Set('g' + String(flags).replace(/[^imsuy]/g, ''))].join('');
+    let re; try { re = new RegExp(pattern, f); } catch (e) { throw new Error(e.message); }
+    const matches = []; let m;
+    while (matches.length < max && (m = re.exec(text)) !== null) {
+        const none = (g) => (g === undefined ? null : g);
+        matches.push({ match: m[0], index: m.index, groups: m.slice(1).map(none), ...(m.groups && { named: Object.fromEntries(Object.entries(m.groups).map(([k, g]) => [k, none(g)])) }) });
+        if (!m[0].length) { re.lastIndex++; if (re.lastIndex > text.length) break; }
+    }
+    return { matches, truncated: matches.length >= max };
 };
 
 /** JSON.parse with the line, column and a hint for the usual mistakes. */
