@@ -32,7 +32,7 @@ const fs = require('fs');
 const path = require('path');
 const { Readable } = require('stream');
 
-const { createCallerResolver, jobOwnerResolver, JOB_CAPS: CAPS } = require('../guard/caller');
+const { createCallerResolver, jobOwnerResolver, sessionOwnerOf, SESSION_RE, JOB_CAPS: CAPS } = require('../guard/caller');
 const { isLoopback } = require('../guard/ip');
 
 const ID_RE = /^job_[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -94,9 +94,14 @@ function mountJobRoutes(app, o) {
         if (w && w.error) { send(res, ...w.error); return null; }
         return w || { owner: null };
     }
-    /** The job, if it exists AND belongs to the caller; otherwise the same 404 either way. */
+    /**
+     * The job, if it exists AND belongs to the caller; otherwise the same 404 either way. A read may name the
+     * owner with ?key= instead of a cookie: the browser session a run without an account started, whose links
+     * carry it (apps/_shared/tools/run.js); it reads that session's jobs until they expire.
+     */
     async function load(req, res, action) {
-        const w = who(req, res, { action });
+        const key = action === 'read' && req.method === 'GET' && req.query && typeof req.query.key === 'string' && SESSION_RE.test(req.query.key) ? req.query.key : null;
+        const w = key ? { owner: sessionOwnerOf(key) } : who(req, res, { action });
         if (!w) return null;
         const id = String(req.params.id || '');
         const row = ID_RE.test(id) ? await system.get(id) : null;

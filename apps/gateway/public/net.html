@@ -1035,17 +1035,32 @@
             const headers = { 'Content-Type': 'application/json' };
             if (token) headers['Authorization'] = `Bearer ${token}`;
 
-            const r = await fetch(`${API_BASE}/${activeTool}/run`, { method: 'POST', headers, credentials: 'same-origin', body: JSON.stringify({ input }) });
-            if (r.status === 401) return renderSignIn(resultsEl);
-            const body = await r.json();
-            if (body.state !== 'succeeded' || !body.result) throw new Error(runError(body));
+            let r, body;
+            try {
+                r = await fetch(`${API_BASE}/${activeTool}/run`, { method: 'POST', headers, credentials: 'same-origin', body: JSON.stringify({ input }) });
+                if (r.status === 401) return renderSignIn(resultsEl);
+                body = await r.json();
+            } catch { return showFailure('OpenVibe could not be reached. Check your connection and try again.'); }
+            if (body.state !== 'succeeded' || !body.result) return showFailure(runError(body));
             const data = { ok: true, ...body.result.data };
+            cachedAt = data.cachedAt || null;
 
             renderResults(data);
-        } catch (err) {
-            showAnswer({ title: 'Lookup failed', badge: { text: 'Error', tone: 'bad' }, tone: 'bad', rows: [], body: `<p>${esc(err.message)}</p>` });
-        }
+        } catch {
+            showFailure('This page could not show the answer. Try again in a moment.');
+        } finally { cachedAt = null; }
     }
+
+    // What went wrong, in the server's words (net/errors.js: who did not answer and what to do). Try again is the
+    // one step; an error is not something to share or copy.
+    function showFailure(text) {
+        const kit = K();
+        showAnswer({
+            error: true, title: 'That did not work', badge: { text: 'Not answered', tone: 'bad' }, tone: 'bad', rows: [], body: `<p>${esc(text)}</p>`,
+            next: kit ? [kit.button({ type: 'button', label: 'Try again', icon: 'retry', nudge: 'refresh', attention: true, attrs: { 'data-net-retry': '' } })] : [],
+        });
+    }
+    document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-net-retry]')) runTool(); });
 
     // A probe (port, ping, latency, traceroute, mtr) sends traffic to the target, so the run API asks for an account
     // (401); an expired sign-in answers 401 too, and the same card signs the visitor back in.
@@ -1091,6 +1106,7 @@
     // Every lookup now answers as labelled rows with the fact that matters marked, the detail in a kit.table
     // and the untouched JSON in a closed "Raw" fold. The next step links to a sibling for the same input.
     const ANSWER_ID = 'ov-tool-answer';
+    let cachedAt = null;   // the run's answer is an earlier one (the service did not answer): its time
     const K = () => window.OpenVibeKit;
     const fmtDate = (v) => {
         if (!v) return '';
@@ -1136,12 +1152,14 @@
             out.innerHTML = `<div class="card"><pre class="raw-block">${esc(JSON.stringify(o, null, 2))}</pre></div>`;
             return;
         }
-        const actions = [
+        const actions = o.error ? [] : [
             kit.iconButton({ type: 'button', icon: 'copy', label: 'Copy result', attrs: { 'data-ovk-copy': `#${ANSWER_ID}` } }),
             kit.share({ title: o.title || document.title, url: `${location.origin}${location.pathname}?q=${encodeURIComponent((document.getElementById('search-input') || {}).value || '')}`, text: o.badge && o.badge.text ? String(o.badge.text) : '' }),
             ...(o.actions || []),
         ];
-        out.innerHTML = kit.answer({ id: ANSWER_ID, title: o.title || '', badge: o.badge || null, rows: o.rows || [], body: o.body || '', next: o.next || [], tone: o.tone || '', actions });
+        // An answer the service could not give just now, from the day's last good one: said so, with its time.
+        const from = cachedAt && !o.error ? `<p class="ovk-muted">From ${esc(new Date(cachedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}: the source did not answer just now, so this is its last answer.</p>` : '';
+        out.innerHTML = kit.answer({ id: ANSWER_ID, title: o.title || '', badge: o.badge || null, rows: o.rows || [], body: from + (o.body || ''), next: o.next || [], tone: o.tone || '', actions });
         if (window.OpenVibeKitWeb) OpenVibeKitWeb.enhance(out);
         if (window.OpenVibeKitData) OpenVibeKitData.enhance(out);
     }
@@ -1225,6 +1243,19 @@
         for (const e of s.events || []) ev[e.action] = e.date;
         const registrar = (s.entities || []).find((e) => (e.roles || []).includes('registrar'));
         const created = ev.registration, expires = ev.expiration;
+        // An address: who holds it, its range, country and where to report abuse come first (the mail as the registry gives it).
+        const n = s.network;
+        if (data.type === 'ip' && n) {
+            const ab = n.abuse || {};
+            return showAnswer({
+                title: n.owner || n.name || data.target, badge: { text: n.country || 'IP', tone: 'ok' },
+                rows: [['Owner', n.owner], ['Network', [n.name, n.handle].filter(Boolean).join(' · ')], ['Range', n.range], ['Blocks', n.cidr && n.cidr.length ? lineValue(n.cidr) : ''],
+                    ['Country', n.country], ['Abuse mail', ab.email], ['Abuse contact', [ab.name, ab.phone].filter(Boolean).join(' · ')],
+                    ['Registered', fmtDate(created)], ['Updated', fmtDate(ev['last changed'])], ['Status', (s.status || []).join(', ')], ['Whois server', s.port43]],
+                next: [nextTool('ip', 'Where is it?', data.target), nextTool('rdns', 'Reverse DNS', data.target), nextTool('blacklist', 'Blacklists', data.target)],
+                body: rawFold(data),
+            });
+        }
         const rows = [
             ['Registrar', registrar ? registrar.name : ''], ['Created', fmtDate(created), created ? relTime(created) : ''],
             ['Expires', fmtDate(expires), expires ? { text: relTime(expires), tone: 'warn' } : ''],
@@ -1253,7 +1284,8 @@
         };
         const rows = [];
         for (const [type, recs] of Object.entries(records)) {
-            if (recs && recs.error) { rows.push([`${type} records`, 'none found', { text: recs.error, tone: 'warn' }]); continue; }
+            // The server says it in words (net/errors.js): no records of a type is just none; anything else is the sentence.
+            if (recs && recs.error) { const none = recs.code === 'tools.net.no_records'; rows.push([`${type} records`, none ? 'none found' : recs.error, none ? '' : { text: 'not answered', tone: 'warn' }]); continue; }
             const list = Array.isArray(recs) ? recs : (recs && typeof recs === 'object' ? [recs] : []);
             if (!list.length) { rows.push([`${type} records`, 'none found', { text: 'no answer', tone: 'warn' }]); continue; }
             const vals = list.map(one).filter(Boolean);

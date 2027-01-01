@@ -67,7 +67,12 @@ let auth = null;   // created below; the key check reads it at request time
 const toolsDb = require('../../_shared/db').openToolsDb({ createDb: require('openvibe-sdk/db').createDb, service: 'tools-gateway' });
 const workerStore = require('./workers/store').createStore(toolsDb.db);
 const workerHub = require('./workers/hub').createHub({ WebSocketServer: require('ws').WebSocketServer, store: workerStore });
-const workerRouter = require('./workers/router').createRouter({ hub: workerHub, store: workerStore, db: toolsDb.db });
+const workerRouter = require('./workers/router').createRouter({ hub: workerHub, store: workerStore, db: toolsDb.db, dir: require('path').resolve(__dirname, '../data/worker-results') });
+// A result a node sent back in pieces, streamed once to the satellite that runs the job.
+app.get('/api/internal/workers/result/:ref', (req, res) => {
+    if (!require('../../_shared/internal-token').loopbackOnly(req)) return res.sendStatus(404);
+    workerRouter.serve(req.params.ref, res);
+});
 app.post('/api/internal/workers/dispatch', (req, res, next) => {
     if (!require('../../_shared/internal-token').loopbackOnly(req)) return res.sendStatus(404);
     next();
@@ -357,7 +362,7 @@ app.locals.config = config;
 
 app.use('/auth', createAuthRoutes(config, auth));
 const workerOwner = require('./workers/owner').ownerGuard({ verify: token => auth.verify(token), extractToken, origin: new URL(config.baseUrl).origin });
-app.use('/api/v1/owner', require('./workers/admin').createAdmin({ express, guard: workerOwner, store: workerStore, hub: workerHub, ports: SATELLITES }));
+app.use('/api/v1/owner', require('./workers/admin').createAdmin({ express, guard: workerOwner, store: workerStore, hub: workerHub, ports: SATELLITES, measure: workerRouter.measure }));
 
 // Tools people make (plan 2026-11-13 §AD.7 step 2; tools.made-tool@1; migration 0016): /api/v1/made-tools. A prompt
 // tool runs through OpenVibe.AI as the person who runs it (Tools' token: ai.run.create on openvibe.ai, ai.complete).

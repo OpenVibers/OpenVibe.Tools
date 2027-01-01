@@ -6,7 +6,7 @@ async function tcpPing(egress, ip, count, { gapMs = 200, timeoutMs = 5000 } = {}
     const results = [];
     for (let i = 0; i < count; i++) {
         const r = await egress.tcpProbe(ip, 443, { timeoutMs });
-        results.push({ seq: i + 1, ms: r.ms, status: r.status === 'open' ? 'ok' : (r.error || r.status) });
+        results.push({ seq: i + 1, ms: r.ms, status: r.status === 'open' ? 'ok' : r.status === 'closed' ? 'refused' : 'no answer' });
         if (i < count - 1) await new Promise((done) => setTimeout(done, gapMs));
     }
     return results;

@@ -429,8 +429,7 @@ P.jsformat=async(s)=>{const T=await terser();const r=await T.minify(s,{compress:
 P.cssminify=(s)=>{const o=DevEngine.cssMinify(s);return withNote(o,saved(s,o))};
 P.cssformat=(s)=>DevEngine.cssFormat(s);
 P.htmlminify=(s)=>{const o=DevEngine.htmlMinify(s);return withNote(o,saved(s,o))};
-P.xmlminify=(s)=>{const d=new DOMParser().parseFromString(s,'application/xml');const er=d.querySelector('parsererror');if(er)throw new Error(er.textContent.split('\n')[0]);
-    const keep=[];let o=s.replace(/<!\[CDATA\[[\s\S]*?\]\]>/g,(m)=>{keep.push(m);return'\u0000'+(keep.length-1)+'\u0000'}).replace(/<!--[\s\S]*?-->/g,'').replace(/>\s+</g,'><').trim().replace(/\u0000(\d+)\u0000/g,(_,i)=>keep[+i]);return withNote(o,saved(s,o))};
+P.xmlminify=(s)=>{const o=DevEngine.xmlMinify(s);return withNote(o,saved(s,o))};
 P.jsonminify=(s)=>{const o=DevEngine.jsonMinify(s);return withNote(o,saved(s,o))};
 P.jsonvalidate=(s)=>{const j=DevEngine.jsonStats(s);
     const size=j.kind==='array'?j.size+' items':j.kind==='object'?j.size+' keys':null;
@@ -471,9 +470,8 @@ P.codediff=(a,m,b)=>{
 };
 
 P.regex=(pat,m,test)=>{
-    if(!pat)throw new Error('Enter a regex pattern');
-    const re=new RegExp(pat,'gm');let match,matches=[],last=0,html='';
-    while((match=re.exec(test))!==null){if(match.index>last)html+=H(test.slice(last,match.index));html+='<span class="mh">'+H(match[0])+'</span>';matches.push({m:match[0],i:match.index,g:match.slice(1)});last=match.index+match[0].length;if(!match[0].length){re.lastIndex++;if(re.lastIndex>test.length)break}}
+    const matches=DevEngine.regexMatches(pat,test,'gm').matches.map(x=>({m:x.match,i:x.index,g:x.groups}));let last=0,html='';
+    for(const x of matches){if(x.i>last)html+=H(test.slice(last,x.i));html+='<span class="mh">'+H(x.m)+'</span>';last=Math.max(last,x.i+x.m.length)}
     if(last<test.length)html+=H(test.slice(last));
     let info='<div style="margin-bottom:8px;font-size:.82rem;color:var(--tx2)">'+matches.length+' match'+(matches.length!==1?'es':'')+' found</div><div style="white-space:pre-wrap;line-height:1.8">'+(html||H(test))+'</div>';
     if(matches.some(x=>x.g.length)){info+='<div style="margin-top:10px;font-size:.82rem;color:var(--tx2)">Groups:</div>';matches.forEach((x,i)=>{if(x.g.length)info+='<div style="font-size:.82rem">#'+(i+1)+': '+x.g.map((g,j)=>'<span style="color:var(--ac)">$'+(j+1)+'</span>='+H(g||'')).join(', ')+'</div>'})}

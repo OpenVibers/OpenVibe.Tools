@@ -47,6 +47,20 @@ const ENGINES = {
     jsonparse: ({ text, view = 'paths' }) => ({ text: D.jsonParse(text, label({ tree: 'Tree', paths: 'Paths', types: 'Types' }, view, 'paths')) }),
     jsonstringify: ({ text, mode = 'stringify' }) => ({ text: D.jsonStringify(text, mode === 'parse' ? 'Parse string' : 'Stringify') }),
     md2html: ({ text }) => ({ text: D.md2html(text) }),
+    xmlminify: ({ text }) => ({ text: D.xmlMinify(text) }),
+    // A pattern that backtracks without end runs until the engine pool stops its worker at the
+    // descriptor's timeoutMs; STOPPED says so in the run's error.
+    regex: ({ pattern, text, flags = 'gm' }) => {
+        const r = D.regexMatches(pattern, text, flags, MAX_MATCHES);
+        return { data: { count: r.matches.length, matches: r.matches, truncated: r.truncated } };
+    },
 };
 
-module.exports = { ENGINES };
+const MAX_MATCHES = 1000;
+
+/** What a run says when its worker was stopped at the time limit ({s}: the limit in seconds), by engine. */
+const STOPPED = {
+    regex: 'The pattern ran longer than {s} s and was stopped. It probably backtracks without end: nested repeats such as (a+)+ do that on text that almost matches.',
+};
+
+module.exports = { ENGINES, STOPPED, MAX_MATCHES };

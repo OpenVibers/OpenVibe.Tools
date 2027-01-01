@@ -152,9 +152,10 @@ answers for every tool; each satellite answers the same routes for its own tools
 - **Server engines for browser tools.** The pure transforms behind the dev and text pages live in
   `apps/gateway/public/js/dev-engine.js`, `apps/text/public/js/text-engine.js` and `format-engine.js`, which the
   pages load; `apps/gateway/server/dev/engines.js` and `apps/text/server/engines.js` run the same code in Node, so
-  those tools say `execution: client, api: true` (the pages stay browser-only). Tools that need a DOM, a CDN
-  library or isolation (XML minify, HTML to Markdown, the JS minifier/beautifier, the regex tester, the canvas
-  graphics makers) say `api: false`, as does the YouTube downloader (page-only by decision).
+  those tools say `execution: client, api: true` (the pages stay browser-only). The regex tester runs there too:
+  its worker is stopped at 3 s and the run says the pattern probably backtracks without end. Tools that need a
+  DOM or a CDN library (HTML to Markdown, the JS minifier/beautifier, the canvas graphics makers) say
+  `api: false`, as does the YouTube downloader (page-only by decision).
 
 ## Run API (ADR-027)
 
@@ -171,12 +172,15 @@ audio and docs answer the same route for their own tools. `openvibe-sdk/tools` (
   then references, in order; the count must fit the descriptor's `files`.
 - **Answers** (`tools.run@1`): `200 { state: succeeded, tool, result: { data | text | files }, took_ms[, job] }`;
   `200 { state: failed | cancelled, tool, error, took_ms[, job] }` when the tool itself fails (its
-  problem+json: `tools.job.failed`, `tools.pdf.wrong_password`, `tools.net.target_not_public`, …);
+  problem+json: `tools.job.failed`, `tools.pdf.wrong_password`, `tools.net.target_not_public`, …; a net tool's
+  `detail` is a sentence that says who did not answer and what to do, with `tools.net.upstream_timeout`,
+  `upstream_busy`, `upstream_error`, `bad_answer`, `no_such_name`, `refused`, `unreachable`,
+  `connection_reset`, `tls_failed` or `failed` from one table, `apps/gateway/server/net/errors.js`);
   `202 { state: queued | running, tool, job, location }` + `Location: /api/v1/jobs/:id` when a job tool has not
   finished within `wait_ms` (default 0); `200 + Idempotent-Replayed: true` for a replay.
 - **Refusals** (problem+json, before the tool runs): `400 tools.run.invalid`, `401 token.missing |
   token.invalid | tools.session_required`, `403 capability.denied | tools.origin.refused`,
-  `404 tools.tool.not_found | tools.tool.not_runnable` (`api: false`: the YouTube downloader, the regex tester,
+  `404 tools.tool.not_found | tools.tool.not_runnable` (`api: false`: the YouTube downloader, HTML to Markdown,
   the canvas makers…) `| tools.run.file_not_found`, `405`, `409 tools.job.idempotency_conflict`,
   `413 tools.file.too_large | tools.input.too_large` (over `limits.maxInputBytes`), `415
   tools.file.unsupported_type` (the bytes are checked), `422 tools.input.invalid` (`errors[]` with JSON
@@ -195,9 +199,18 @@ audio and docs answer the same route for their own tools. `openvibe-sdk/tools` (
   (`mtl_…`) has no dry run: any `dry_run` there is refused `501 tools.run.dry_run_off` and nothing runs.
 - **Who.** Always enforced (authorization, not a quota): an app or service token needs the descriptor's
   `auth.capability`; the network probes (port, ping, latency) run only for tokens holding `tools.net.probe`
-  (anonymous `401`, a person `403`: people use the probe pages); `auth.anonymous: false` tools (audio, PDF, SMTP)
-  need a browser session, a sign-in or a token; a Bearer token that does not verify is `401 token.invalid`, not
-  anonymity. Then the guard: the tool's `quotaClass` × the caller's tier, weighted by `cost` (mode-dependent),
+  (anonymous `401`, a person `403`: people use the probe pages); `auth.anonymous: false` tools (SMTP; audio and PDF
+  on their pages and `/api/v1/jobs`) need a browser session, a sign-in or a token; a Bearer token that does not
+  verify is `401 token.invalid`, not anonymity.
+- **Without an account.** The img, docs and audio tools run by the run API with no token and no cookie: one file
+  of at most 10 MB, or up to three files, 10 MB together, for a tool that takes several (merge, images to PDF); a
+  token or a sign-in gets the descriptor's `files` (`400` / `413` say both). The same quotas by address, sniffing,
+  pixel, page and length limits and abuse log as the page. The run starts a browser session for the caller; the
+  answer's `Link` header names each file (`rel="enclosure"`) and a running job (`rel="monitor"`) with that session
+  as `?key=…`, so the links work without the cookie until the job expires (1 hour). `Accept: application/octet-stream` answers the one result file's bytes (waiting up to 60 s,
+  or the `wait_ms` you give above 0; `X-OV-Job` names the job; still running: the usual `202`; a run with several
+  files: `406 tools.run.not_one_file`):
+  `curl -F file=@a.pdf -F file=@b.pdf -H 'Accept: application/octet-stream' -o merged.pdf https://openvibe.tools/api/v1/tools/mergepdf/run`. Then the guard: the tool's `quotaClass` × the caller's tier, weighted by `cost` (mode-dependent),
   the per-target throttle for egress tools and upload sniffing (hard).
 - **Where it runs.** Dev and text tools with a server engine: the page's own engine code in the gateway's
   worker pool (`TOOLS_WORKERS_GATEWAY`, default 2, 256 MB each; the descriptor's `timeoutMs` terminates a
@@ -372,7 +385,8 @@ One module used by the gateway and every satellite, driven by each tool's descri
   probes (`GET /api/health`, `/api/ready`) are never rate limited.
 - **Uploads.** The bytes are checked against the descriptor's `files.accept` (`415 tools.file.unsupported_type`;
   a misleading extension is corrected); docs uploads go to disk. Tools whose descriptor says `auth.anonymous: false`
-  (audio, PDF) need a session, a sign-in or a token (`401 tools.session_required`). Images: no input over
+  (audio, PDF) need a session, a sign-in or a token on their pages and job routes (`401 tools.session_required`);
+  the run API takes them without one, with the smaller allowance above. Images: no input over
   `TOOLS_MAX_INPUT_PIXELS` (40 MP, as Media) is decoded (header first, sharp `limitInputPixels` behind it).
 - **ffmpeg.** Every input and probe: `-protocol_whitelist file,pipe`, `-format_whitelist` of the operation's
   demuxers (never hls, concat, image2, lavfi…), `-t` = the descriptor's `limits.maxDurationSec` (3 h); inputs are

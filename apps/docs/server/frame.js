@@ -181,7 +181,7 @@ function frameFor(host) {
         faq,
         api: {
             id: rec.spec, path: `/api/v1/tools/${rec.spec}/run`, fields, payload: { input },
-            needsAccount: !!(spec && spec.auth && spec.auth.anonymous === false),
+            needsAccount: !!(spec && spec.auth && spec.auth.anonymous === false), spec,
         },
         related: relatedFor(rec),
     });

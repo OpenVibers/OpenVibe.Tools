@@ -2,7 +2,8 @@
 // The guard on the PDF satellite: uploads go to disk (never 50 × 100 MB in memory) and are deleted
 // after the synchronous call, the bytes are checked against the tool's accept list (a picture called
 // .pdf is refused, and Image to PDF refuses a PDF), the page's context call starts the session PDF
-// tools need, and a caller without one is recorded in report mode (TOOLS_GUARD=enforce refuses it).
+// tools' job routes need, and a job submit without one is recorded in report mode (TOOLS_GUARD=enforce refuses
+// it); the run API runs a PDF tool without one.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -55,11 +56,20 @@ async function makePdf(pages) {
             assert.strictEqual((await r.json()).state, 'succeeded');
             assert.deepStrictEqual(fs.readdirSync(uploads), []);
 
-            // No session, no sign-in, no token: PDF tools (auth.anonymous false) are refused by the run
-            // API in both modes (authorization is always enforced, not a quota).
+            // No session, no sign-in, no token: the run API runs a PDF tool with the smaller allowance
+            // (run-no-account.test.js); the job routes (auth.anonymous false) still need the session the page
+            // has: refused in enforce mode, recorded in report mode.
             r = await post('compresspdf', [[pdf, 'doc.pdf', 'application/pdf']], {}, null);
-            assert.strictEqual(r.status, 401);
-            assert.strictEqual((await r.json()).code, 'tools.session_required');
+            body = await r.json();
+            assert.strictEqual(r.status, 200, JSON.stringify(body));
+            assert.strictEqual(body.state, 'succeeded', JSON.stringify(body.error));
+            const job = new FormData();
+            job.append('type', 'docs.process');
+            job.append('input', JSON.stringify({ tool: 'compress' }));
+            job.append('file', new Blob([pdf], { type: 'application/pdf' }), 'doc.pdf');
+            r = await fetch(`${app.base}/api/v1/jobs`, { method: 'POST', body: job, headers: { Host: 'compresspdf.openvibe.tools', 'X-Forwarded-For': `198.51.100.${++n}` } });
+            assert.strictEqual(r.status, mode === 'enforce' ? 401 : 202, await r.clone().text());
+            if (mode === 'enforce') assert.strictEqual((await r.json()).code, 'tools.session_required');
             const m = await (await fetch(`${app.base}/metrics`)).text();
             assert.match(m, /tools_guard_refused_total\{reason="session",tool="compresspdf"\} 1/);
             assert.match(m, /tools_guard_refused_total\{reason="sniff",tool="compresspdf"\} 1/);

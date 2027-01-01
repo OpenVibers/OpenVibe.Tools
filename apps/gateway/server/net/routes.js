@@ -16,8 +16,17 @@ const { getNetConfig, NET_TOOLS } = require('./config');
 const { createEgress, TargetRefused } = require('../../../_shared/egress');
 const { createCache } = require('./cache');
 const { createChecks } = require('./checks');
+const { netError, kindOf } = require('./errors');
+const { ask, withLast } = require('./upstream');
 
 const HOUR = 60 * 60_000;
+// The regional registries' RDAP servers, by name: the sentence says who keeps the address ("ARIN, which keeps this address, …").
+const RIRS = { 'rdap.arin.net': 'ARIN', 'rdap.db.ripe.net': 'RIPE NCC', 'rdap.apnic.net': 'APNIC', 'rdap.lacnic.net': 'LACNIC', 'rdap.afrinic.net': 'AFRINIC' };
+const DNS_METHOD = {
+    A: 'resolve4', AAAA: 'resolve6', MX: 'resolveMx', TXT: 'resolveTxt', CNAME: 'resolveCname', NS: 'resolveNs', SOA: 'resolveSoa',
+    PTR: 'resolvePtr', CAA: 'resolveCaa', SRV: 'resolveSrv', NAPTR: 'resolveNaptr',
+};
+const FALLBACK_DNS = ['1.1.1.1', '8.8.8.8'];   // the second try when the system resolver times out or fails
 const IPAPI_FIELDS = 'status,message,country,countryCode,region,regionName,city,zip,lat,lon,timezone,isp,org,as,asname,reverse,query';
 
 /**
@@ -64,6 +73,16 @@ function netTargetOf(req) {
 
 const ipv4ToInt = (ip) => ip.split('.').reduce((n, o) => n * 256 + Number(o), 0) >>> 0;
 const intToIpv4 = (n) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.');
+
+/** The prefix length of `block` (a.b.c.d/n or v6::/n) when it holds `ip`, else -1. */
+function prefixBits(ip, block) {
+    const [base, p] = String(block).split('/');
+    const n = Number(p);
+    if (!Number.isInteger(n) || net.isIP(base) !== net.isIP(ip) || !net.isIP(ip)) return -1;
+    if (net.isIPv4(ip)) { const m = n === 0 ? 0 : (0xffffffff << (32 - n)) >>> 0; return ((ipv4ToInt(ip) & m) >>> 0) === ((ipv4ToInt(base) & m) >>> 0) ? n : -1; }
+    const big = (x) => BigInt(`0x${expand6(x).replace(/:/g, '')}`) >> BigInt(128 - n);
+    return big(ip) === big(base) ? n : -1;
+}
 
 /** a.b.c.d/prefix → the subnet: network, broadcast, mask, usable range and counts (RFC 3021 for /31). */
 function cidr4(ip, prefix) {
@@ -143,6 +162,35 @@ function ipv6Kind(expanded) {
     return { type: 'Reserved', scope: null, prefix: null };
 }
 
+/** A vCard field of an RDAP entity (fn, email, tel, adr), as the registry publishes it. */
+function vcard(e, field) {
+    const v = e && e.vcardArray && Array.isArray(e.vcardArray[1]) ? e.vcardArray[1].find((x) => x[0] === field) : null;
+    return v || null;
+}
+const vtext = (e, field) => { const v = vcard(e, field); return v && typeof v[3] === 'string' ? v[3] : null; };
+
+/**
+ * What people look for first in an IP's record: who holds the network, its range, country and abuse contact.
+ * ARIN nests the abuse contact inside the owner's entity, so every level is searched.
+ */
+function ipFacts(d) {
+    const all = [];
+    const walk = (list) => { for (const e of list || []) { all.push(e); walk(e.entities); } };
+    walk(d.entities);
+    const role = (r) => all.find((e) => (e.roles || []).includes(r)) || null;
+    const owner = role('registrant') || role('administrative');
+    const abuse = role('abuse');
+    const adr = vcard(owner, 'adr');
+    const country = d.country || (adr && ((Array.isArray(adr[3]) && adr[3][6]) || String((adr[1] && adr[1].label) || '').split('\n').pop().trim())) || null;
+    return {
+        owner: vtext(owner, 'fn'), name: d.name || null, handle: d.handle || null,
+        range: d.startAddress && d.endAddress ? `${d.startAddress} – ${d.endAddress}` : null,
+        cidr: (d.cidr0_cidrs || []).map((c) => `${c.v4prefix || c.v6prefix}/${c.length}`),
+        country,
+        abuse: abuse ? { name: vtext(abuse, 'fn'), email: vtext(abuse, 'email'), phone: vtext(abuse, 'tel') } : null,
+    };
+}
+
 module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
     const router = express.Router();
     const egress = opts.egress || createEgress();
@@ -152,6 +200,24 @@ module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
     const cache = opts.cache || createCache({ max: 5000, ttlMs: HOUR });
     const checks = createChecks({ egress, cache, ...(opts.resolverFor && { resolverFor: opts.resolverFor }), ...(opts.tlsUpgrade && { tlsUpgrade: opts.tlsUpgrade }) });
     const reverseDns = opts.reverse || ((ip) => dns.reverse(ip));
+    // How long each outside question waits (the first try, and all tries together); tests make them short.
+    const WAIT = { rdapFirst: 8000, rdapTotal: 13500, geoFirst: 5000, geoTotal: 9000, ...(opts.waits || {}) };
+    // The DNS resolvers (servers: null = the system's); tests pass a fake.
+    const dnsResolver = opts.dnsResolver || ((servers) => { const r = new dns.Resolver({ timeout: 2500, tries: 1 }); if (servers) r.setServers(servers); return r; });
+    /** One DNS question: the system resolver, then at once two public ones when it times out or fails. */
+    async function askDns(method, name) {
+        try { return await dnsResolver(null)[method](name); } catch (err) {
+            if (['no_such_name', 'bad_answer'].includes(kindOf(err))) throw err;
+            try { return await dnsResolver(FALLBACK_DNS)[method](name); } catch (e2) { e2.who = 'The DNS servers'; throw e2; }
+        }
+    }
+    /** A name's addresses (v4, v6 or v4 then v6): [] when it has none; throws when no resolver answered. */
+    async function addressesOf(name, fam = 0) {
+        const one = (m) => askDns(m, name).catch((err) => { if (kindOf(err) === 'no_such_name') return []; throw err; });
+        const v4 = fam === 6 ? [] : await one('resolve4');
+        return v4.length || fam === 4 ? v4 : one('resolve6');
+    }
+    const noAddress = (res, target) => failFrom(res, { netKind: 'no_such_name' }, target);
     const guard = opts.guard || null;
     // Traceroute and MTR (net/trace.js): mtr on the checked address; tests pass a tracer with a fake mtr.
     const tracer = opts.tracer || createTracer({ reverse: reverseDns });
@@ -202,60 +268,79 @@ module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
     }
 
     /**
-     * Geolocation + network owner of an IP, in ip-api's shape. With NET_IPINFO_TOKEN it comes from
-     * ipinfo.io over HTTPS; without, from ip-api.com's free tier (HTTP only). Cached an hour per IP.
+     * Geolocation + network owner of an IP, in ip-api's shape: ipinfo.io over HTTPS with NET_IPINFO_TOKEN, then (or
+     * else) ip-api.com's free tier (HTTP only). Cached an hour per IP; the last good answer kept a day.
      */
     function geoLookup(ip) {
-        return cache.wrap(`geo:${ip}`, async () => {
+        return withLast(cache, `geo:${ip}`, async () => {
             const c = cfg();
-            if (c.ipinfo.token) {
-                const r = await timedFetch(`${c.ipinfo.baseUrl}/${encodeURIComponent(ip)}/json?token=${encodeURIComponent(c.ipinfo.token)}`, { headers: { Accept: 'application/json' } });
-                const d = await r.json();
-                if (!r.ok || d.error) return { status: 'fail', message: (d.error && (d.error.message || d.error.title)) || `ipinfo HTTP ${r.status}` };
-                if (d.bogon) return { status: 'fail', message: 'reserved range', query: ip };
-                const [lat, lon] = String(d.loc || '').split(',').map(Number);
-                const org = d.org || '';
-                const asMatch = /^(AS\d+)\s+(.*)$/.exec(org);
-                return {
-                    status: 'success', query: d.ip || ip, country: d.country, countryCode: d.country, region: d.region, regionName: d.region,
-                    city: d.city, zip: d.postal, lat: Number.isFinite(lat) ? lat : undefined, lon: Number.isFinite(lon) ? lon : undefined,
-                    timezone: d.timezone, isp: asMatch ? asMatch[2] : org, org: asMatch ? asMatch[2] : org, as: org, asname: asMatch ? asMatch[2] : '', reverse: d.hostname || '',
-                };
-            }
-            const r = await timedFetch(`${c.ipapi.baseUrl}/json/${encodeURIComponent(ip)}?fields=${IPAPI_FIELDS}`);
-            return r.json();
+            const places = c.ipinfo.token ? [{ kind: 'ipinfo', url: `${c.ipinfo.baseUrl}/${encodeURIComponent(ip)}/json?token=${encodeURIComponent(c.ipinfo.token)}`, headers: { Accept: 'application/json' } }] : [];
+            places.push({ kind: 'ipapi', url: `${c.ipapi.baseUrl}/json/${encodeURIComponent(ip)}?fields=${IPAPI_FIELDS}` });
+            let r;
+            try { r = await ask(fetchImpl, places, { firstMs: WAIT.geoFirst, totalMs: WAIT.geoTotal }); } catch (err) { err.who = 'The location service'; throw err; }
+            const d = r.data || {};
+            if (r.place.kind === 'ipapi') return r.ok ? d : { status: 'fail', message: 'no answer' };
+            if (!r.ok || d.error) return { status: 'fail', message: 'no answer' };
+            if (d.bogon) return { status: 'fail', message: 'reserved range', query: ip };
+            const [lat, lon] = String(d.loc || '').split(',').map(Number);
+            const org = d.org || '';
+            const asMatch = /^(AS\d+)\s+(.*)$/.exec(org);
+            return {
+                status: 'success', query: d.ip || ip, country: d.country, countryCode: d.country, region: d.region, regionName: d.region,
+                city: d.city, zip: d.postal, lat: Number.isFinite(lat) ? lat : undefined, lon: Number.isFinite(lon) ? lon : undefined,
+                timezone: d.timezone, isp: asMatch ? asMatch[2] : org, org: asMatch ? asMatch[2] : org, as: org, asname: asMatch ? asMatch[2] : '', reverse: d.hostname || '',
+            };
         }, (d) => (d && d.status === 'success' ? HOUR : 0));
     }
+    /** A geo answer with status 'fail' → the sentence (ip-api says "private range", "reserved range", "invalid query"). */
+    const geoFail = (data, ip) => (/private|reserved/i.test(String(data.message)) ? `${ip} is a private or reserved address: it has no public owner or location.` : `The location service has no answer for ${ip}.`);
 
-    /** IANA's RDAP bootstrap for domains: TLD → the registry's RDAP base URL. Kept a day; an empty map if it fails. */
-    function rdapBootstrap() {
-        return cache.wrap('rdap:bootstrap:dns', async () => {
-            const r = await timedFetch(cfg().rdap.bootstrapUrl, { headers: { Accept: 'application/json', 'User-Agent': cfg().rdap.userAgent } });
-            if (!r.ok) return {};
-            const map = {};
-            for (const [tlds, urls] of (await r.json()).services || []) {
-                const base = (urls || []).find((u) => /^https:/i.test(u)) || (urls || [])[0];
-                if (base) for (const t of tlds) map[String(t).toLowerCase()] = base.replace(/\/?$/, '/');
-            }
-            return map;
-        }, (m) => (Object.keys(m).length ? 24 * HOUR : 0));
+    /** One of IANA's RDAP bootstrap files (dns, ipv4, ipv6) → [[keys, https URLs]]. Kept a day; [] if it fails. */
+    function rdapBootstrap(kind) {
+        return cache.wrap(`rdap:bootstrap:${kind}`, async () => {
+            const url = cfg().rdap.bootstrapUrl.replace(/dns\.json$/, `${kind}.json`);
+            const r = await ask(fetchImpl, [{ url, headers: { Accept: 'application/json', 'User-Agent': cfg().rdap.userAgent } }], { firstMs: Math.min(3000, WAIT.rdapFirst), totalMs: Math.min(3000, WAIT.rdapFirst) }).catch(() => null);
+            if (!r || !r.ok || !Array.isArray(r.data.services)) return [];
+            return r.data.services.map(([keys, urls]) => {
+                const all = (urls || []).map((u) => String(u).replace(/\/?$/, '/'));
+                const https = all.filter((u) => /^https:/i.test(u));
+                return [(keys || []).map((k) => String(k).toLowerCase()), https.length ? https : all];
+            });
+        }, (m) => (m.length ? 24 * HOUR : 0));
+    }
+
+    /** The registry's RDAP base URLs for a domain's TLD, or for the smallest block holding an IP. */
+    async function rdapBases(type, target) {
+        if (type === 'domain') {
+            const tld = target.split('.').pop();
+            const hit = (await rdapBootstrap('dns')).find(([keys]) => keys.includes(tld));
+            return hit ? hit[1] : [];
+        }
+        let best = [], bits = -1;
+        for (const [keys, urls] of await rdapBootstrap(net.isIPv4(target) ? 'ipv4' : 'ipv6')) {
+            for (const k of keys) { const n = prefixBits(target, k); if (n > bits) { best = urls; bits = n; } }
+        }
+        return best;
     }
 
     /**
-     * RDAP for a domain or an IP. → { ok, status, data }. A domain is asked of its TLD's registry directly (IANA
-     * bootstrap), else rdap.org; an IP through rdap.org. 200s are kept an hour, 404s ten minutes.
+     * RDAP for a domain or an IP. → { ok, status, data, cachedAt? }. Asked of the registry from IANA's bootstrap
+     * first (8 s), then at once of its other URL or rdap.org, inside the tool's 15 s. 200s are kept an hour, 404s
+     * ten minutes; when every place fails, the last good answer of the day is given with cachedAt.
      */
     function rdapLookup(type, target) {
-        return cache.wrap(`rdap:${type}:${target}`, async () => {
+        return withLast(cache, `rdap:${type}:${target}`, async () => {
+            const t0 = Date.now();
             const headers = { Accept: 'application/rdap+json, application/json', 'User-Agent': cfg().rdap.userAgent };
-            let url = `${cfg().rdap.baseUrl}/${type}/${encodeURIComponent(target)}`;
-            if (type === 'domain') {
-                const tld = target.toLowerCase().split('.').pop();
-                const base = (await rdapBootstrap())[tld];
-                if (base) url = `${base}domain/${encodeURIComponent(target)}`;
-            }
-            const r = await timedFetch(url, { headers });
-            return { ok: r.ok, status: r.status, data: r.ok ? await r.json() : null };
+            const bases = await rdapBases(type, target);
+            const path = `${type}/${encodeURIComponent(target)}`;
+            const urls = [...new Set([...bases.map((b) => `${b}${path}`), `${cfg().rdap.baseUrl}/${path}`])];
+            const rir = bases[0] ? RIRS[new URL(bases[0]).hostname] : null;
+            const who = type === 'ip' ? (rir ? `${rir}, which keeps this address,` : 'The registry that keeps this address') : `The .${target.split('.').pop()} registry`;
+            try {
+                const r = await ask(fetchImpl, urls.map((url) => ({ url, headers })), { firstMs: WAIT.rdapFirst, totalMs: WAIT.rdapTotal - (Date.now() - t0) });
+                return { ok: r.ok, status: r.status, data: r.ok ? r.data : null };
+            } catch (err) { err.who = who; throw err; }
         }, (v) => (v.ok ? HOUR : v.status === 404 ? 10 * 60_000 : 0));
     }
 
@@ -271,11 +356,20 @@ module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
     function ok(res, data) { return res.json({ ok: true, ...data }); }
     function fail(res, msg, status = 400, code) { return res.status(status).json({ ok: false, error: msg, ...(code ? { code } : {}) }); }
 
-    /** A guard refusal (403) or unresolvable name (400) as itself; anything else as `fallback` / 500. */
-    function failFrom(res, err, fallback) {
+    /**
+     * A failure → its answer. A guard refusal (403) and our own 4xx sentences stay as they are; anything else goes
+     * through the table (net/errors.js) about `who`: the service asked (err.who), else the target. Never err.message.
+     */
+    function failFrom(res, err, who) {
         if (err instanceof TargetRefused) return fail(res, err.message, 403, err.code);
-        if (err && err.status >= 400 && err.status < 500) return fail(res, err.message, err.status);
-        return fail(res, (err && err.message) || fallback, 500);
+        if (err && err.status >= 400 && err.status < 500 && !err.cause) return fail(res, err.message, err.status);
+        const e = netError(err, (err && err.who) || who || 'The service we asked');
+        return fail(res, e.message, e.status, e.code);
+    }
+    /** The host a target names ("https://a.example/x" → a.example), for the sentence. */
+    function whoOf(t) {
+        const s = String(t || '').trim();
+        try { return new URL(/^https?:\/\//i.test(s) ? s : `https://${s}`).hostname.replace(/^\[|\]$/g, '') || 'The site'; } catch { return 'The site'; }
     }
 
     /** A custom DNS server must be a public IP (optionally with a port). → 'ip' / 'ip:port', or throws. */
@@ -349,11 +443,8 @@ module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
             let ip = target;
             let hostname = null;
             if (!isIP(target)) {
-                let addrs = await dns.resolve4(target).catch(() => []);
-                if (!addrs.length) {
-                    addrs = await dns.resolve6(target).catch(() => []);
-                }
-                if (!addrs.length) return fail(res, `Cannot resolve ${target}`);
+                const addrs = await addressesOf(target);
+                if (!addrs.length) return noAddress(res, target);
                 ip = addrs[0];
                 hostname = target;
             }
@@ -361,7 +452,7 @@ module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
             // GeoIP (ipinfo with a token, else ip-api.com; cached)
             const data = await geoLookup(ip);
 
-            if (data.status === 'fail') return fail(res, data.message || 'Lookup failed');
+            if (data.status === 'fail') return /private|reserved/i.test(String(data.message)) ? fail(res, geoFail(data, ip)) : fail(res, geoFail(data, ip), 502, 'tools.net.upstream_error');
 
             ok(res, {
                 ip: data.query || ip,
@@ -386,7 +477,7 @@ module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
                 reverse: data.reverse || null,
             });
         } catch (err) {
-            fail(res, err.message || 'IP lookup failed', 500);
+            failFrom(res, err, whoOf(req.params.target || req.query.target));
         }
     });
 
@@ -407,8 +498,8 @@ module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
             let ip = target;
             let hostname = null;
             if (!isIP(target)) {
-                const addrs = await dns.resolve4(target).catch(() => []);
-                if (!addrs.length) return fail(res, `Cannot resolve ${target} to IPv4`);
+                const addrs = await addressesOf(target, 4);
+                if (!addrs.length) return noAddress(res, target);
                 ip = addrs[0];
                 hostname = target;
             }
@@ -419,7 +510,7 @@ module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
             if (!egress.isAllowed(ip)) return ok(res, { ...out, note: 'A private or reserved address: it has no public owner or location.' });
 
             const data = await geoLookup(ip);   // ipinfo with a token, else ip-api.com; cached
-            if (data.status === 'fail') return ok(res, { ...out, note: data.message || 'No owner information' });
+            if (data.status === 'fail') return ok(res, { ...out, note: geoFail(data, ip) });
             ok(res, {
                 ...out,
                 hostname: hostname || data.reverse || null,
@@ -431,7 +522,7 @@ module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
                 reverse: data.reverse || null,
             });
         } catch (err) {
-            fail(res, err.message || 'IPv4 lookup failed', 500);
+            failFrom(res, err, whoOf(req.params.target || req.query.target));
         }
     });
 
@@ -445,8 +536,8 @@ module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
             let ip = target;
             let hostname = null;
             if (!isIP(target)) {
-                const addrs = await dns.resolve6(target).catch(() => []);
-                if (!addrs.length) return fail(res, `Cannot resolve ${target} to IPv6`);
+                const addrs = await addressesOf(target, 6);
+                if (!addrs.length) return noAddress(res, target);
                 ip = addrs[0];
                 hostname = target;
             }
@@ -468,7 +559,7 @@ module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
             }
             ok(res, out);
         } catch (err) {
-            fail(res, err.message || 'IPv6 lookup failed', 500);
+            failFrom(res, err, whoOf(req.params.target || req.query.target));
         }
     });
 
@@ -487,41 +578,29 @@ module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
 
             let server = null; // custom DNS server — public IPs only
             if (req.query.server) {
-                try { server = checkDnsServer(req.query.server); } catch (err) { return failFrom(res, err, 'Invalid DNS server'); }
+                try { server = checkDnsServer(req.query.server); } catch (err) { return failFrom(res, err); }
             }
             const results = {};
 
             // Optionally try DNS-over-HTTPS for cleaner results
             const useDoh = req.query.doh === '1' || req.query.doh === 'true';
 
-            for (const type of validTypes) {
-                try {
-                    if (useDoh) {
-                        results[type] = await dohQuery(target, type);
-                    } else {
-                        const resolver = new dns.Resolver();
-                        if (server) resolver.setServers([server]);
-                        const methodMap = {
-                            A: 'resolve4', AAAA: 'resolve6', MX: 'resolveMx', TXT: 'resolveTxt',
-                            CNAME: 'resolveCname', NS: 'resolveNs', SOA: 'resolveSoa', PTR: 'resolvePtr',
-                            CAA: 'resolveCaa', SRV: 'resolveSrv', NAPTR: 'resolveNaptr',
-                        };
-                        const method = methodMap[type];
-                        if (method && typeof resolver[method] === 'function') {
-                            results[type] = await resolver[method](target);
-                        } else {
-                            // Fallback to DoH for unsupported types
-                            results[type] = await dohQuery(target, type);
-                        }
-                    }
-                } catch (err) {
-                    results[type] = { error: err.code || err.message };
-                }
-            }
+            // Every type at once. The system resolver gets 2.5 s; a time-out or a failing server is asked again at once of
+            // two public resolvers (not when the person chose the server: then the answer is that server's).
+            const one = async (type) => {
+                if (useDoh || !DNS_METHOD[type]) return dohQuery(target, type);
+                return server ? dnsResolver([server])[DNS_METHOD[type]](target) : askDns(DNS_METHOD[type], target);
+            };
+            const answers = await Promise.all(validTypes.map((type) => one(type).catch((err) => {
+                if (err && err.code === 'ENODATA') return { error: `${target} has no ${type} records.`, code: 'tools.net.no_records' };
+                const e = netError(err, kindOf(err) === 'no_such_name' ? target : 'The DNS servers');
+                return { error: e.message, code: e.code };
+            })));
+            validTypes.forEach((type, i) => { results[type] = answers[i]; });
 
             ok(res, { target, server: server || 'system', records: results });
         } catch (err) {
-            fail(res, err.message || 'DNS lookup failed', 500);
+            failFrom(res, err, 'The DNS servers');
         }
     });
 
@@ -537,19 +616,16 @@ module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
             let ip = target;
             if (!isIP(target)) {
                 // Try both A (IPv4) and AAAA (IPv6) records
-                let addrs = await dns.resolve4(target).catch(() => []);
-                if (!addrs.length) {
-                    addrs = await dns.resolve6(target).catch(() => []);
-                }
-                if (!addrs.length) return fail(res, `Cannot resolve ${target}`);
+                const addrs = await addressesOf(target);
+                if (!addrs.length) return noAddress(res, target);
                 ip = addrs[0];
             }
 
-            // dns.reverse() works for both IPv4 and IPv6
-            const hostnames = await dns.reverse(ip).catch(() => []);
+            // a reverse lookup works for both IPv4 and IPv6
+            const hostnames = await reverseDns(ip).catch(() => []);
             ok(res, { ip, hostnames, ptr: hostnames[0] || null });
         } catch (err) {
-            fail(res, err.message || 'Reverse DNS failed', 500);
+            failFrom(res, err, 'The DNS servers');
         }
     });
 
@@ -566,7 +642,8 @@ module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
             if (rdapType === 'domain' && !/^[^\s./]+(\.[^\s./]+)+$/u.test(target)) return fail(res, 'Enter a full domain name (like example.com) or an IP address');
             const r = await rdapLookup(rdapType, target);
 
-            if (!r.ok) return fail(res, r.status === 404 ? `No registration record for ${target}` : `RDAP lookup failed (${r.status})`, r.status >= 500 ? 502 : 404);
+            if (r.status === 404) return fail(res, `There is no registration record for ${target}. Check the spelling, or it may not be registered.`, 404, 'tools.net.no_record');
+            if (!r.ok) return fail(res, 'The registry would not give out this record. Try again later.', 502, 'tools.net.upstream_refused');
             const data = r.data;
             // Kept in the domain's history without holding the answer up (a failure only logs).
             if (rdapType === 'domain' && history) history.record(target, data).catch(() => {});
@@ -585,11 +662,12 @@ module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
                 nameservers: (data.nameservers || []).map(ns => ns.ldhName || ns.unicodeName),
                 port43: data.port43 || null,
                 links: (data.links || []).filter(l => l.rel === 'self' || l.rel === 'related').map(l => l.href),
+                ...(rdapType === 'ip' && { network: ipFacts(data) }),
             };
 
-            ok(res, { target, type: rdapType, summary, raw: data });
+            ok(res, { target, type: rdapType, summary, raw: data, ...(r.cachedAt && { cachedAt: r.cachedAt }) });
         } catch (err) {
-            fail(res, err.message || 'RDAP lookup failed', 500);
+            failFrom(res, err, 'The registry');
         }
     });
 
@@ -664,7 +742,7 @@ module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
                 chain,
             });
         } catch (err) {
-            failFrom(res, err, 'SSL check failed');
+            failFrom(res, err, whoOf(req.params.target || req.query.target));
         }
     });
 
@@ -710,7 +788,7 @@ module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
                 contentType: headers['content-type'] || null,
             });
         } catch (err) {
-            failFrom(res, err, 'Headers check failed');
+            failFrom(res, err, whoOf(req.params.target || req.query.target));
         }
     });
 
@@ -773,7 +851,7 @@ module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
                 ...(refused ? { stopped: refused } : {}),
             });
         } catch (err) {
-            failFrom(res, err, 'Redirect check failed');
+            failFrom(res, err, whoOf(req.params.target || req.query.target));
         }
     });
 
@@ -802,7 +880,7 @@ module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
 
             ok(res, { target, ip, ports: results });
         } catch (err) {
-            failFrom(res, err, 'Port check failed');
+            failFrom(res, err, whoOf(req.params.target || req.query.target));
         }
     });
 
@@ -829,7 +907,7 @@ module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
 
             ok(res, { target, ip, count, results: own.results, stats: own.stats, places: rows });
         } catch (err) {
-            failFrom(res, err, 'Ping failed');
+            failFrom(res, err, whoOf(req.params.target || req.query.target));
         }
     });
 
@@ -837,7 +915,7 @@ module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
     // Traceroute and MTR (from this server; net/trace.js)
     // ═══════════════════════════════════════════════════════════
 
-    for (const [endpoint, mode, what] of [['/trace', 'trace', 'Traceroute'], ['/mtr', 'mtr', 'MTR']]) {
+    for (const [endpoint, mode] of [['/trace', 'trace'], ['/mtr', 'mtr']]) {
         router.get(`${endpoint}/:target?`, async (req, res) => {
             try {
                 const target = parseTarget(req.params.target || req.query.target);
@@ -848,8 +926,8 @@ module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
                 ok(res, { target, ip: dest.address, family: net.isIP(dest.address), ...run });
             } catch (err) {
                 if (err && err.code === 'busy') { res.set('Retry-After', '10'); return fail(res, err.message, 503, 'busy'); }
-                if (err && (err.code === 'trace_timeout' || err.code === 'trace_failed' || err.code === 'trace_unavailable')) return fail(res, err.message, 502, err.code);
-                failFrom(res, err, `${what} failed`);
+                if (err && err.code === 'trace_timeout') return fail(res, 'The trace took too long and was stopped. Try again in a moment.', 502, err.code);
+                failFrom(res, err, whoOf(req.params.target || req.query.target));
             }
         });
     }
@@ -872,7 +950,7 @@ module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
                 (async () => {
                     let ip = target;
                     if (!isIP(target)) {
-                        const addrs = await dns.resolve4(target).catch(() => []);
+                        const addrs = await addressesOf(target, 4).catch(() => []);
                         if (addrs.length) ip = addrs[0]; else return null;
                     }
                     const data = await geoLookup(ip);
@@ -882,15 +960,9 @@ module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
                 // DNS
                 (async () => {
                     if (isIP(target)) return null;
-                    const records = {};
-                    for (const type of ['A', 'AAAA', 'MX', 'TXT', 'NS', 'CNAME']) {
-                        try {
-                            const resolver = new dns.Resolver();
-                            const methodMap = { A: 'resolve4', AAAA: 'resolve6', MX: 'resolveMx', TXT: 'resolveTxt', NS: 'resolveNs', CNAME: 'resolveCname' };
-                            records[type] = await resolver[methodMap[type]](target);
-                        } catch { records[type] = []; }
-                    }
-                    return records;
+                    const types = ['A', 'AAAA', 'MX', 'TXT', 'NS', 'CNAME'];
+                    const found = await Promise.all(types.map((type) => askDns(DNS_METHOD[type], target).catch(() => [])));
+                    return Object.fromEntries(types.map((type, i) => [type, found[i]]));
                 })(),
                 // RDAP
                 (async () => {
@@ -929,10 +1001,10 @@ module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
                 (async () => {
                     let ip = target;
                     if (!isIP(target)) {
-                        const addrs = await dns.resolve4(target).catch(() => []);
+                        const addrs = await addressesOf(target, 4).catch(() => []);
                         if (addrs.length) ip = addrs[0]; else return null;
                     }
-                    const hostnames = await dns.reverse(ip).catch(() => []);
+                    const hostnames = await reverseDns(ip).catch(() => []);
                     return { ip, hostnames };
                 })(),
             ]);
@@ -990,7 +1062,7 @@ module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
                 reverseDns: rdnsData,
             });
         } catch (err) {
-            fail(res, err.message || 'Lookup failed', 500);
+            failFrom(res, err, whoOf(req.params.target || req.query.target));
         }
     });
 
@@ -1000,8 +1072,8 @@ module.exports = function createNetRoutes(db, requireAuth, opts = {}) {
 
     const raw = (req) => String(req.params.target || req.query.target || '').trim();
     const host = (req) => { const t = parseTarget(raw(req)); if (!t) throw Object.assign(new Error('Please provide a domain or IP'), { status: 400 }); return t; };
-    const run = (label, fn) => async (req, res) => {
-        try { ok(res, await fn(req)); } catch (err) { failFrom(res, err, `${label} failed`); }
+    const run = (_label, fn) => async (req, res) => {
+        try { ok(res, await fn(req)); } catch (err) { failFrom(res, err, whoOf(raw(req))); }
     };
 
     router.get('/robots/:target?', run('robots.txt check', (req) => checks.robots(raw(req), { path: req.query.path, ua: req.query.ua })));

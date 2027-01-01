@@ -23,7 +23,7 @@ function placesFrom(raw) {
 const SHAPES = {
     'net.ping': (r, input) => {
         if (!r || typeof r !== 'object' || typeof r.ip !== 'string' || !isPublicAddress(r.ip) || !Array.isArray(r.results) || r.results.length !== input.count) return null;
-        const results = r.results.map((x, i) => (x && x.seq === i + 1 && Number.isFinite(x.ms) && x.ms >= 0 && x.ms <= 60000 && typeof x.status === 'string' && /^[A-Za-z_]{1,24}$/.test(x.status)
+        const results = r.results.map((x, i) => (x && x.seq === i + 1 && Number.isFinite(x.ms) && x.ms >= 0 && x.ms <= 60000 && typeof x.status === 'string' && /^[A-Za-z_][A-Za-z_ ]{0,23}$/.test(x.status)
             ? { seq: x.seq, ms: Math.round(x.ms), status: x.status } : null));
         return results.includes(null) ? null : { ip: r.ip, results, stats: pingStats(results) };
     },

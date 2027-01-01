@@ -3,6 +3,42 @@ const fs = require('node:fs');
 const { createRuntime, failure } = require('./runtime');
 const { sign, MAX_FRAME } = require('./protocol');
 const { createProbes } = require('./probes');
+const pieces = require('./pieces');
+// One connection to the gateway: jobs, cancels, and big files in pieces both ways.
+// One status message carries tools, probes, slots and the pieces version; a gateway takes what it knows of it.
+function serve(ws, runtime, { timeoutMs, probes = null } = {}) {
+    const send = m => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); };
+    const status = () => send({ type: 'status', ...runtime.status(), ...(probes && { probes: probes.kinds }) });
+    const link = pieces.createLink({ send, timeoutMs });
+    ws.on('message', async (raw, binary) => {
+        if (binary) return link.arrive(raw);
+        let m; try { m = JSON.parse(String(raw)); } catch { ws.close(); return; }
+        if (m.type === 'cancel') { link.drop(m.id); return runtime.cancel(m.id); }
+        if (m.type === 'done') return runtime.release(m.id);
+        if (m.type === 'pull') { // the gateway takes a piece of a big result
+            if (!pieces.valid(m) || m.side !== 1) return;
+            try { const data = await runtime.piece(m.id, m.file, m.piece); if (ws.readyState === 1) ws.send(pieces.frame(m.id, 1, m.file, m.piece, data)); } catch { /* the gateway pulls again or gives up */ }
+            return;
+        }
+        if (m.type !== 'job') return;
+        if (probes?.kinds.includes(m.jobType)) { // a network probe from where this node stands (probes.js), apart from the file slots
+            const reply = await probes.run(m.jobType, m.input).then(result => ({ ok: true, result }), err => ({ ok: false, error: err.code === 'worker.refused' ? 'worker.refused' : 'worker.fault' }));
+            send({ type: 'result', id: m.id, ...reply });
+            return;
+        }
+        // Only a gateway that takes pieces hears "received" and "sending" (an older one closes on them); they time the line.
+        const fresh = m.pieces === pieces.PIECE;
+        try {
+            const result = await runtime.run({ id: m.id, type: m.jobType, input: m.input, files: m.files, pieces: fresh,
+                pull: (file, n) => link.pull(m.id, 0, file, n), received: () => { if (fresh) send({ type: 'received', id: m.id }); } });
+            if (fresh) send({ type: 'sending', id: m.id });
+            send({ type: 'result', id: m.id, ok: true, result });
+        } catch (err) { send({ type: 'result', id: m.id, ok: false, ...failure(err) }); }
+        status();
+    });
+    ws.on('close', () => { link.drop(); runtime.cancelAll(); });
+    return { status, link };
+}
 async function main() {
     const dry = process.argv.includes('--dry-run');
     const gateway = new URL(process.env.TOOLS_GATEWAY || 'https://openvibe.tools');
@@ -33,36 +69,18 @@ async function main() {
     const WebSocket = require('../../gateway/node_modules/ws');
     const runtime = createRuntime({ slots: Number(process.env.TOOLS_WORKER_SLOTS || 2) });
     let ws, timer, retry, stopping = false;
-    const send = m => { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
     const probes = createProbes({ gateway });
-    // A node offers the probes beside its file tools; an older gateway ignores the field.
-    const status = () => send({ type: 'status', ...runtime.status(), probes: probes.kinds });
     function connect() {
         const endpoint = new URL('/api/v1/workers/connect', gateway); endpoint.protocol = 'wss:';
         ws = new WebSocket(endpoint, { headers: sign(token, id), maxPayload: MAX_FRAME, perMessageDeflate: false, handshakeTimeout: 15000 });
+        const { status } = serve(ws, runtime, { probes });
         ws.on('open', () => { status(); timer = setInterval(status, 15000); });
-        ws.on('message', async raw => {
-            let m; try { m = JSON.parse(String(raw)); } catch { ws.close(); return; }
-            if (m.type === 'cancel') return runtime.cancel(m.id);
-            if (m.type !== 'job') return;
-            const connection = ws;
-            if (probes.kinds.includes(m.jobType)) {
-                const reply = await probes.run(m.jobType, m.input).then(result => ({ ok: true, result }), err => ({ ok: false, error: err.code === 'worker.refused' ? 'worker.refused' : 'worker.fault' }));
-                if (ws === connection) send({ type: 'result', id: m.id, ...reply });
-                return;
-            }
-            try {
-                const result = await runtime.run({ id: m.id, type: m.jobType, input: m.input, files: m.files });
-                if (ws === connection) send({ type: 'result', id: m.id, ok: true, result });
-            } catch (err) { if (ws === connection) send({ type: 'result', id: m.id, ok: false, ...failure(err) }); }
-            status();
-        });
         ws.on('error', () => {}); // Never log a credential or server-supplied error.
-        ws.on('close', () => { runtime.cancelAll(); clearInterval(timer); if (!stopping) retry = setTimeout(connect, 5000); });
+        ws.on('close', () => { clearInterval(timer); if (!stopping) retry = setTimeout(connect, 5000); });
     }
     async function stop() { stopping = true; clearTimeout(retry); clearInterval(timer); ws?.terminate(); await runtime.close(); }
     process.once('SIGTERM', stop); process.once('SIGINT', stop);
     connect();
 }
 if (require.main === module) main().catch(() => { console.error('Tools worker could not start; check configuration and gateway availability.'); process.exitCode = 1; });
-module.exports = { main };
+module.exports = { main, serve };

@@ -5,7 +5,8 @@
 //
 //   engines   dev and text tools with a server engine (execution client, api true): in the gateway's
 //             engine pool (worker threads: the descriptor's timeoutMs terminates a runaway input, a heap
-//             limit applies), the same code the pages run. Cached for 10 minutes unless the spec says
+//             limit applies; an engine's STOPPED line says why, as the regex tester does), the same
+//             code the pages run. Cached for 10 minutes unless the spec says
 //             cacheTtlMs: 0 (random or time-dependent output).
 //   routes    the net tools and Open Graph (execution sync): the /api/net and /api/dev route that already
 //             answers the page, called in this process with the run's input as its query (spec.route),
@@ -163,6 +164,10 @@ function createGatewayRun(o) {
                     return await pool.run('run', { module: s.engines, name: s.spec.engine, input }, { timeoutMs: ctx.timeoutMs, signal: ctx.signal });
                 } catch (err) {
                     if (err.code === 'tools.busy') throw new Refusal(503, 'tools.busy', err.message, undefined, { 'Retry-After': String(err.retryAfter || 10) });
+                    if (err.code === 'tools.run.timeout') {
+                        const says = (require(s.engines).STOPPED || {})[s.spec.engine];   // e.g. the regex tester: why it was stopped
+                        if (says) err.message = says.replace('{s}', String(Math.round(ctx.timeoutMs / 1000)));
+                    }
                     throw err;
                 }
             }
