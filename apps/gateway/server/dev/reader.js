@@ -23,7 +23,7 @@ function metaContent(root, ...names) {
         const n = stack.pop();
         if (n.tag === 'meta') {
             const k = (n.attrs.name || n.attrs.property || '').toLowerCase();
-            if (wanted.has(k) && n.attrs.content && !found[k]) found[k] = collapse(decodeEntities(n.attrs.content));
+            if (wanted.has(k) && n.attrs.content && !found[k]) found[k] = collapse(n.attrs.content);
         }
         if (n.children) for (let i = n.children.length - 1; i >= 0; i--) stack.push(n.children[i]);
     }
@@ -35,7 +35,7 @@ function metaContent(root, ...names) {
 function absolute(href, baseUrl) {
     if (!href || /^\s*(javascript|data|mailto|tel|blob):/i.test(href)) return null;
     try {
-        const u = new URL(decodeEntities(href).trim(), baseUrl);
+        const u = new URL(href.trim(), baseUrl);
         if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
         if (u.username || u.password) return null;
         return u.href;
@@ -145,7 +145,7 @@ function readHtml(html, { baseUrl, format = 'markdown', maxChars = 20000 } = {})
         const whole = render(body, { baseUrl, markdown });
         if (whole.text.length > out.text.length) out = whole;
     }
-    if (!title) { const h1 = find(body, n => n.tag === 'h1'); if (h1) title = collapse(decodeEntities(rawText(h1))); }
+    if (!title) { const h1 = find(body, n => n.tag === 'h1'); if (h1) title = collapse(rawText(h1)); }
 
     let text = out.text;
     let truncated = false;

@@ -6,6 +6,7 @@
 //   • the walk keeps what the page kept: headings, emphasis, links, images, nested lists, code with its
 //     language, quotes, tables; scripts, styles, the <head> and javascript: links give nothing
 //   • named references are case-sensitive: &Eacute; is É, not é (main's page used DOMParser)
+//   • named-fractions: the whole table of the HTML standard, long names and legacy names with no ;
 //   • cells, rows and row groups left open end as a browser ends them (<td>a<td>b is two cells)
 //   • an unquoted value keeps its slash and the tag stays open: <a href=/docs/>Help</a> is the link Help
 //   • the reader (server/dev/reader.js) walks the same tree
@@ -94,6 +95,17 @@ const RICH = [
         assert.strictEqual(await run({ text: accents }), ACCENTS, 'the API keeps accented capitals');
         assert.strictEqual(page.P.html2md(accents), ACCENTS, 'the page gives the same');
 
+        // named-fractions: the whole named table of the HTML standard, as DOMParser read it on main's page:
+        // &frac13; is ⅓ like &#8531;, the long names are read, a legacy name needs no semicolon (but not
+        // before a letter, a digit or = in an attribute), and a name not in the table stays as written.
+        const fractions = '<p>&frac13; cup, &#8531; cup, &frac12; cup, &frac58; &CounterClockwiseContourIntegral; &NotSquareSupersetEqual; ' +
+            '&copy 2026 &notit; &Foo; &frac13 <a href="/q?a=1&copy=2&lang=en&frac12x=3">q</a> <img src="/i.png" alt="&frac13;&eacute"></p>';
+        const FRACTIONS = '\u2153 cup, \u2153 cup, \u00bd cup, \u215d \u2233 \u22e3 \u00a9 2026 \u00acit; &Foo; &frac13 ' +
+            '[q](/q?a=1&copy=2&lang=en&frac12x=3) ![\u2153\u00e9](/i.png)';
+        assert.strictEqual(await run({ text: fractions }), FRACTIONS, 'the API reads the whole table');
+        assert.strictEqual(page.P.html2md(fractions), FRACTIONS, 'the page gives the same');
+        assert.strictEqual(await run({ text: '<p>&frac13; cup</p>' }), '\u2153 cup', 'the review\'s input');
+
         // Cells, rows and row groups left open end as a browser ends them: <td>a.txt<td>2 KB is two cells, a
         // new <tr> ends the open row, <tbody> ends <thead>; a table nested in a cell keeps its own cells.
         const loose = '<table><thead><tr><th>Name<th>Size<tbody><tr><td>a.txt<td>2 KB<tr><td>b.txt<td><p>3 KB</table>';
@@ -129,6 +141,8 @@ const RICH = [
     const { readHtml } = require('../server/dev/reader');
     assert.strictEqual(readHtml('<main><h1>T</h1><p>x &amp; y</p></main>').text, '# T\n\nx & y');
     assert.strictEqual(readHtml('<main><h1>&Eacute;cole</h1><p>&Ccedil;a</p></main>').text, '# \u00c9cole\n\n\u00c7a', 'the reader keeps accented capitals');
+    const q = readHtml('<main><h1>&frac13; cup</h1><p><a href="/q?a=1&amp;copy=2&amp;amp;x">q</a></p></main>', { baseUrl: 'https://x.example/' });
+    assert.deepStrictEqual([q.title, q.text], ['\u2153 cup', '# \u2153 cup\n\n[q](https://x.example/q?a=1&copy=2&amp;x)'], 'the reader reads the table and decodes a value once');
     assert.strictEqual(readHtml('<main><table><tr><th>Name<th>Size<tr><td>a.txt<td>2 KB</table></main>').text, 'Name | Size\n\na.txt | 2 KB', 'the reader ends unclosed rows');
     console.log('HTML to Markdown by API: the example and a rich page run, the page gives the same answer with no DOM, deep nesting is flattened');
 })().catch((err) => { console.error(err); process.exit(1); });
