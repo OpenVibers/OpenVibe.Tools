@@ -1,6 +1,6 @@
 'use strict';
 const fs = require('node:fs');
-const { createRuntime } = require('./runtime');
+const { createRuntime, failure } = require('./runtime');
 const { sign, MAX_FRAME } = require('./protocol');
 async function main() {
     const dry = process.argv.includes('--dry-run');
@@ -46,7 +46,7 @@ async function main() {
             try {
                 const result = await runtime.run({ id: m.id, type: m.jobType, input: m.input, files: m.files });
                 if (ws === connection) send({ type: 'result', id: m.id, ok: true, result });
-            } catch (err) { if (ws === connection) send({ type: 'result', id: m.id, ok: false, error: err.code === 'worker.transfer_limit' ? 'worker.transfer_limit' : 'worker job failed' }); }
+            } catch (err) { if (ws === connection) send({ type: 'result', id: m.id, ok: false, ...failure(err) }); }
             status();
         });
         ws.on('error', () => {}); // Never log a credential or server-supplied error.
