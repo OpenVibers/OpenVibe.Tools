@@ -1,6 +1,7 @@
 'use strict';
 // ═══════════════════════════════════════════════════════════════
-// Logo.OpenVibe — the picture makers for the run API: logo, wordmark, title, badge and transparent.
+// Logo.OpenVibe — the picture makers for the run API: logo, wordmark, title, badge and transparent, and the
+// thumbnail and watermark makers, which draw over a picture of the caller's own (base64, measured before it is decoded).
 //
 // The same drawing as the pages: public/js/logo-engine.js (its render() and each page's fields → options,
 // E.makers) on a Node canvas (@napi-rs/canvas, Skia as in Chrome). These run in the gateway's engine
@@ -13,6 +14,7 @@
 const fs = require('fs');
 const path = require('path');
 const E = require('../public/js/logo-engine');
+const { detect, pictureSize } = require('../../_shared/guard/sniff');
 
 const FONTS_DIR = path.join(__dirname, '..', 'fonts');
 const MAX_SIDE = 4096;
@@ -20,7 +22,11 @@ const MAX_PIXELS = 8 * 1024 * 1024;
 const MAX_LINES = 6;
 // What the latin font files hold: printable ASCII and Latin-1, and a line break.
 const DRAWABLE = /^[\n\u0020-\u007e\u00a0-\u00ff]*$/;
-const MIME = { png: 'image/png', webp: 'image/webp' };
+const MIME = { png: 'image/png', webp: 'image/webp', jpeg: 'image/jpeg' };
+// A picture of the caller's own (the thumbnail's background, the picture to watermark): base64 in the input.
+const MAX_IMAGE_BYTES = 700 * 1024;
+const MAX_IMAGE_CHARS = 960000;   // its base64, with a data: URL prefix and line breaks
+const READS = ['image/png', 'image/jpeg', 'image/webp'];
 
 class PictureError extends Error {
     constructor(message) { super(message); this.status = 422; this.code = 'tools.input.invalid'; }
@@ -52,6 +58,34 @@ function limit(width, height) {
     if (width > MAX_SIDE || height > MAX_SIDE || width * height > MAX_PIXELS) {
         throw new PictureError(`The picture would be ${width} × ${height} pixels; the most is ${MAX_SIDE} a side and ${MAX_PIXELS / 1024 / 1024} million pixels. Use fewer letters a line or a smaller size.`);
     }
+}
+
+/**
+ * The caller's picture, decoded only once it is known to be small enough: the base64's length first, then the
+ * bytes, then the width and height from the file's header.
+ */
+async function ownPicture(image) {
+    const s = String(image);
+    if (s.length > MAX_IMAGE_CHARS) throw new PictureError(`The picture may be up to ${MAX_IMAGE_BYTES / 1024} KB.`);
+    const buf = Buffer.from(s.replace(/^data:[^,]*;base64,/, '').replace(/\s+/g, ''), 'base64');
+    if (buf.length > MAX_IMAGE_BYTES) throw new PictureError(`The picture is ${Math.round(buf.length / 1024)} KB; the most is ${MAX_IMAGE_BYTES / 1024} KB. Make it smaller.`);
+    const kind = detect(buf);
+    if (!kind || !READS.includes(kind.mime)) throw new PictureError('image is a PNG, JPEG or WebP picture as base64 (a data: URL is fine).');
+    const size = pictureSize(buf, kind.mime);
+    if (!size || !size.width || !size.height) throw new PictureError('The picture\'s size cannot be read: the file is cut short or damaged.');
+    limit(size.width, size.height);
+    if (!canvasLib) canvasLib = require('@napi-rs/canvas');
+    try { return await canvasLib.loadImage(buf); } catch { throw new PictureError('That picture could not be opened.'); }
+}
+
+function answer(canvas, format, name) {
+    const image = format === 'png' ? canvas.toBuffer(MIME.png) : canvas.toBuffer(MIME[format], 92);
+    return { data: { image: image.toString('base64'), mime: MIME[format], width: canvas.width, height: canvas.height, name: `${name}.${format}` } };
+}
+
+function drawable(label, t) {
+    const bad = [...t].find((c) => c === '\n' || !DRAWABLE.test(c));
+    if (bad) throw new PictureError(bad === '\n' ? `${label} is one line.` : `“${bad}” cannot be drawn: the fonts have Latin letters, digits and common signs only.`);
 }
 
 const slug = (t, n) => t.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase().slice(0, n);
@@ -94,6 +128,26 @@ const ENGINES = {
     }, (t) => `badge-${slug(t, 30)}`),
 };
 
+// The thumbnail: the page's fields (logo-engine.js thumbnail.defaults), over the caller's picture or a colour.
+ENGINES.thumbnail = async (input) => {
+    const f = { ...E.thumbnail.defaults, ...input };
+    drawable('text', f.text); drawable('subtitle', f.subtitle);
+    const image = input.image ? await ownPicture(input.image) : null;
+    face('Inter', 700);   // registers the subtitle's face (and loads the canvas library)
+    const canvas = canvasLib.createCanvas(1, 1);
+    await E.renderThumbnail(canvas, image, f, { title: face(f.font, 900), subtitle: face('Inter', 700) });
+    return answer(canvas, input.format || 'png', `thumbnail-${f.size}`);
+};
+// The watermark: the page's fields (logo-engine.js watermark.defaults) on the caller's picture, as big as it is.
+ENGINES.watermark = async (input) => {
+    const o = E.watermarkOptions(input);
+    drawable('text', o.text);
+    const image = await ownPicture(input.image);
+    const canvas = canvasLib.createCanvas(1, 1);
+    await E.renderWatermark(canvas, image, o.text, { ...o, face: face(o.font, 400) });
+    return answer(canvas, input.format || 'png', 'watermarked');
+};
+
 const LANES = Object.fromEntries(Object.keys(ENGINES).map((id) => [id, 'pictures']));
 
-module.exports = { ENGINES, LANES, MAX_SIDE, MAX_PIXELS, MAX_LINES, FONTS_DIR };
+module.exports = { ENGINES, LANES, MAX_SIDE, MAX_PIXELS, MAX_LINES, MAX_IMAGE_BYTES, MAX_IMAGE_CHARS, FONTS_DIR };

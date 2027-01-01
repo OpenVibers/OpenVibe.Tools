@@ -933,3 +933,46 @@ textarea.large {
 :is(.ctrl-row, .control-row) > input[type="range"] { min-width: 100px; }
 /* The space between a tool page's parts, as every other tool has it (this sheet's reset took it away). */
 .ovk-tool-head ~ :is(.ovk-tool-card, .ovk-tool-out--live, .ovk-family, .ovk-tool-folds, .ovk-tool-related) { margin-top: 14px; }
+
+/* ── Picture makers: what you make stays in view while you change it ── */
+/* Badge, title, transparent, watermark, thumbnail and the logo hub's preview (12-31 at 390 px on Badge: the picture was
+   below every setting, so nobody saw what a slider did). .maker holds .maker-view (the picture .maker-pic and its
+   Download row .maker-get) and .maker-set (the settings). A computer: the picture beside the settings, held under the
+   navbar while they scroll. A phone: the picture first, small and whole, held under the navbar while the settings scroll
+   under it, and Download at the bottom of the screen, where the thumb is. */
+.maker { --maker-nav: var(--ovnav-real-h, 52px); --maker-top: calc(var(--maker-nav) + 16px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 360px); grid-template-areas: "view set"; gap: 24px; align-items: start; min-width: 0; }
+/* The navbar steps away while one reads down a phone page (html.ov-nav-hidden): the picture takes its place. */
+html.ov-nav-hidden .maker { --maker-nav: 0px; }
+.maker-view { grid-area: view; position: sticky; top: var(--maker-top); z-index: 2; transition: top var(--ov-dur-3, .32s) var(--ov-ease-out, ease); display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.maker-set { grid-area: set; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.maker .maker-pic { margin: 0; }
+.maker .maker-pic canvas { max-height: calc(100vh - var(--maker-top) - 160px); object-fit: contain; }
+.maker .maker-get { display: flex; flex-wrap: wrap; flex-direction: row; gap: 8px; justify-content: center; margin: 0; }
+/* Rows keep the same space between them whatever is hidden: the group's gap, not each row's margin (Badge's Padding row
+   stuck to the shape buttons when the hidden Radius row took its margin away). */
+.maker :is(.ctrl-group, .control-group) { display: flex; flex-direction: column; gap: 12px; }
+.maker :is(.ctrl-group, .control-group) > * { margin: 0; }
+/* A chosen button says so with a mark and its weight, not its colour alone; aria-pressed comes from shared.js. */
+.maker :is(.shape-pill, .preset-btn, .pos-btn, .size-pill) { font-size: 0.8rem; }
+.maker [aria-pressed="true"] { font-weight: 700; box-shadow: inset 0 0 0 1px var(--accent); }
+.maker [aria-pressed="true"]::before { content: "\2713"; margin-right: 4px; }
+@media (pointer: coarse) {
+    .maker :is(.shape-pill, .preset-btn, .pos-btn, .size-pill) { min-height: 44px; }
+    .maker .quick-color { width: 44px; height: 44px; }
+    .maker input[type="color"] { min-width: 44px; min-height: 44px; }
+    .maker input[type="range"] { min-height: 44px; }
+    .maker label:has(> input[type="checkbox"]) { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+}
+@media (max-width: 768px) {
+    .maker { --maker-pic-h: 150px; display: flex; flex-direction: column; align-items: stretch; gap: 16px; }
+    .maker-view { display: contents; }
+    .maker .maker-pic { order: -1; position: sticky; top: var(--maker-nav); z-index: 3; transition: top var(--ov-dur-3, .32s) var(--ov-ease-out, ease); display: flex; align-items: center; justify-content: center;
+        height: var(--maker-pic-h); min-height: 0; padding: 8px; background-color: var(--bg-secondary); box-shadow: var(--shadow); }
+    .maker .maker-pic canvas { width: auto; height: auto; max-width: 100%; max-height: 100%; }
+    .maker .maker-get { order: 99; position: sticky; bottom: 0; z-index: 3; padding: 8px 0 calc(8px + env(safe-area-inset-bottom, 0px)); background-color: var(--bg-secondary); }
+    .maker .maker-get .btn { flex: 1 1 auto; width: auto; justify-content: center; }
+    /* A field that takes the focus scrolls to below the picture and above Download, and while one types (the keyboard is
+       open) Download leaves the bottom of the screen to the field. */
+    html:has(.maker) { scroll-padding-top: calc(var(--ovnav-real-h, 52px) + var(--maker-pic-h, 150px) + 16px); scroll-padding-bottom: 80px; }
+    .maker:has(:is(input:not([type="range"]):not([type="color"]), textarea):focus) .maker-get { position: static; }
+}

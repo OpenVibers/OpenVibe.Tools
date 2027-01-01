@@ -20,17 +20,15 @@
     <link rel="stylesheet" href="/shared/ov-upload.css">
     <script src="/shared/theme-loader.js" defer></script>
     <style>
-        .thumb-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 2rem; align-items: start; }
         .thumb-preview { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
         .thumb-canvas-wrap { position: relative; width: 100%; aspect-ratio: 16/9; background: #0b0c12; display: flex; align-items: center; justify-content: center; }
         .thumb-canvas-wrap canvas { width: 100%; height: 100%; display: block; }
         .thumb-canvas-wrap .placeholder { position: absolute; color: var(--text-muted); text-align: center; pointer-events: none; }
         .thumb-canvas-wrap .placeholder i { font-size: 3rem; display: block; margin-bottom: .75rem; color: var(--border); }
         .thumb-actions { padding: 1rem 1.25rem; display: flex; gap: .75rem; border-top: 1px solid var(--border); }
-        .thumb-controls { display: flex; flex-direction: column; gap: 1rem; }
         .ctrl-group { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.15rem; }
         .ctrl-group h3 { margin: 0 0 .75rem; color: var(--accent); font-size: .9rem; }
-        .ctrl-row { display: flex; gap: .75rem; align-items: center; margin-bottom: .6rem; }
+        .ctrl-row { display: flex; gap: .75rem; align-items: center; }
         .ctrl-row label { min-width: 70px; font-size: .82rem; color: var(--text-secondary); }
         .ctrl-row select, .ctrl-row input[type="text"] { flex: 1; min-width: 0; }
         .ctrl-row input[type="color"] { width: 36px; height: 30px; border: 1px solid var(--border); background: var(--bg-secondary); border-radius: 8px; cursor: pointer; padding: 2px; }
@@ -39,7 +37,6 @@
         .size-pills { display: flex; gap: .4rem; flex-wrap: wrap; }
         .size-pill { padding: .35rem .7rem; border-radius: 16px; border: 1px solid var(--border); background: var(--bg-tertiary); color: var(--text-secondary); font-size: .75rem; cursor: pointer; transition: all var(--ov-dur-2, .15s); }
         .size-pill:hover, .size-pill.active { border-color: var(--accent); color: var(--accent); background: rgba(192,150,92,0.1); }
-        @media (max-width: 768px) { .thumb-layout { grid-template-columns: minmax(0, 1fr); } }
     </style>
 </head>
 <body>
@@ -49,27 +46,25 @@
             <p class="subtitle">Create eye-catching stream and video thumbnails with bold text overlays.</p>
         </div>
 
-        <div class="thumb-layout">
-            <div>
-                <div class="thumb-preview">
-                    <div class="thumb-canvas-wrap" id="canvasWrap">
+        <div class="maker">
+                <div class="thumb-preview maker-view">
+                    <div class="thumb-canvas-wrap maker-pic" id="canvasWrap">
                         <canvas id="canvas" width="1280" height="720"></canvas>
                     </div>
-                    <div class="thumb-actions">
+                    <div class="thumb-actions maker-get">
                         <button class="btn btn-primary" onclick="dl('png')"><i class="fas fa-download"></i> PNG</button>
                         <button class="btn btn-secondary" onclick="dl('webp')"><i class="fas fa-download"></i> WebP</button>
                         <button class="btn btn-ghost" onclick="dl('jpeg')"><i class="fas fa-download"></i> JPEG</button>
                     </div>
                 </div>
-            </div>
 
-            <div class="thumb-controls">
+            <div class="maker-set">
                 <div class="ctrl-group">
                     <h3><i class="fas fa-image"></i> Background</h3>
                     <div id="backgroundPicker"></div>
                     <p class="subtitle">PNG, JPG, WebP or another image · up to 20 MB. Your image stays in this browser.</p>
                     <p id="backgroundError" role="alert" hidden></p>
-                    <div class="ctrl-row" style="margin-top: .75rem;">
+                    <div class="ctrl-row">
                         <label>BG Color</label>
                         <input type="color" id="bgColor" value="#0b0c12">
                     </div>
@@ -128,15 +123,21 @@
         OpenVibeUI.initPage();
         const E = LogoOpenVibeEngine;
         const canvas = document.getElementById('canvas');
-        const ctx = canvas.getContext('2d');
         let bgImg = null;
         let outW = 1280, outH = 720;
 
         // Populate fonts
         const fontSel = document.getElementById('titleFont');
-        const boldFonts = ['Bangers', 'Bebas Neue', 'Anton', 'Black Ops One', 'Impact', 'Oswald', 'Montserrat', 'Alfa Slab One', 'Bungee', 'Luckiest Guy', 'Concert One', 'Staatliches'];
-        const allFonts = [...new Set([...boldFonts, ...E.fonts])];
-        allFonts.forEach(f => { const o = document.createElement('option'); o.value = f; o.textContent = f; if (f === 'Bangers') o.selected = true; fontSel.appendChild(o); });
+        E.thumbnail.fonts.forEach(f => { const o = document.createElement('option'); o.value = f; o.textContent = f; if (f === 'Bangers') o.selected = true; fontSel.appendChild(o); });
+
+        // The page's fields, as the run API takes them: the engine draws both (logo-engine.js renderThumbnail).
+        const val = (id) => document.getElementById(id).value;
+        const fields = () => ({
+            size: `${outW}x${outH}`, background: val('bgColor'), darken: +val('darken'),
+            text: val('titleText'), font: fontSel.value, fontSize: +val('titleSize'), color: val('titleColor'),
+            strokeColor: val('titleStroke'), strokeWidth: +val('titleStrokeW'), y: +val('titleY'),
+            subtitle: val('subText'), subtitleSize: +val('subSize'), subtitleColor: val('subColor'),
+        });
 
         // Size pills
         document.querySelectorAll('.size-pill').forEach(btn => {
@@ -173,79 +174,11 @@
             onRemove: () => { bgImg = null; renderThumb(); }
         });
 
-        async function renderThumb() {
-            canvas.width = outW;
-            canvas.height = outH;
-            ctx.clearRect(0, 0, outW, outH);
+        // One drawing at a time, in the order asked: the last one shows the fields as they are now.
+        let drawn = Promise.resolve();
+        function renderThumb() { const f = fields(), img = bgImg; return (drawn = drawn.catch(() => {}).then(() => E.renderThumbnail(canvas, img, f))); }
 
-            // Background
-            if (bgImg) {
-                // Cover-fit the image
-                const ir = bgImg.width / bgImg.height;
-                const cr = outW / outH;
-                let sw, sh, sx, sy;
-                if (ir > cr) { sh = bgImg.height; sw = sh * cr; sx = (bgImg.width - sw) / 2; sy = 0; }
-                else { sw = bgImg.width; sh = sw / cr; sx = 0; sy = (bgImg.height - sh) / 2; }
-                ctx.drawImage(bgImg, sx, sy, sw, sh, 0, 0, outW, outH);
-                // Darken overlay
-                const darken = +document.getElementById('darken').value / 100;
-                if (darken > 0) { ctx.fillStyle = `rgba(0,0,0,${darken})`; ctx.fillRect(0, 0, outW, outH); }
-            } else {
-                ctx.fillStyle = document.getElementById('bgColor').value;
-                ctx.fillRect(0, 0, outW, outH);
-            }
-
-            // Title text
-            const titleText = document.getElementById('titleText').value;
-            if (titleText) {
-                const titleFont = fontSel.value;
-                const titleSize = +document.getElementById('titleSize').value;
-                const titleYPct = +document.getElementById('titleY').value / 100;
-                await E.loadFont(titleFont);
-                ctx.font = `900 ${titleSize}px "${titleFont}", sans-serif`;
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-
-                const x = outW / 2;
-                const y = outH * titleYPct;
-
-                // Stroke
-                const strokeW = +document.getElementById('titleStrokeW').value;
-                if (strokeW > 0) {
-                    ctx.strokeStyle = document.getElementById('titleStroke').value;
-                    ctx.lineWidth = strokeW;
-                    ctx.lineJoin = 'round';
-                    ctx.strokeText(titleText, x, y);
-                }
-
-                ctx.fillStyle = document.getElementById('titleColor').value;
-                ctx.fillText(titleText, x, y);
-            }
-
-            // Subtitle
-            const subText = document.getElementById('subText').value;
-            if (subText) {
-                const subSize = +document.getElementById('subSize').value;
-                ctx.font = `700 ${subSize}px "Inter", sans-serif`;
-                ctx.fillStyle = document.getElementById('subColor').value;
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                const titleYPct = +document.getElementById('titleY').value / 100;
-                const titleSize = +document.getElementById('titleSize').value;
-                ctx.fillText(subText, outW / 2, outH * titleYPct + titleSize * 0.7);
-            }
-
-            ctx.textAlign = 'start';
-        }
-
-        function dl(fmt) {
-            const mt = { png: 'image/png', webp: 'image/webp', jpeg: 'image/jpeg' };
-            const url = canvas.toDataURL(mt[fmt] || 'image/png', 0.92);
-            const link = document.createElement('a');
-            link.download = `thumbnail-${outW}x${outH}.${fmt}`;
-            link.href = url;
-            link.click();
-        }
+        function dl(fmt) { E.download(canvas, `thumbnail-${outW}x${outH}.${fmt}`, fmt); }
 
         function updateVals() {
             ['titleSize', 'titleStrokeW', 'subSize'].forEach(id => {

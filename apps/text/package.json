@@ -8,7 +8,7 @@
     "start": "node server/index.js",
     "dev": "NODE_ENV=development node server/index.js"
   },
-  "openvibeToolsShared": "^1.2.0",
+  "openvibeToolsShared": "^1.5.0",
   "dependencies": {
     "@napi-rs/canvas": "^1.2.1",
     "express": "^4.18.2",
@@ -20,8 +20,8 @@
     "pg": "^8.23.0",
     "express-rate-limit": "^7.1.5",
     "dotenv": "^16.3.1",
-    "openvibe-sdk": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.sdk/archive/v0.266.0.tar.gz",
-    "openvibe-shared": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.shared/archive/v4.590.0.tar.gz"
+    "openvibe-sdk": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.sdk/archive/v0.272.0.tar.gz",
+    "openvibe-shared": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.shared/archive/v4.598.0.tar.gz"
   },
   "license": "MIT"
 }

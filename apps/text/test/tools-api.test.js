@@ -42,12 +42,12 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-text-api-'));
         assert.ok(list.count >= 22, `the text tools are advertised (${list.count})`);
         const byId = new Map(list.tools.map((d) => [d.id, d]));
         for (const id of ['count', 'fancy', 'morse', 'compare']) assert.ok(byId.has(id), `${id} is in the registry`);
-        // A tool the API runs names its run route; a page-only tool (the thumbnail maker, a picture of your own) does not.
+        // A tool the API runs names its run route; every text tool has one now (the peso converter was the last).
         assert.deepStrictEqual(byId.get('count').run, { method: 'POST', path: '/api/v1/tools/count/run', job: null });
         assert.strictEqual(byId.get('count').api, true);
         assert.strictEqual(byId.get('count').execution, 'client');
-        assert.strictEqual(byId.get('thumbnail').api, false, 'the thumbnail maker has no API');
-        assert.strictEqual(byId.get('thumbnail').run, null);
+        assert.deepStrictEqual(list.tools.filter((d) => !d.api).map((d) => d.id), [], 'no text tool is page-only');
+        assert.deepStrictEqual(byId.get('peso').run, { method: 'POST', path: '/api/v1/tools/peso/run', job: null }, 'the peso converter has an API');
         assert.deepStrictEqual(byId.get('logo').run, { method: 'POST', path: '/api/v1/tools/logo/run', job: null }, 'the logo maker has');
         for (const d of list.tools.filter((t) => t.api)) {
             assert.ok(d.run && d.run.path === `/api/v1/tools/${d.id}/run`, `${d.id}: an API tool names its run path`);
@@ -60,7 +60,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-text-api-'));
         // A filter narrows the list; a bad filter value is a 400 problem+json.
         r = await call('/api/v1/tools?api=false');
         assert.strictEqual(r.status, 200);
-        assert.ok(r.body.count > 0 && r.body.tools.every((d) => d.api === false), 'api=false answers only page-only tools');
+        assert.deepStrictEqual([r.body.count, r.body.tools], [0, []], 'api=false answers the page-only tools: none here');
         r = await call('/api/v1/tools?status=bogus');
         assert.strictEqual(r.status, 400);
         assert.match(r.headers.get('content-type') || '', /application\/problem\+json/);

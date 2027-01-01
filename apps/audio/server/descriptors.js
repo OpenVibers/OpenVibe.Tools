@@ -103,6 +103,8 @@ function tool(id, extra = {}) {
 }
 
 const IDS = ['mp3', 'wav', 'flac', 'ogg', 'm4a', 'opus', 'aac', 'wma', 'aiff', 'ac3', 'extract', 'trim', 'merge', 'ringtone', 'speed', 'pitch', 'reverse', 'normalize', 'noise', 'silence', 'vocal', 'fade', 'loop', 'bass', 'equalizer', 'compressor', 'podcast', 'voice', 'echo', 'reverb', 'chorus', 'distortion', 'bitcrusher', 'stereo', 'waveform', 'metadata'];
-const SPECS = IDS.map(id => tool(id));
+// An example runs as it stands (gateway/test/every-example.test.js): the metadata editor writes a tag, so its example names one.
+const EXAMPLES = { metadata: { input: { title: 'My song', artist: 'OpenVibe' } } };
+const SPECS = IDS.map(id => tool(id, EXAMPLES[id] ? { example: EXAMPLES[id] } : {}));
 
 module.exports = { SPECS, FORMAT_MIME, ACCEPT, AUDIO_ACCEPT, MAX_BYTES, TIMEOUT_MS, MAX_SECONDS };

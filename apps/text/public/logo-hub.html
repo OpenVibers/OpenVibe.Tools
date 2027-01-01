@@ -33,18 +33,24 @@
 
     <div class="container">
         <!-- Quick preview -->
-        <div class="tool-section" style="max-width: 700px; margin: 0 auto 40px;">
+        <div class="tool-section" style="max-width: 1000px; margin: 0 auto 40px;">
             <h2><i class="fas fa-eye"></i> Quick Preview</h2>
+            <div class="maker">
+            <div class="maker-set">
             <div class="input-group">
                 <input type="text" id="quickInput" value="Logo.OpenVibe" placeholder="Type your text...">
             </div>
             <div class="preset-grid" id="presetGrid"></div>
-            <div class="canvas-preview">
+            </div>
+            <div class="maker-view">
+            <div class="canvas-preview maker-pic">
                 <canvas id="previewCanvas"></canvas>
             </div>
-            <div class="btn-row" style="justify-content: center; margin-top: 16px;">
+            <div class="btn-row maker-get">
                 <button class="btn btn-primary" onclick="downloadPreview()"><i class="fas fa-download"></i> Download PNG</button>
-                <a href="https://title.openvibe.tools" class="btn btn-secondary"><i class="fas fa-expand"></i> Open Full Editor</a>
+                <a href="https://title.openvibe.tools" class="btn btn-secondary"><i class="fas fa-expand"></i> Full editor</a>
+            </div>
+            </div>
             </div>
         </div>
 
