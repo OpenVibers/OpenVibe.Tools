@@ -310,7 +310,9 @@ const domainHistory = require('./net/history').createDomainHistory({ db: toolsDb
 // NET_IPINFO_TOKEN; Live asks it which networks its streamers broadcast from, and no address leaves the machine.
 const ipLite = require('./net/ip-lite').createIpLite({ dataDir: require('path').resolve(__dirname, '..', process.env.DATA_DIR || 'data'), token: () => process.env.NET_IPINFO_TOKEN || '' });
 if (process.env.NODE_ENV !== 'test') ipLite.start();
-const netRouter = createNetRoutes(null, requireAuth, { guard, history: domainHistory, ipLite });
+// Ping from several places (workers/places.js): the server and every official node named in TOOLS_PROBE_PLACES.
+const probePlaces = require('./workers/places').createPlaces({ hub: workerHub });
+const netRouter = createNetRoutes(null, requireAuth, { guard, history: domainHistory, ipLite, places: probePlaces });
 app.use('/api/v1/domains', actorLimits.backstop('tools.tool.run'), require('./net/history-routes').createDomainHistoryRoutes({ history: domainHistory }));
 const devRouter = createDevRoutes(null, requireAuth, { guard });
 

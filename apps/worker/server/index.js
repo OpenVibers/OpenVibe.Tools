@@ -2,6 +2,7 @@
 const fs = require('node:fs');
 const { createRuntime, failure } = require('./runtime');
 const { sign, MAX_FRAME } = require('./protocol');
+const { createProbes } = require('./probes');
 async function main() {
     const dry = process.argv.includes('--dry-run');
     const gateway = new URL(process.env.TOOLS_GATEWAY || 'https://openvibe.tools');
@@ -33,7 +34,9 @@ async function main() {
     const runtime = createRuntime({ slots: Number(process.env.TOOLS_WORKER_SLOTS || 2) });
     let ws, timer, retry, stopping = false;
     const send = m => { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
-    const status = () => send({ type: 'status', ...runtime.status() });
+    const probes = createProbes({ gateway });
+    // A node offers the probes beside its file tools; an older gateway ignores the field.
+    const status = () => send({ type: 'status', ...runtime.status(), probes: probes.kinds });
     function connect() {
         const endpoint = new URL('/api/v1/workers/connect', gateway); endpoint.protocol = 'wss:';
         ws = new WebSocket(endpoint, { headers: sign(token, id), maxPayload: MAX_FRAME, perMessageDeflate: false, handshakeTimeout: 15000 });
@@ -43,6 +46,11 @@ async function main() {
             if (m.type === 'cancel') return runtime.cancel(m.id);
             if (m.type !== 'job') return;
             const connection = ws;
+            if (probes.kinds.includes(m.jobType)) {
+                const reply = await probes.run(m.jobType, m.input).then(result => ({ ok: true, result }), err => ({ ok: false, error: err.code === 'worker.refused' ? 'worker.refused' : 'worker.fault' }));
+                if (ws === connection) send({ type: 'result', id: m.id, ...reply });
+                return;
+            }
             try {
                 const result = await runtime.run({ id: m.id, type: m.jobType, input: m.input, files: m.files });
                 if (ws === connection) send({ type: 'result', id: m.id, ok: true, result });

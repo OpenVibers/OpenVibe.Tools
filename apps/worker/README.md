@@ -21,6 +21,12 @@ The id above is a placeholder, not a credential. The installer copies the creden
 
 4. Check `systemctl status openvibe-tools-worker` and confirm the worker appears with free slots in the owner console. Enable routing there when ready. Default order is home, then host. Drain before planned maintenance. A failure that is the person's own (an unreadable file, a bad option) comes back with the tool's code and sentence, as from the host; any other failure (a disconnect, a missing program, a full disk, a crash, a timeout) goes once to another worker and then to the host before anybody sees an error.
 
+## Probes from this place
+
+A node also runs the ping (and the latency test, which is ten pings) beside the server, so the page and the API show one row a place. The gateway only asks a node when the operator gave that worker id place words in the gateway's `TOOLS_PROBE_PLACES`, e.g. `{"wrk_…":"Seattle area"}`; unset, no node probes. `TOOLS_PROBE_HOST_PLACE` names the server's row (default "OpenVibe server"). Rows carry only those words and the numbers: never a worker's id, label, location, address or host name.
+
+On the node the name is resolved there, then the same egress guard runs on every answer: private, shared (100.64/10), link-local, loopback, multicast and ULA addresses are refused, and so are the node's own addresses (each interface, the public IPv4 and IPv6 the gateway sees, asked of the My IP tool, and for IPv6 the whole /48 around them) and its default gateways. Until the node knows its public IPv4 it refuses every probe. Only the checked address is dialled, outbound. The person's sign-in rule and limits are checked once on the gateway, for all places together.
+
 ## Updates and maintenance
 
 `openvibe-tools-worker-update.timer` checks daily, with a randomized delay. It reads the deployed gateway's `/release.json`, resolves that revision to an immutable commit of OpenVibers/OpenVibe.Tools, installs dependencies in a new release directory and checks the dry channel before switching the `current` symlink. The previous release is retained; a failed service restart restores it. The installer serializes updates with a lock. No git checkout or repository credential is needed.

@@ -3,6 +3,8 @@ const crypto = require('node:crypto');
 const MAX_BYTES = 16 * 1024 * 1024;
 const MAX_FRAME = 48 * 1024 * 1024;
 const TYPES = ['img.process', 'docs.process', 'audio.process'];
+// Network probes a node runs from where it stands (probes.js). Sent apart from TYPES, so an older gateway ignores them.
+const PROBES = ['net.ping'];
 const hash = token => crypto.createHash('sha256').update(token).digest('hex');
 const signature = (key, id, timestamp, nonce) => crypto.createHmac('sha256', key).update(`${id}\n${timestamp}\n${nonce}`).digest('hex');
 function sign(token, id) {
@@ -30,4 +32,4 @@ function problem(p) {
     if (typeof p.detail !== 'string' || !p.detail.trim() || p.detail.length > 500 || /[\u0000-\u001f\u007f]/.test(p.detail)) return null;
     return { status: p.status, code: p.code, detail: p.detail };
 }
-module.exports = { MAX_BYTES, MAX_FRAME, TYPES, hash, sign, verify, bytes, problem };
+module.exports = { MAX_BYTES, MAX_FRAME, TYPES, PROBES, hash, sign, verify, bytes, problem };

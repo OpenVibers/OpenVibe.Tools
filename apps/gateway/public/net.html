@@ -1335,13 +1335,25 @@
             title: 'Ping test', badge: { text: s.loss ? `${s.loss}% loss` : 'Reachable', tone: s.loss ? 'warn' : 'ok' },
             rows: [['Target', `${data.target} (${data.ip})`], ['Average', s.avg != null ? `${s.avg} ms` : ''], ['Best', s.min != null ? `${s.min} ms` : ''], ['Worst', s.max != null ? `${s.max} ms` : ''], ['Loss', s.loss != null ? `${s.loss}%` : '']],
             next: [nextTool('traceroute', 'Traceroute', data.target), nextTool('port', 'Port checker', data.target)],
-            body: table + rawFold(data),
+            body: pingPlaces(data.places) + table + rawFold(data),
         });
+    }
+
+    // One row a place (the server, then each OpenVibe node), and a line when the places reached different addresses.
+    function pingPlaces(places) {
+        if (!Array.isArray(places) || places.length < 2) return '';
+        const rows = places.map((p) => {
+            const s = p.stats || {};
+            return { place: p.on === 'node' ? `${p.place} · OpenVibe node` : p.place, avg: p.ok ? `${s.avg} ms` : '', loss: p.ok ? `${s.loss}%` : '', ip: p.ok ? p.ip : p.error };
+        });
+        const table = answerTable([{ key: 'place', label: 'From', primary: true }, { key: 'avg', label: 'Average' }, { key: 'loss', label: 'Loss' }, { key: 'ip', label: 'Reached' }], rows, 'From each place');
+        const ips = [...new Set(places.filter((p) => p.ok).map((p) => p.ip))];
+        return table + (ips.length > 1 ? `<p class="ovk-muted">The places reached different addresses: ${ips.map(esc).join(', ')}.</p>` : '');
     }
 
     function answerTrace(data, full) {
         const hops = data.hops || [];
-        const cols = [{ key: 'hop', label: '#', primary: true, num: true }, { key: 'host', label: 'Host' }, { key: 'asn', label: 'Network' }, { key: 'loss', label: 'Loss', num: true }, { key: 'best', label: 'Best', num: true }, { key: 'avg', label: 'Avg', num: true }, { key: 'worst', label: 'Worst', num: true }];
+        const cols = [{ key: 'hop', label: '#', primary: true, num: true }, { key: 'host', label: 'Host' }, { key: 'asn', label: 'Network' }, { key: 'loss', label: 'Loss' }, { key: 'best', label: 'Best' }, { key: 'avg', label: 'Avg' }, { key: 'worst', label: 'Worst' }];
         const table = answerTable(cols, hops.map((h) => ({ hop: h.hop, host: h.host ? `${h.host}${h.ip ? ` (${h.ip})` : ''}` : (h.ip || 'no reply'), asn: h.asn || '', loss: h.loss == null ? '' : `${h.loss}%`, best: h.best == null ? '' : `${h.best}ms`, avg: h.avg == null ? '' : `${h.avg}ms`, worst: h.worst == null ? '' : `${h.worst}ms` })), full ? 'MTR report' : 'Route');
         showAnswer({
             title: full ? 'MTR report' : 'Route', badge: { text: data.reached ? 'Reached' : 'Not reached', tone: data.reached ? 'ok' : 'warn' },

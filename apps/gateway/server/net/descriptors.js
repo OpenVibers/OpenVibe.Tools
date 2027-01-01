@@ -56,7 +56,11 @@ const OUTPUT = {
     '/rdap': out({ target: S, type: { enum: ['domain', 'ip'] }, summary: O, raw: O }, ['target', 'summary']),
     '/dns': out({ target: S, server: S, records: { type: 'object', description: 'answers by record type' } }, ['target', 'records']),
     '/dnsprop': out({ target: S, type: S, resolvers: A, agree: B, answered: I, majority: nul(O) }, ['target', 'resolvers']),
-    '/ping': out({ target: S, ip: S, count: I, results: A, stats: out({ min: { type: 'number' }, max: { type: 'number' }, avg: { type: 'number' }, loss: { type: 'number' } }) }, ['target', 'stats']),
+    '/ping': out({
+        target: S, ip: S, count: I, results: A, stats: out({ min: { type: 'number' }, max: { type: 'number' }, avg: { type: 'number' }, loss: { type: 'number' } }),
+        // One row a place: the server first, then every official node (workers/places.js); `ip` is what that place reached.
+        places: { type: 'array', items: out({ place: S, on: { type: 'string', enum: ['server', 'node'] }, ok: B, ip: S, results: A, stats: O, error: S }, ['place', 'on', 'ok']) },
+    }, ['target', 'stats']),
     '/trace': out({ target: S, ip: S, family: I, reached: B, probes: I, hops: { type: 'array', items: out({ hop: I, ip: nul(S), host: nul(S), asn: nul(S), loss: nul({ type: 'number' }), sent: I, last: nul({ type: 'number' }), avg: nul({ type: 'number' }), best: nul({ type: 'number' }), worst: nul({ type: 'number' }), stdev: nul({ type: 'number' }) }) } }, ['target', 'ip', 'hops']),
     '/mtr': out({ target: S, ip: S, family: I, reached: B, probes: I, hops: A }, ['target', 'ip', 'hops']),
     '/reputation': out({ target: S, kind: { enum: ['ip', 'domain'] }, domain: S, score: I, grade: { enum: ['good', 'fair', 'poor'] }, findings: { type: 'array', items: out({ check: S, status: { enum: ['good', 'warn', 'bad', 'info'] }, detail: S, cost: I }) }, blacklist: nul(O) }, ['target', 'score', 'findings']),
