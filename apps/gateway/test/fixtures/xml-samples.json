@@ -168,5 +168,7 @@
 {"xml": "<?xml version=\"1.0\"encoding=\"UTF-8\"?><a/>", "ok": false},
 {"xml": "<?xml ?><a/>", "ok": false},
 {"xml": "<?xml version = '1.0' encoding='latin1' standalone='no' ?><a/>", "ok": true},
-{"xml": "<?xml version=\"1.1\"?><a/>", "ok": true}
+{"xml": "<?xml version=\"1.1\"?><a/>", "ok": true},
+  {"xml": "<!DOCTYPE r [<!ATTLIST r xmlns:p CDATA \"urn:p\">]><r><p:b/></r>", "ok": true},
+  {"xml": "<!DOCTYPE r [<!ATTLIST r xmlns:q CDATA \"urn:q\">]><r><p:b/></r>", "ok": false}
 ]

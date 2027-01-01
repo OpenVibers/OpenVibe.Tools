@@ -6,7 +6,7 @@
 //   - two quick runs of a minifier add Terser's <script> once;
 //   - a webhook request's method and headers are shown as text (a sender's markup never becomes the page's);
 //   - the regex tester counts right at 999, 1000 and 1001 matches: past the cap of 1000 (the API's too) it says "The first
-//     1,000 of more matches", never the cap as the total; the XML minifier accepts and refuses the 50 samples of
+//     1,000 of more matches", never the cap as the total; the XML minifier accepts and refuses the 52 samples of
 //     fixtures/xml-samples.json as Chrome's DOMParser did, and gives what the run API gives.
 //   node apps/gateway/test/dev-runtime.test.js
 const assert = require('assert');
@@ -122,7 +122,7 @@ const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) 
     assert.deepStrictEqual(count(1001), ['The first 1,000 of more matches', 1000], '1001 matches: the first 1000 marked, and it says there are more');
     assert.match(rx.eval("P.regex('a','x','a'.repeat(1001)+'b')").html, /a<\/span>ab<\/div>/, 'the text past the cap is shown, not marked');
     assert.deepStrictEqual(count(1), ['1 match found', 1]);
-    // ── The XML minifier on the 50 samples: what Chrome's DOMParser took, it takes, as the run API does ──
+    // ── The XML minifier on the 52 samples: what Chrome's DOMParser took, it takes, as the run API does ──
     const { ENGINES } = require('../server/dev/engines');
     for (const { xml, ok } of require('./fixtures/xml-samples.json')) {
         rx.ctx.__xml = xml;

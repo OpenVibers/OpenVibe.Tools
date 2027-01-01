@@ -285,7 +285,8 @@ function xmlScan(s) {
             else if (!xmlChar(parseInt(dec !== undefined ? dec : hex, dec !== undefined ? 10 : 16))) fail(at + r.index, `${all} is a character XML does not allow`);
         }
     };
-    const bound = (prefix, own) => prefix === 'xml' || own.has(prefix) || stack.some(e => e.ns.has(prefix));
+    const given = new Set();
+    const bound = (prefix, own) => prefix === 'xml' || given.has(prefix) || own.has(prefix) || stack.some(e => e.ns.has(prefix));
     const qname = (name, at, own, what) => {
         const parts = name.split(':');
         if (parts.length > 2 || parts.some(p => !p)) fail(at, `${what} ${name} is not a namespace name (one colon at most, between a prefix and a name)`);
@@ -335,6 +336,8 @@ function xmlScan(s) {
                 const sub = m[3].replace(/"[^"]*"|'[^']*'|<!--[\s\S]*?-->/g, '""');
                 if (/%[^\s;%]+;/.test(sub)) external = true;
                 for (const d of sub.matchAll(XML.entityDecl)) ents.add(d[1]);
+                // A namespace the DOCTYPE gives an element by default: <!ATTLIST r xmlns:p CDATA "urn:p">.
+                for (const d of sub.matchAll(/[ \t\r\n]xmlns:([^ \t\r\n]+)[ \t\r\n]+CDATA[ \t\r\n]+(?:#FIXED[ \t\r\n]+)?""/g)) given.add(d[1]);
             }
             tokens.push({ t: 'doctype', a, b: XML.doctype.lastIndex }); i = XML.doctype.lastIndex; continue;
         }
