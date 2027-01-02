@@ -517,7 +517,7 @@ function pageIndex(top = [], activity = { available: false }) {
     const fams = families.filter(f => f.path);
     const withApi = require('../registry/descriptors').snapshot().tools.filter((d) => d.api && d.status !== 'unavailable').length;
     // Opened this week (registry/opens.js): people, counted once per person a day; in the Popular list below.
-    const opened = top.map((r) => [byId.get(r.tool), r.opens]).filter(([t, n]) => t && n > 0).slice(0, 6);
+    const opened = top.map((r) => [byId.get(r.tool), r.opens]).filter(([t, n]) => t && n > 0 && t.status !== 'unavailable').slice(0, 6);
     const firstIds = [...opened.map(([t]) => t.id), ...(activity.popular || []).map(t => t.id), ...POPULAR];
     const rankOf = (t) => { const i = firstIds.indexOf(t.id); return i < 0 ? firstIds.length + tools.indexOf(t) : i; };
     const startLink = (t) => `href="${esc(t.url)}"${go(t)}`;
