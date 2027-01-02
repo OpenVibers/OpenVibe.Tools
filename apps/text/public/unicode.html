@@ -23,8 +23,11 @@
         .char-table th { text-align: left; padding: 8px 12px; color: var(--text-muted); font-weight: 600; border-bottom: 1px solid var(--border); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; }
         .char-table td { padding: 8px 12px; border-bottom: 1px solid var(--border); }
         .char-table tr:hover td { background: var(--bg-hover); }
-        /* Six columns on a phone: closer together, and a longer one scrolls in its own box, never the page. */
-        @media (max-width: 600px) { .char-table :is(th, td) { padding-inline: 5px; } .ovk-tool-out:has(> .char-table) { overflow-x: auto; } }
+        /* Six columns on a phone: closer together, and a longer one scrolls in its own box, never the page. The box
+           holds only this table, so it scrolls unconditionally: a :has() condition would be dropped whole by browsers
+           that do not know it (Safari < 15.4, Firefox < 121), leaving the right-hand columns unreachable. */
+        .ovk-tool-out { overflow-x: auto; }
+        @media (max-width: 600px) { .char-table :is(th, td) { padding-inline: 5px; } }
         .char-display { font-size: 1.4rem; min-width: 40px; text-align: center; }
         .char-mono { font-family: var(--font-mono); font-size: 0.82rem; color: var(--accent); }
         .char-invisible { background: rgba(255, 0, 0, 0.1); }
