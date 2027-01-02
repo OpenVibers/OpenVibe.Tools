@@ -22,7 +22,8 @@
 //                                        only with tool_version: the version its owner was shown, while the tool is still
 //                                        at it (409 tools.trigger.tool_changed|version_unconfirmed|version_moved otherwise)
 //   GET|POST /hooks/<mth_…>                         a link trigger: the tool runs as its owner (mounted by index.js); a
-//                                        link not bound to its tool's version now pauses and answers 409
+//                                        link not bound to its tool's version now pauses and answers 409. No dry run:
+//                                        any ?dry_run is refused 501 tools.run.dry_run_off and nothing runs or is kept.
 // Each trigger listed carries version_state, stale and tool_version_now (made/triggers.js versionStatus): the same on
 // every surface.
 //   POST   /api/v1/made-tools/:id/run    { input } → tools.run@1; signed in (the run is paid from the caller's own
@@ -516,6 +517,11 @@ function createMadeToolRoutes({ store, runner, models = null, verify, verifyServ
     async function hook(req, res) {
         res.set({ 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' });
         try {
+            // A link has no dry run: a run here is a real one (as its owner, charged to them), so any request that
+            // names dry_run, whatever its value, is refused, never run or recorded (as runRoute refuses a made tool).
+            if (asksDryRun(req)) {
+                return problem(res, 501, 'tools.run.dry_run_off', 'A trigger link has no dry run, so nothing ran. Send the request without dry_run to run the tool.');
+            }
             if (!triggers) return problem(res, 404, 'tools.trigger.not_found', 'No trigger has that link');
             const trig = await triggers.byToken(req.params.token);
             if (!trig) return problem(res, 404, 'tools.trigger.not_found', 'No trigger has that link');
