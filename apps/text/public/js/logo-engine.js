@@ -244,7 +244,7 @@ async function render(canvas, text, options = {}) {
     // Background
     if (opts.bg && opts.bg !== 'transparent') {
         if (opts.bgShape === 'roundedRect') {
-            roundedRect(ctx, 0, 0, canvas.width, canvas.height, opts.bgRadius || 16, opts.bg);
+            roundedRect(ctx, 0, 0, canvas.width, canvas.height, opts.bgRadius ?? 16, opts.bg);
         } else if (opts.bgShape === 'circle') {
             ctx.fillStyle = opts.bg;
             ctx.beginPath();
