@@ -19,30 +19,45 @@
     try { if (window.OpenVibeNavbar) OpenVibeNavbar.init({ service: 'tools', links: links, apiBase: 'https://openvibe.network', token: token, history: { type: 'tool', title: document.title, image_url: document.querySelector('meta[property="og:image"]')?.content || null }, silentLogin: 'https://openvibe.tools/auth/login?silent=1&next={url}', appBar: appBar }); } catch (e) { /* non-critical */ }
     // The shared footer redraws itself in the browser (footer.js render(): the live Frame's links replace the
     // server-printed ones), which would undo the server's own treatment in siteFooter: a site the registry calls
-    // placeholder or retired linked again, and no plain-words label on any site link (the dot pause). So the sites
-    // the server kept are read from the printed footer before the redraw, and the same treatment is re-applied
-    // after it and after every later redraw (the live Frame answering replaces the mount again). Our own removals
-    // re-fire the observer once and then change nothing, so it settles. No printed footer, nothing to hold.
+    // placeholder or retired linked again, and no plain-words label on any site link (the dot pause). The server names
+    // the sites it does not link on the footer element (data-ovt-unlinked: ids, data-ovt-unlinked-origins), which the
+    // redraw leaves in place, and the same treatment is re-applied after it and after every later redraw (the live
+    // Frame answering replaces the mount again). Only those sites go: a site missing from the printed snapshot is not
+    // down, the live Frame may simply know it first (a new alpha site). A column a removal touched gets its folded
+    // header rebuilt from the links left (the first four marks, or the count), or goes when none are left. Our own
+    // changes re-fire the observer once and then change nothing, so it settles. No printed footer, nothing to hold.
     var footerEl = document.getElementById('ov-footer');
-    var keptSites = new Set(), keptOrigins = new Set();
+    var words = function (v) { return String(v || '').split(/\s+/).filter(Boolean); };
+    var downSites = new Set(footerEl ? words(footerEl.getAttribute('data-ovt-unlinked')) : []);
+    var downOrigins = new Set(footerEl ? words(footerEl.getAttribute('data-ovt-unlinked-origins')) : []);
     var originOf = function (href) { try { return new URL(href).origin; } catch (e) { return ''; } };
-    if (footerEl) footerEl.querySelectorAll('a[data-ovf-site]').forEach(function (a) {
-        keptSites.add(a.getAttribute('data-ovf-site'));
-        var o = originOf(a.getAttribute('href'));
-        if (o) keptOrigins.add(o);
-    });
     function holdFooterSites() {
-        if (!footerEl || !keptSites.size) return;
+        if (!footerEl) return;
+        var touched = [];
         footerEl.querySelectorAll('a[data-ovf-site]').forEach(function (a) {
-            if (!keptSites.has(a.getAttribute('data-ovf-site')) && !keptOrigins.has(originOf(a.getAttribute('href')))) { a.remove(); return; }
+            if (downSites.has(a.getAttribute('data-ovf-site')) || downOrigins.has(originOf(a.getAttribute('href')))) {
+                var col = a.closest ? a.closest('nav.ovf-site-group') : null;
+                if (col && touched.indexOf(col) < 0) touched.push(col);
+                a.remove();
+                return;
+            }
             if (a.hasAttribute('aria-label')) return;
             var span = a.querySelector('span'), shown = span ? span.textContent : '';
             if (shown) a.setAttribute('aria-label', shown.replace(/\.(?=[A-Za-z])/g, ' '));
         });
+        touched.forEach(function (col) {
+            var left = Array.prototype.slice.call(col.querySelectorAll('a[data-ovf-site]'));
+            if (!left.length) { col.remove(); return; }
+            var head = col.querySelector('.ovf-fold-n');
+            if (!head) return;
+            if (/^\s*\d+\s+links?\s*$/.test(head.textContent)) { head.textContent = left.length + (left.length === 1 ? ' link' : ' links'); return; }
+            head.textContent = '';
+            left.slice(0, 4).forEach(function (l) { var i = l.querySelector('i'); if (i) head.appendChild(i.cloneNode(true)); });
+        });
     }
     try { if (window.OpenVibeFooter) OpenVibeFooter.init({ service: 'tools', variant: 'full', mount: '#ov-footer', apiBase: 'https://openvibe.network', updates: '/updates', links: [{ heading: 'OpenVibe.Tools', items: [{ name: 'Tools API & developer docs', url: '/developers' }, { name: 'OpenAPI document', url: '/api/v1/openapi.json' }, { name: 'llms.txt', url: '/llms.txt' }] }, { heading: 'For AI agents & developers', items: [{ name: 'Agent manifest', url: '/.well-known/agent.json' }, { name: 'MCP servers', url: '/.well-known/mcp.json' }, { name: 'llms.txt', url: '/llms.txt' }, { name: 'OpenVibe for agents', url: 'https://openvibe.network/agents' }] }] }); } catch (e) { /* */ }
     holdFooterSites();
-    if (footerEl && keptSites.size && typeof MutationObserver !== 'undefined') {
+    if (footerEl && typeof MutationObserver !== 'undefined') {
         try { new MutationObserver(holdFooterSites).observe(footerEl, { childList: true, subtree: true }); } catch (e) { /* the one hold above stands */ }
     }
 
