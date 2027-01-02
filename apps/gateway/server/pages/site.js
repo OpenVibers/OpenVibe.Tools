@@ -320,18 +320,24 @@ function networkLinks() {
 
 // openvibe-shared 4.545.0+ prints its own snapshot of every site into the footer's HTML (in the browser footer.js puts
 // Network's Frame in its place). A service the registry calls a placeholder or retired is not linked from a Tools page
-// there either; the footer's other links (legal, the Tools columns) stay as they are.
+// there either; the footer's other links (legal, the Tools columns) stay as they are. Each site link is also named in
+// plain words, as the cards above are (siteLabel): a dot inside a word in a site's name is a pause to a screen reader
+// (see siteName), so the label turns it into a space while the link still shows the name as printed. The browser
+// re-render from the live Frame is openvibe-shared's own follow-up; this names what Tools prints.
 function siteFooter(cfg) {
     const html = frame.footer(cfg);
     const up = new Set(registry.services.linkable().map(s => s.id));
     const down = registry.services.snapshot().services.filter(s => !up.has(s.id));
-    if (!down.length) return html;
     const ids = new Set(down.map(s => s.id));
     const origins = new Set(down.map(s => s.origin));
-    return html.replace(/<a href="([^"]*)" data-ovf-site="([^"]*)">[\s\S]*?<\/a>/g, (a, href, id) => {
+    return html.replace(/<a href="([^"]*)" data-ovf-site="([^"]*)"([^>]*)>([\s\S]*?)<\/a>/g, (a, href, id, attrs, inner) => {
         let origin = '';
         try { origin = new URL(href.replace(/&amp;/g, '&')).origin; } catch { /* not a URL: matched by id only */ }
-        return ids.has(id) || origins.has(origin) ? '' : a;
+        if (ids.has(id) || origins.has(origin)) return '';
+        if (/\baria-label\s*=/.test(attrs)) return a;
+        const shown = ((inner.match(/<span>([\s\S]*?)<\/span>/) || [])[1] || '').replace(/<[^>]+>/g, '');
+        if (!shown) return a;
+        return `<a href="${href}" data-ovf-site="${id}" aria-label="${shown.replace(/\.(?=[A-Za-z])/g, ' ')}"${attrs}>${inner}</a>`;
     });
 }
 
