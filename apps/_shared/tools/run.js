@@ -121,6 +121,20 @@ function dryRunOf(req) {
     return null;
 }
 
+/**
+ * The request's dry_run parameters as a query string ('?dry_run=1', or '' when it names none), for a door that
+ * reaches the run API over loopback (the batch, MCP): forwarded as sent, so the run API decides (a preview, 501
+ * while dry runs are off, 400 a bad value) exactly as if the caller had sent it there.
+ */
+function dryRunQuery(req) {
+    const raw = dryRunParams(req);
+    if (!raw.length && req.query && Object.prototype.hasOwnProperty.call(req.query, 'dry_run')) {
+        const v = req.query.dry_run;
+        for (const value of Array.isArray(v) ? v : [v]) raw.push({ name: 'dry_run', value: String(value) });
+    }
+    return raw.length ? `?${new URLSearchParams(raw.map((p) => [p.name, p.value])).toString()}` : '';
+}
+
 /** Run Express middleware in order (a route's limiters) → true when every one called next(). */
 async function passes(list, req, res) {
     for (const mw of list || []) {
@@ -760,4 +774,4 @@ function ajvFrom(appRequire) {
     return { Ajv: Ajv.default || Ajv, addFormats: addFormats && (addFormats.default || addFormats) };
 }
 
-module.exports = { ajvFrom, noAccountFiles, NO_ACCOUNT, createRunApi, satelliteRunApi, createRunUploads, createSiblingFetch, createInputValidator, createTtlStore, readRequest, isRunPath, asksDryRun, dryRunOf, Refusal, RUN_RE };
+module.exports = { ajvFrom, noAccountFiles, NO_ACCOUNT, createRunApi, satelliteRunApi, createRunUploads, createSiblingFetch, createInputValidator, createTtlStore, readRequest, isRunPath, asksDryRun, dryRunOf, dryRunQuery, Refusal, RUN_RE };

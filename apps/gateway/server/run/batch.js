@@ -12,8 +12,11 @@
 // Every call goes through the run API itself, over loopback, with the caller's own credentials and address: the
 // same authorization, capability, quotas (each call counts), idempotency, file checks and per-target throttles as
 // one run. Nothing is cached or skipped here. A batch needs a signed-in caller or a token (an agent's): an anonymous
-// caller runs tools one at a time, so the batch is never a way to multiply anonymous runs.
+// caller runs tools one at a time, so the batch is never a way to multiply anonymous runs. A ?dry_run on the batch
+// is forwarded to every call as sent (dryRunQuery), so each previews or refuses as its own run would: never real.
 // ═══════════════════════════════════════════════════════════════
+
+const { dryRunQuery } = require('../../../_shared/tools/run');
 
 const TOOL_ID = /^[a-z0-9][a-z0-9.-]{0,63}$|^mtl_[0-9A-HJKMNP-TV-Z]{26}$/;  // a catalogue tool or one people made (11-15)
 const MAX_CALLS = 16;
@@ -47,6 +50,7 @@ function createBatch({ address, fetchImpl = globalThis.fetch } = {}) {
             if (!c || typeof c !== 'object' || !TOOL_ID.test(String(c.tool || ''))) return problem(res, 400, 'tools.batch.invalid', `calls[${i}].tool is a tool id`);
             if (c.wait_ms !== undefined && !(Number.isInteger(c.wait_ms) && c.wait_ms >= 0 && c.wait_ms <= 60000)) return problem(res, 400, 'tools.batch.invalid', `calls[${i}].wait_ms is 0 to 60000`);
         }
+        const dry = dryRunQuery(req);
         const width = Math.max(1, Math.min(MAX_CONCURRENCY, Number.isInteger(b.concurrency) ? b.concurrency : 6));
         const base = origin();
         if (!base) return problem(res, 503, 'tools.unavailable', 'The batch cannot reach the run API right now');
@@ -62,7 +66,7 @@ function createBatch({ address, fetchImpl = globalThis.fetch } = {}) {
             const c = calls[i];
             const body = { input: c.input === undefined ? {} : c.input, ...(c.files !== undefined ? { files: c.files } : {}), ...(c.wait_ms !== undefined ? { wait_ms: c.wait_ms } : {}) };
             try {
-                const r = await fetchImpl(`${base}/api/v1/tools/${encodeURIComponent(c.tool)}/run`, { method: 'POST', headers, body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(90_000) });
+                const r = await fetchImpl(`${base}/api/v1/tools/${encodeURIComponent(c.tool)}/run${dry}`, { method: 'POST', headers, body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(90_000) });
                 const text = await r.text();
                 let parsed = null;
                 try { parsed = text ? JSON.parse(text) : null; } catch { parsed = { detail: text.slice(0, 500) }; }

@@ -28,6 +28,7 @@ const mcpKit = require('openvibe-sdk/mcp');
 // Code mode (plan §AD.26; the owner, 11-17, sending Cloudflare's Code Mode): a script over the tools, in the SDK's sandbox.
 const codeMode = require('openvibe-sdk/code-mode');
 const { keyScope } = require('./key-scope');
+const { dryRunQuery } = require('../../_shared/tools/run');
 // Another short name for one the person already uses: the make page's own rule (public/js/made-body.js).
 const { freshSlug } = require('../public/js/made-body');
 const SCRIPTS_AT_ONCE = 4;   // a script is a process: this many at once on the gateway, one a person
@@ -282,7 +283,8 @@ function createToolsMcp({ address, snapshot, store, verify, extractToken, fetchI
         } catch { return { ok: false, text: 'Reading them took too long. Try again.' }; }
     }
 
-    /** One run through the gateway's own run API, with the caller's credentials and address. */
+    /** One run through the gateway's own run API, with the caller's credentials and address. A ?dry_run on the
+     *  /mcp request is forwarded as sent (dryRunQuery), so the run previews or refuses as its own run would. */
     async function runOne(req, tool, input) {
         const base = origin();
         if (!base) return { ok: false, text: 'The tools cannot be reached right now' };
@@ -293,10 +295,11 @@ function createToolsMcp({ address, snapshot, store, verify, extractToken, fetchI
         const headers = callerHeaders(req);
         let res, body;
         try {
-            res = await fetchImpl(base + path, { method: 'POST', headers, body: JSON.stringify(made ? { input: input || {} } : { input: input || {}, wait_ms: 30000 }), redirect: 'error', signal: AbortSignal.timeout(90_000) });
+            res = await fetchImpl(base + path + dryRunQuery(req), { method: 'POST', headers, body: JSON.stringify(made ? { input: input || {} } : { input: input || {}, wait_ms: 30000 }), redirect: 'error', signal: AbortSignal.timeout(90_000) });
             body = await res.json().catch(() => null);
         } catch { return { ok: false, text: 'The tool did not answer in time' }; }
         if (!res.ok) return { ok: false, text: String((body && (body.detail || body.title || body.error)) || `The run was refused (${res.status})`).slice(0, 500) };
+        if (body && body.result && body.result.dry_run === true) return { ok: true, text: JSON.stringify(body.result) };
         if (body && body.state === 'succeeded') {
             const r = body.result || {};
             return { ok: true, text: r.text != null ? String(r.text) : JSON.stringify(r.data !== undefined ? r.data : r.files || r) };
