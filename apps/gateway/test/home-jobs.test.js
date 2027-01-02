@@ -16,7 +16,9 @@ for (const f of families) {
     const shown = list.filter(t => block.includes(href(t)));
     assert.ok(shown.length >= Math.min(list.length, 1) && shown.length <= 4, `${f.id}: its best few on the home (${shown.length})`);
     if (f.path) assert.strictEqual((block.match(new RegExp(`<a class="more" href="${f.path}">`, 'g')) || []).length, 1, `${f.id}: one link to the rest`);
-    if (list.length > 4) assert.ok(block.includes(`>All ${list.length} `), `${f.id}: the link says how many there are`);
+    // The number is the category page's own count, which also lists alsoIn tools (pageFamily), not the main-family count above.
+    const total = tools.filter(t => t.family === f.id || (t.alsoIn || []).includes(f.id)).length;
+    if (total > 4) assert.ok(block.includes(`>All ${total} `), `${f.id}: the link says how many there are on its page`);
 }
 for (const t of tools) assert.ok(all.includes(href(t)), t.id + ' is on /all-tools');
 assert.match(html, /<a class="more" href="\/all-tools">All tools<\/a>/, 'the home links to /all-tools');

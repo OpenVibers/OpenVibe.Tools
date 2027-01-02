@@ -628,14 +628,17 @@ ${startCard('dns', (t) => `<span class="start-name">${esc(t.name)}<small>${host(
 <div class="jobs" data-ov-fold="jobs"><div class="sec-h jobs-h"><h2>Tools by category</h2><a class="more" href="/all-tools">All tools</a></div>${families.map(f => {
         const list = tools.filter(t => t.family === f.id);
         if (!list.length) return '';
+        // The counts below name the category page the link opens, which also lists tools whose main
+        // family is elsewhere (alsoIn, as in pageFamily); the best few still come from list.
+        const total = tools.filter(t => t.family === f.id || (t.alsoIn || []).includes(f.id)).length;
         // Each category is a counted fold (the owner's short-pages rule), closed on a phone and open where there is room,
         // side by side. It holds its best few and one link: every tool is on /all-tools and on its category's page (all
         // 184 here, one under the other, made the home 19 650 px high at 1280 px).
         const best = bestOf(list);
         return `<section class="job" id="job-${esc(f.id)}" aria-labelledby="job-${esc(f.id)}-h">${foldBlock({
-            id: `job-${f.id}`, count: `${list.length} ${list.length === 1 ? 'tool' : 'tools'}`,
+            id: `job-${f.id}`, count: `${total} ${total === 1 ? 'tool' : 'tools'}`,
             head: `<span class="sec-h">${icon(f.icon, 28)}<h2 id="job-${esc(f.id)}-h">${esc(f.name)}</h2></span>`,
-            html: `<p class="sec-p">${esc(f.tagline)}</p><ul class="ovk-list">${best.map(t => kit.row({ href: t.url, mark: icon(t.icon, 28), title: t.name, sub: t.tagline })).join('')}</ul>${f.path ? `<a class="more" href="${esc(f.path)}">${list.length > best.length ? `All ${list.length} ${esc(f.name)}` : `More about ${esc(f.name)}`}</a>` : ''}`,
+            html: `<p class="sec-p">${esc(f.tagline)}</p><ul class="ovk-list">${best.map(t => kit.row({ href: t.url, mark: icon(t.icon, 28), title: t.name, sub: t.tagline })).join('')}</ul>${f.path ? `<a class="more" href="${esc(f.path)}">${total > best.length ? `All ${total} ${esc(f.name)}` : `More about ${esc(f.name)}`}</a>` : ''}`,
         })}</section>`;
     }).join('')}</div>
 <section class="fold" aria-labelledby="dev-h"><details><summary><h2 id="dev-h">Use any tool from code</h2></summary><div class="sec-h"><a class="more" href="/developers">Developer guide</a></div><p class="sec-p">${withApi} of the ${tools.length} tools take one request each, the same engines the pages use. Each tool's page shows its own request.</p>
