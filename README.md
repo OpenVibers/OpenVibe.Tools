@@ -217,7 +217,10 @@ audio and docs answer the same route for their own tools. `openvibe-sdk/tools` (
   per-address and busy limits, a program the engine finds missing; so a `200` dry run can still be refused `404`,
   `413`, `415`, `429` or `503` when run. Nothing runs, no quota is charged, no key is kept; JSON only (files by
   reference). While off, a dry run is refused `501 tools.run.dry_run_off`, never run for real. A tool people made
-  (`mtl_…`) has no dry run: any `dry_run` there is refused `501 tools.run.dry_run_off` and nothing runs.
+  (`mtl_…`) has no dry run: any `dry_run` there is refused `501 tools.run.dry_run_off` and nothing runs. The batch
+  (`POST /api/v1/tools/batch?dry_run=1`) and the MCP server (`POST /mcp?dry_run=1`) forward the `dry_run` parameters
+  as sent to each run they make, so each call previews or refuses as its own run would; a trigger link
+  (`/hooks/…`) has no dry run and refuses any `dry_run` the same way, running and recording nothing.
 - **Who.** Always enforced (authorization, not a quota): an app or service token needs the descriptor's
   `auth.capability`; the network probes (port, ping, latency) run only for tokens holding `tools.net.probe`
   (anonymous `401`, a person `403`: people use the probe pages); `auth.anonymous: false` tools (SMTP; audio and PDF
