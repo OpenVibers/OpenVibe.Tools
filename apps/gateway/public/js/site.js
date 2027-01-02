@@ -73,15 +73,15 @@
     function load() {
         if (catalog) return Promise.resolve(catalog);
         if (loading) return loading;
-        loading = fetch('/api/catalog.json').then(function (r) { return r.json(); }).then(function (j) {
+        loading = fetch('/api/catalog.json').then(function (r) { if (!r.ok) throw new Error('Catalog did not answer'); return r.json(); }).then(function (j) {
             catalog = j.tools.map(function (t) { return { t: t, name: t.name.toLowerCase(), kw: (t.keywords || []).join(' ').toLowerCase(), hay: [t.tagline, t.description, t.id].join(' ').toLowerCase() }; });
             return catalog;
         }).catch(function () { loading = null; return []; });
         return loading;
     }
-    function find(q) {
+    function find(q, entries) {
         var terms = q.toLowerCase().split(/[^a-z0-9.+#]+/).filter(Boolean).slice(0, 8);
-        return catalog.map(function (c) {
+        return entries.map(function (c) {
             var s = 0;
             for (var i = 0; i < terms.length; i++) { var w = terms[i]; var hit = 0; if (c.name.indexOf(w) >= 0) hit += 5; if (c.t.id === w) hit += 4; if (c.kw.indexOf(w) >= 0) hit += 3; else if (c.hay.indexOf(w) >= 0) hit += 1; if (!hit) return null; s += hit; }
             return { s: s, t: c.t };
@@ -122,9 +122,9 @@
     // Ctrl+K (or /) on an empty search: your favourites, ready to open with the keyboard.
     function showFavorites() {
         if (input.value.trim()) return;
-        (favReady || Promise.resolve()).then(load).then(function () {
+        (favReady || Promise.resolve()).then(load).then(function (entries) {
             if (input.value.trim() || !favs.length) return;
-            var byId = {}; catalog.forEach(function (c) { byId[c.t.id] = c.t; });
+            var byId = {}; entries.forEach(function (c) { byId[c.t.id] = c.t; });
             var list = favs.map(function (id) { return byId[id]; }).filter(Boolean);
             if (!list.length) return;
             heading.textContent = 'Your favourites'; empty.hidden = true;
@@ -140,9 +140,9 @@
         var url = new URL(location.href); if (q) url.searchParams.set('q', q); else url.searchParams.delete('q');
         if (url.href !== location.href) history[push ? 'pushState' : 'replaceState']({ q: q }, '', url);
         if (!q) { results.hidden = true; others.forEach(function (s) { s.hidden = false; }); if (recentSec) recentSec.hidden = !recentReady; return; }
-        load().then(function () {
+        load().then(function (entries) {
             if (input.value.trim() !== q) return;
-            var hits = find(q);
+            var hits = find(q, entries);
             hits = hits.filter(function (t) { return isFav(t.id); }).concat(hits.filter(function (t) { return !isFav(t.id); }));
             grid.replaceChildren.apply(grid, hits.map(starred)); empty.hidden = hits.length > 0; shownQ = hits.length ? q : '';
             results.hidden = false; others.forEach(function (s) { s.hidden = true; }); if (recentSec) recentSec.hidden = true;
@@ -173,8 +173,8 @@
         .then(function (d) { favs = (d && d.favorites) || []; if (catalog) syncStars(); return d; }).catch(function () { return null; });
     if (recentSec) favReady.then(function (d) {
         if (!d || ((!d.recent || !d.recent.length) && !favs.length)) return null;
-        return load().then(function () {
-            var byId = {}; catalog.forEach(function (c) { byId[c.t.id] = c.t; });
+        return load().then(function (entries) {
+            var byId = {}; entries.forEach(function (c) { byId[c.t.id] = c.t; });
             var ids = favs.concat(d.recent.map(function (e) { return e.tool; }).filter(function (id) { return favs.indexOf(id) < 0; }));
             var list = ids.map(function (id) { return byId[id]; }).filter(Boolean).slice(0, Math.max(8, favs.length));
             if (!list.length) return;
