@@ -17,7 +17,34 @@
     ];
     var links = Array.from(document.querySelectorAll('#navbar-mount [data-ov-nav-link]')).map(function (a) { return { label: a.textContent, href: a.getAttribute('href') }; });
     try { if (window.OpenVibeNavbar) OpenVibeNavbar.init({ service: 'tools', links: links, apiBase: 'https://openvibe.network', token: token, history: { type: 'tool', title: document.title, image_url: document.querySelector('meta[property="og:image"]')?.content || null }, silentLogin: 'https://openvibe.tools/auth/login?silent=1&next={url}', appBar: appBar }); } catch (e) { /* non-critical */ }
+    // The shared footer redraws itself in the browser (footer.js render(): the live Frame's links replace the
+    // server-printed ones), which would undo the server's own treatment in siteFooter: a site the registry calls
+    // placeholder or retired linked again, and no plain-words label on any site link (the dot pause). So the sites
+    // the server kept are read from the printed footer before the redraw, and the same treatment is re-applied
+    // after it and after every later redraw (the live Frame answering replaces the mount again). Our own removals
+    // re-fire the observer once and then change nothing, so it settles. No printed footer, nothing to hold.
+    var footerEl = document.getElementById('ov-footer');
+    var keptSites = new Set(), keptOrigins = new Set();
+    var originOf = function (href) { try { return new URL(href).origin; } catch (e) { return ''; } };
+    if (footerEl) footerEl.querySelectorAll('a[data-ovf-site]').forEach(function (a) {
+        keptSites.add(a.getAttribute('data-ovf-site'));
+        var o = originOf(a.getAttribute('href'));
+        if (o) keptOrigins.add(o);
+    });
+    function holdFooterSites() {
+        if (!footerEl || !keptSites.size) return;
+        footerEl.querySelectorAll('a[data-ovf-site]').forEach(function (a) {
+            if (!keptSites.has(a.getAttribute('data-ovf-site')) && !keptOrigins.has(originOf(a.getAttribute('href')))) { a.remove(); return; }
+            if (a.hasAttribute('aria-label')) return;
+            var span = a.querySelector('span'), shown = span ? span.textContent : '';
+            if (shown) a.setAttribute('aria-label', shown.replace(/\.(?=[A-Za-z])/g, ' '));
+        });
+    }
     try { if (window.OpenVibeFooter) OpenVibeFooter.init({ service: 'tools', variant: 'full', mount: '#ov-footer', apiBase: 'https://openvibe.network', updates: '/updates', links: [{ heading: 'OpenVibe.Tools', items: [{ name: 'Tools API & developer docs', url: '/developers' }, { name: 'OpenAPI document', url: '/api/v1/openapi.json' }, { name: 'llms.txt', url: '/llms.txt' }] }, { heading: 'For AI agents & developers', items: [{ name: 'Agent manifest', url: '/.well-known/agent.json' }, { name: 'MCP servers', url: '/.well-known/mcp.json' }, { name: 'llms.txt', url: '/llms.txt' }, { name: 'OpenVibe for agents', url: 'https://openvibe.network/agents' }] }] }); } catch (e) { /* */ }
+    holdFooterSites();
+    if (footerEl && keptSites.size && typeof MutationObserver !== 'undefined') {
+        try { new MutationObserver(holdFooterSites).observe(footerEl, { childList: true, subtree: true }); } catch (e) { /* the one hold above stands */ }
+    }
 
     // Cards link to the search-friendly host; people go straight to the short one (no redirect hop).
     document.addEventListener('click', function (e) {

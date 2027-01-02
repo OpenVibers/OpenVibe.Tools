@@ -323,7 +323,8 @@ function networkLinks() {
 // there either; the footer's other links (legal, the Tools columns) stay as they are. Each site link is also named in
 // plain words, as the cards above are (siteLabel): a dot inside a word in a site's name is a pause to a screen reader
 // (see siteName), so the label turns it into a space while the link still shows the name as printed. The browser
-// re-render from the live Frame is openvibe-shared's own follow-up; this names what Tools prints.
+// re-render from the live Frame replaces these links whole, so public/js/site.js re-applies this same treatment
+// to the redrawn footer, holding what this prints.
 function siteFooter(cfg) {
     const html = frame.footer(cfg);
     const up = new Set(registry.services.linkable().map(s => s.id));
