@@ -173,11 +173,23 @@
         const centrals = [];
         let offset = 0;
         const seen = new Map();
+        const used = new Set();
         for (const f of files) {
             let name = String(f.name).replace(/[\\/:*?"<>|\x00-\x1f]+/g, '_').slice(0, 120) || 'code';
-            // Two values with the same file name: the second becomes name-2.png.
+            // Two values with the same file name: the second becomes name-2.png. Every emitted name is reserved,
+            // so a later literal name-2 (values SKU, SKU, SKU-2) cannot collide with the generated one, and a
+            // duplicate skips a name a literal value already holds (SKU, SKU-2, SKU).
             const k = name.toLowerCase();
-            if (seen.has(k)) { const i = seen.get(k) + 1; seen.set(k, i); name = name.replace(/(\.[a-z0-9]+)?$/i, `-${i}$1`); } else seen.set(k, 1);
+            let i = seen.get(k) || 0;
+            if (i === 0 && !used.has(k)) seen.set(k, 1);
+            else {
+                i = Math.max(2, i + 1);
+                let candidate = name.replace(/(\.[a-z0-9]+)?$/i, `-${i}$1`);
+                while (used.has(candidate.toLowerCase())) candidate = name.replace(/(\.[a-z0-9]+)?$/i, `-${++i}$1`);
+                name = candidate;
+                seen.set(k, i);
+            }
+            used.add(name.toLowerCase());
             const nameBytes = enc.encode(name);
             const data = typeof f.data === 'string' ? enc.encode(f.data) : f.data;
             const crc = crc32(data);
