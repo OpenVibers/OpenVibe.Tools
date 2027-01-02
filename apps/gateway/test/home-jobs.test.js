@@ -26,7 +26,11 @@ assert.equal(lists.length, 1, 'one ItemList on home (#2392)');
 // The list names what the page shows, nothing else (12-31: all 184 were named, 44 stood in its text; the release check in a
 // real browser calls that a fault, and search engines ask for it). /all-tools holds every tool and names every tool.
 const ldLists = (page) => [...page.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].flatMap(m => { const v = JSON.parse(m[1]); return Array.isArray(v) ? v : [v]; }).filter(n => ['ItemList', 'BreadcrumbList'].includes(n['@type']));
-const textOf = (page) => page.replace(/<(script|style|template)[^>]*>[\s\S]*?<\/\1>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"');
+// &amp; last, so &amp;lt; stays the literal text &lt; instead of becoming <.
+const textOf = (page) => page.replace(/<(script|style|template)[^>]*>[\s\S]*?<\/\1>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#39;/g, "'").replace(/&#x27;/gi, "'").replace(/&amp;/g, '&');
+// A future tool name with <, > or an apostrophe arrives escaped in the page but plain in JSON-LD: decoding is what stops the names-in-text check below false-failing on it.
+assert.ok(textOf(`<p>A &lt;B&gt; &amp; &apos;C&apos; &#39;D&#39; &#x27;E&#x27; &quot;F&quot;</p>`).includes(`A <B> & 'C' 'D' 'E' "F"`), 'textOf decodes <, > and apostrophe entities, so a tool name using them stands in the page text');
+assert.ok(textOf('<p>&amp;lt;</p>').includes('&lt;'), 'textOf does not double-decode &amp;lt;');
 const nameOf = (e) => e.name || (e.item && e.item.name);
 const homeText = textOf(html), named = lists[0].itemListElement.map(nameOf);
 assert.ok(named.length >= 20 && named.length < tools.length, `the home names its best few of each category (${named.length})`);
