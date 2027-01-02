@@ -323,16 +323,21 @@ function networkLinks() {
 // there either; the footer's other links (legal, the Tools columns) stay as they are. Each site link is also named in
 // plain words, as the cards above are (siteLabel): a dot inside a word in a site's name is a pause to a screen reader
 // (see siteName), so the label turns it into a space while the link still shows the name as printed. The browser
-// re-render from the live Frame is openvibe-shared's own follow-up; this names what Tools prints. Removing a site
-// (above) also rebuilds its column's folded header (<span class="ovf-fold-n">: the first sites' marks, or a link
-// count): a visitor without script, or before the fold opens, reads that header against the links listed inside it.
+// re-render from the live Frame replaces these links whole, so public/js/site.js re-applies this same treatment to the
+// redrawn footer, from the down sites this names on the footer element. Removing a site (above) also rebuilds its
+// column's folded header (<span class="ovf-fold-n">: the first sites' marks, or a link count): a visitor without
+// script, or before the fold opens, reads that header against the links listed inside it.
 function siteFooter(cfg) {
     const html = frame.footer(cfg);
     const up = new Set(registry.services.linkable().map(s => s.id));
     const down = registry.services.snapshot().services.filter(s => !up.has(s.id));
     const ids = new Set(down.map(s => s.id));
     const origins = new Set(down.map(s => s.origin));
-    const cleaned = html.replace(/<a href="([^"]*)" data-ovf-site="([^"]*)"([^>]*)>([\s\S]*?)<\/a>/g, (a, href, id, attrs, inner) => {
+    // The browser redraw takes these two lists from the footer element itself (footer.js rewrites only what is inside
+    // it): the sites not to link are the ones the registry calls down, not every site missing from this snapshot, which
+    // the live Frame may have added since (a new alpha site is linked there as here).
+    const marked = html.replace(/<footer id="ov-footer"/, `<footer id="ov-footer" data-ovt-unlinked="${esc([...ids].join(' '))}" data-ovt-unlinked-origins="${esc([...origins].join(' '))}"`);
+    const cleaned = marked.replace(/<a href="([^"]*)" data-ovf-site="([^"]*)"([^>]*)>([\s\S]*?)<\/a>/g, (a, href, id, attrs, inner) => {
         let origin = '';
         try { origin = new URL(href.replace(/&amp;/g, '&')).origin; } catch { /* not a URL: matched by id only */ }
         if (ids.has(id) || origins.has(origin)) return '';
