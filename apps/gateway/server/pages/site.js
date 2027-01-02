@@ -323,14 +323,16 @@ function networkLinks() {
 // there either; the footer's other links (legal, the Tools columns) stay as they are. Each site link is also named in
 // plain words, as the cards above are (siteLabel): a dot inside a word in a site's name is a pause to a screen reader
 // (see siteName), so the label turns it into a space while the link still shows the name as printed. The browser
-// re-render from the live Frame is openvibe-shared's own follow-up; this names what Tools prints.
+// re-render from the live Frame is openvibe-shared's own follow-up; this names what Tools prints. Removing a site
+// (above) also rebuilds its column's folded header (<span class="ovf-fold-n">: the first sites' marks, or a link
+// count): a visitor without script, or before the fold opens, reads that header against the links listed inside it.
 function siteFooter(cfg) {
     const html = frame.footer(cfg);
     const up = new Set(registry.services.linkable().map(s => s.id));
     const down = registry.services.snapshot().services.filter(s => !up.has(s.id));
     const ids = new Set(down.map(s => s.id));
     const origins = new Set(down.map(s => s.origin));
-    return html.replace(/<a href="([^"]*)" data-ovf-site="([^"]*)"([^>]*)>([\s\S]*?)<\/a>/g, (a, href, id, attrs, inner) => {
+    const cleaned = html.replace(/<a href="([^"]*)" data-ovf-site="([^"]*)"([^>]*)>([\s\S]*?)<\/a>/g, (a, href, id, attrs, inner) => {
         let origin = '';
         try { origin = new URL(href.replace(/&amp;/g, '&')).origin; } catch { /* not a URL: matched by id only */ }
         if (ids.has(id) || origins.has(origin)) return '';
@@ -338,6 +340,14 @@ function siteFooter(cfg) {
         const shown = ((inner.match(/<span>([\s\S]*?)<\/span>/) || [])[1] || '').replace(/<[^>]+>/g, '');
         if (!shown) return a;
         return `<a href="${href}" data-ovf-site="${id}" aria-label="${shown.replace(/\.(?=[A-Za-z])/g, ' ')}"${attrs}>${inner}</a>`;
+    });
+    if (!down.length) return cleaned;
+    return cleaned.replace(/<nav class="ovf-col ovf-site-group"[^>]*>([\s\S]*?)<\/nav>/g, (col, body) => {
+        const links = [...body.matchAll(/<a href="[^"]*" data-ovf-site="[^"]*"[^>]*>([\s\S]*?)<\/a>/g)];
+        if (!links.length) return '';
+        const preview = links.slice(0, 4).map(([, inner]) => (inner.match(/<i\b[^>]*>[\s\S]*?<\/i>/) || [''])[0]).join('');
+        return col.replace(/(<span class="ovf-fold-n">)([\s\S]*?)(<\/span>)/, (m, open, cur, close) =>
+            open + (/^\s*\d+\s+links?\s*$/.test(cur) ? `${links.length} link${links.length === 1 ? '' : 's'}` : preview) + close);
     });
 }
 
