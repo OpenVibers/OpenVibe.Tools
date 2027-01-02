@@ -1,15 +1,17 @@
 'use strict';
 const express = require('express');
 const HOUR = 3600000;
+const MEMO_MS = 60000;
 const METRIC = 'successful_api_runs';
 // Launch evidence: Tools PR #98 (09718c0), merged 2026-10-25 UTC. Dates are authored,
 // never inferred from registry order, a restart or a first page view. Add future launches here.
 const LAUNCHES = { scan: '2026-10-25', datamatrix: '2026-10-25', pdf417: '2026-10-25', aztec: '2026-10-25', gs1: '2026-10-25', bulkbarcodes: '2026-10-25' };
 function createDiscovery({ db, registry, now = Date.now }) {
-    let memo, pending;
+    let memo, pending, failure;
     async function snapshot() {
         const at = now();
-        if (memo && at - memo.at < 60000 && memo.registry === registry.get().updated) return memo.value;
+        if (memo && at - memo.at < MEMO_MS && memo.registry === registry.get().updated) return memo.value;
+        if (failure && at - failure.at < MEMO_MS && failure.registry === registry.get().updated) throw failure.error;
         if (pending) return pending;
         pending = (async () => {
             const hour = Math.floor(at / HOUR), today = Math.floor(hour / 24) * 24;
@@ -34,9 +36,15 @@ function createDiscovery({ db, registry, now = Date.now }) {
                 popular: ranked('week'), week: ranked('week', 'previous_week'), hour: ranked('current_hour', 'previous_hour'),
                 newest: tools.filter(t => LAUNCHES[t.id]).map(t => ({ ...item(t), added_at: LAUNCHES[t.id] })).sort((a,b) => b.added_at.localeCompare(a.added_at) || a.id.localeCompare(b.id)) };
             memo = { at, registry: registry.get().updated, value };
+            failure = null;
             return value;
         })();
-        try { return await pending; } finally { pending = null; }
+        try { return await pending; } catch (error) {
+            // Memoise the failure for the same minute as a success, so a down usage database is not
+            // queried on every hit; the next minute retries, and a success clears it.
+            failure = { at, registry: registry.get().updated, error };
+            throw error;
+        } finally { pending = null; }
     }
     function router() {
         const r = express.Router();
